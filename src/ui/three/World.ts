@@ -264,7 +264,7 @@ export class World {
     this.dirty = true
     this.toPx = toPx
     this.pxPerUnit = pxPerUnit
-    const bk = `${s.board.key ?? ''}|${s.board.ridges?.length ?? 0}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
+    const bk = `${s.board.key ?? ''}|${s.board.ridges?.length ?? 0}|${s.board.prisms?.length ?? 0}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
     if (bk !== this.boardKey) {
       this.boardKey = bk
       this.buildBoard(s.board)
@@ -350,6 +350,7 @@ export class World {
     board.receiveShadow = true
     this.boardGroup.add(board)
     this.buildRidges(b)
+    this.buildPrisms(b)
     // 墊在底下、往右下偏的墨黑底座（2D 的實心偏移陰影做成實體）
     const slab = new THREE.Mesh(make(this.top * 0.55), toon('var(--color-ink)'))
     const off = this.u(1) * 0 + (maxX - minX) * 0.012
@@ -406,6 +407,24 @@ export class World {
         inst.receiveShadow = true
         this.boardGroup.add(inst)
       }
+    }
+  }
+
+  /** 微微凸起的多邊形：外形擠出高度（只有幾塊，不用合成） */
+  private buildPrisms(b: BoardLook) {
+    for (const pr of b.prisms ?? []) {
+      const shape = new THREE.Shape()
+      pr.pts.forEach(([x, y], i) => {
+        const w = this.at(x, y)
+        // 擠出方向是 z；轉 -90 度後 (x, y, z) → (x, z, -y)：形狀的 y 放 -z
+        if (i) shape.lineTo(w.x, -w.z)
+        else shape.moveTo(w.x, -w.z)
+      })
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: this.u(pr.h), bevelEnabled: false }).rotateX(-Math.PI / 2)
+      const mesh = new THREE.Mesh(geo, toon(pr.color))
+      mesh.position.y = this.top - 0.002
+      mesh.receiveShadow = true
+      this.boardGroup.add(mesh)
     }
   }
 

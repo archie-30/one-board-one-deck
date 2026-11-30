@@ -72,6 +72,40 @@ const goalOf = (i: number) => {
   return -1
 }
 const TONES = ['#ffd4c7', '#c9d0f5', '#fff1b8', '#c5ebd4']
+/**
+ * 四人時角落那格是兩個人的終點：沿對角線切一半，貼著上下邊的那一半塗那條橫的終點的顏色、貼著左右邊的那一半塗直的。
+ * 回傳兩個三角形（畫面座標）；不是角落就 null
+ */
+function corner(i: number): { h: number; v: number; hp: [number, number][]; vp: [number, number][] } | null {
+  const r = rowOf(i)
+  const c = colOf(i)
+  if ((r !== 0 && r !== N - 1) || (c !== 0 && c !== N - 1)) return null
+  const e = ce(i)
+  // 同一列旁邊那格也是終點＝這條終點是橫的
+  const side = (dc: number) => ce(cellAt(r, c + dc))
+  const near = c === 0 ? side(1) : side(-1)
+  let h = -1
+  let v = -1
+  for (let s = 0; s < props.pawns.length; s++) {
+    if (!isGoal(s as Side, e)) continue
+    if (isGoal(s as Side, near)) h = s
+    else v = s
+  }
+  if (h < 0 || v < 0) return null
+  const x0 = c * S + 0.7
+  const x1 = (c + 1) * S - 0.7
+  const y0 = r * S + 0.7
+  const y1 = (r + 1) * S - 0.7
+  const yh = r === 0 ? y0 : y1
+  const yo = r === 0 ? y1 : y0
+  const xv = c === 0 ? x0 : x1
+  const xo = c === 0 ? x1 : x0
+  return { h, v, hp: [[x0, yh], [x1, yh], [xo, yo]], vp: [[xv, y0], [xv, y1], [xo, yo]] }
+}
+const corners = computed(() => {
+  void quarter.value
+  return cells.map((i) => ({ i, k: corner(i) })).filter((x) => x.k) as { i: number; k: NonNullable<ReturnType<typeof corner>> }[]
+})
 
 /** 一道牆在畫面上的矩形 */
 function wallRect(at: number, eo: Orient) {
@@ -116,7 +150,12 @@ useScene3D(() => {
       grain: 'paper' as const,
       key: `${quarter.value}/${props.pawns.length}`,
       // 一格一格凸起來的米白格子（牆就卡在格子之間的溝裡）
-      ridges: cells.map((i) => ({ x1: colOf(i) * S + 0.7, y1: rowOf(i) * S + S / 2, x2: (colOf(i) + 1) * S - 0.7, y2: rowOf(i) * S + S / 2, w: S - 1.4, h: 0.9, color: tone(i) })),
+      ridges: cells.filter((i) => !corners.value.some((x) => x.i === i)).map((i) => ({ x1: colOf(i) * S + 0.7, y1: rowOf(i) * S + S / 2, x2: (colOf(i) + 1) * S - 0.7, y2: rowOf(i) * S + S / 2, w: S - 1.4, h: 0.9, color: tone(i) })),
+      // 四人時的角落：兩個三角形各自凸起
+      prisms: corners.value.flatMap(({ k }) => [
+        { pts: k.hp, h: 0.9, color: TONES[k.h] },
+        { pts: k.vp, h: 0.9, color: TONES[k.v] },
+      ]),
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-blue)')
         c.fillRect(-2, -2, N * S + 4, N * S + 4)
@@ -127,6 +166,14 @@ useScene3D(() => {
           c.beginPath()
           c.roundRect(x, y, S - 1.4, S - 1.4, 0.8)
           c.fill()
+        }
+        for (const { k } of corners.value) {
+          for (const [pts, s] of [[k.hp, k.h], [k.vp, k.v]] as const) {
+            c.fillStyle = TONES[s]
+            c.beginPath()
+            pts.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y)))
+            c.fill()
+          }
         }
       },
     },
@@ -204,6 +251,11 @@ function pickCell(i: number) {
       }"
       @click="pickCell(ce(i))"
     />
+    <!-- 四人時角落那格：沿對角線切一半（兩個人的終點） -->
+    <g v-for="{ i, k } in corners" :key="`k${i}`" class="split">
+      <polygon :points="k.hp.map((p) => p.join(',')).join(' ')" :class="`g${k.h}`" />
+      <polygon :points="k.vp.map((p) => p.join(',')).join(' ')" :class="`g${k.v}`" />
+    </g>
     <!-- 牆 -->
     <TransitionGroup name="wall" tag="g">
       <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :style="{ fill: w.color }" :class="{ fresh: isLastWall(w.at, w.o) }" />
@@ -254,6 +306,24 @@ function pickCell(i: number) {
   cursor: crosshair;
 }
 /* 終點那一列：塗上要走到那裡的人的顏色（先手朱紅、後手鈷藍） */
+.split {
+  pointer-events: none;
+}
+.split polygon {
+  stroke: none;
+}
+.split .g0 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-red));
+}
+.split .g1 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-blue));
+}
+.split .g2 {
+  fill: color-mix(in srgb, var(--color-card) 72%, var(--color-yellow));
+}
+.split .g3 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-green));
+}
 .cell.g0 {
   fill: color-mix(in srgb, var(--color-card) 80%, var(--color-red));
 }

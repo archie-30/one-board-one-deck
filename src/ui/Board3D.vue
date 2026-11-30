@@ -584,6 +584,15 @@ onBeforeUnmount(() => {
 /* 3D 時兩旁的欄蓋在畫布上面：空白的地方讓手指穿過去（棋盤轉到旁邊也點得到、轉得動），按鈕照常 */
 .b3-host.b3-shown > aside {
   pointer-events: none;
+  /* 墨黑的字（「換你了！」等）轉到深色的棋盤上也看得清楚：一圈紙色的光暈（按鈕裡的字不用） */
+  text-shadow:
+    0 0 0.12rem var(--color-paper),
+    0 0 0.25rem var(--color-paper),
+    0 0 0.45rem var(--color-paper),
+    0 0 0.7rem var(--color-paper);
+}
+.b3-host.b3-shown > aside :is(button, [role='button']) {
+  text-shadow: none;
 }
 .b3-host.b3-shown > aside :is(button, a, input, label, [role='button'], [tabindex]) {
   pointer-events: auto;

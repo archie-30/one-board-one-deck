@@ -28,6 +28,7 @@ import QuoridorCover from './covers/QuoridorCover.vue'
 import DotsCover from './covers/DotsCover.vue'
 import HexCover from './covers/HexCover.vue'
 import MorrisCover from './covers/MorrisCover.vue'
+import AbaloneCover from './covers/AbaloneCover.vue'
 import JunqiCover from './covers/JunqiCover.vue'
 import PegsCover from './covers/PegsCover.vue'
 import NinetyNineCover from './covers/NinetyNineCover.vue'
@@ -431,7 +432,19 @@ export const GAMES: GameDef[] = [
     component: defineAsyncComponent(() => import('./pegs/PegsGame.vue')),
     settings: [],
   },
-
+  {
+    id: 'abalone',
+    category: 'board',
+    name: S.abalone.name,
+    summary: S.abalone.summary,
+    players: S.abalone.players,
+    cover: AbaloneCover,
+    tags: S.abalone.tags,
+    rulesIntro: withTimer(S.abalone.rules, [...TR.board]),
+    tutorial: defineAsyncComponent(() => import('./abalone/AbaloneTutorial.vue')),
+    component: defineAsyncComponent(() => import('./abalone/AbaloneGame.vue')),
+    settings: [choice('difficulty', S.abalone.settings.difficulty, 'mid'), choice('layout', S.abalone.settings.layout, 'standard'), timer()],
+  },
 ]
 
 export const getGame = (id: string): GameDef => GAMES.find((g) => g.id === id) ?? GAMES[0]

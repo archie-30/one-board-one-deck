@@ -22,6 +22,8 @@ import { chooseHexAction } from '../../../src/engine/hex/ai'
 import { applyHex, createHex, sizeOf as hexSize, type HexAction, type HexState } from '../../../src/engine/hex/rules'
 import { chooseJunqiAction } from '../../../src/engine/junqi/ai'
 import { applyJunqi, CELLS as JQ_CELLS, createJunqi, DEFAULT_LAYOUT, layoutProblem, publicInfo, viewFor as junqiView, type JunqiState, type MoveInfo, type Side as JunqiSide } from '../../../src/engine/junqi/rules'
+import { ABALONE_STYLE, chooseAbaloneAction } from '../../../src/engine/abalone/ai'
+import { applyAbalone, CELLS as AB_CELLS, createAbalone, type AbaloneState } from '../../../src/engine/abalone/rules'
 import { chooseMorrisAction } from '../../../src/engine/morris/ai'
 import { applyMorris, createMorris, POINTS, type MorrisAction, type MorrisState } from '../../../src/engine/morris/rules'
 import { chooseQuoridorAction } from '../../../src/engine/quoridor/ai'
@@ -370,6 +372,32 @@ const morris: MatchDef<MorrisState, MorrisAct> = {
   resign: (s, side) => unwrap(applyMorris(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
+// ── 角力棋（動作：哪幾顆彈珠 cells、往哪個方向 dir；難度、開局擺法照房主）──
+type AbaloneAct = { type: 'move'; cells: number[]; dir: number; player: number } | { type: 'timeout'; player: number }
+const abalone: MatchDef<AbaloneState, AbaloneAct> = {
+  ...board,
+  undo: true,
+  deal: (_seed, o) => createAbalone(o.layout === 'belgian' ? 'belgian' : 'standard'),
+  apply: (s, a) => unwrap(applyAbalone(s, a.type === 'move' ? { type: 'move', cells: a.cells, dir: a.dir } : { type: 'timeout' })),
+  turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
+  parse(raw, side) {
+    if (!isObj(raw) || raw.type !== 'move' || !isIdx(raw.dir, 6)) return null
+    const cells = raw.cells
+    if (!Array.isArray(cells) || cells.length < 1 || cells.length > 3 || !cells.every((c) => isIdx(c, AB_CELLS))) return null
+    return { type: 'move', cells: cells as number[], dir: raw.dir as number, player: side }
+  },
+  bot(s, _id, o, rng) {
+    const [a, next] = chooseAbaloneAction(s, ABALONE_STYLE[asCardLevel(o.difficulty)], rng)
+    return [a && a.type === 'move' ? { ...a, player: s.turn } : { type: 'timeout', player: s.turn }, next]
+  },
+  think: (_s, _id, o, r) => 900 + (asCardLevel(o.difficulty) === 'high' ? 300 : 0) + r * 500,
+  timeout: (side) => ({ type: 'timeout', player: side }),
+  render: (_b, _a, a) => ({ pub: a }),
+  start: (s) => s,
+  reveal: (s) => s,
+  resign: (s, side) => unwrap(applyAbalone(s, { type: 'resign', side: side as 0 | 1 })),
+}
+
 // ── 軍棋（暗棋佈陣：每個人只知道自己的子；碰子的結果由伺服器算好送出去）──
 //   開局猜拳後先佈陣：先手先佈、後手再佈（都是「輪到」的那一方送；客戶端在等的時候就先擺好，輪到了馬上送）。
 //   佈陣大家只知道「佈好了」，陣形只有自己知道（own）。走子大家都看得到從哪到哪、結果（info），看不到是什麼子。
@@ -414,4 +442,4 @@ const junqi: MatchDef<JunqiState, JunqiAct> = {
   resign: (s, side) => unwrap(applyJunqi(s, { type: 'resign', side: side as JunqiSide })),
 }
 
-export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, junqi }
+export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, junqi, abalone }

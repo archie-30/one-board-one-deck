@@ -199,45 +199,122 @@ function cap(texture: THREE.Texture, y: number, shape: 'circle' | { w: number; d
   return m
 }
 
-// ── 西洋棋：照棋子的剪影車出來（底座都一樣） ──
-const BASE: [number, number][] = [
-  [0, 0],
-  [1, 0],
-  [1, 0.13],
-  [0.92, 0.2],
-  [0.86, 0.27],
-  [0.64, 0.34],
-]
-const CHESS: Record<string, [number, number][]> = {
-  P: [...BASE, [0.46, 0.48], [0.32, 0.9], [0.46, 0.98], [0.46, 1.04], [0.24, 1.08], [0, 1.08]],
-  R: [...BASE, [0.54, 0.44], [0.5, 1.22], [0.66, 1.3], [0.66, 1.62], [0.5, 1.62], [0.5, 1.5], [0, 1.5]],
-  B: [...BASE, [0.46, 0.48], [0.3, 1.02], [0.46, 1.1], [0.3, 1.16], [0.38, 1.42], [0.33, 1.7], [0.2, 1.86], [0, 1.92]],
-  Q: [...BASE, [0.5, 0.48], [0.32, 1.24], [0.52, 1.32], [0.34, 1.38], [0.58, 1.95], [0.48, 2.0], [0, 2.0]],
-  K: [...BASE, [0.52, 0.48], [0.34, 1.32], [0.54, 1.42], [0.36, 1.48], [0.5, 2.02], [0.4, 2.08], [0, 2.08]],
-  N: [...BASE, [0.56, 0.44], [0.62, 0.56], [0, 0.56]],
+// ── 西洋棋：照 Staunton 標準棋子（比賽用的那種）的剪影車出來 ──
+// 高度照標準比例（以國王為準）：后 0.88、象 0.82、馬 0.78、車 0.65、兵 0.5；每顆都是底座（圓邊＋一圈珠）→ 內凹的身體 → 領圈 → 頭。
+/** 一段平滑的曲線（Catmull-Rom 通過每個點），取 n 個點 */
+function curve(pts: [number, number][], n = 10): [number, number][] {
+  const c = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y)))
+  return c.getPoints(n).map((v) => [Math.max(0, v.x), v.y] as [number, number])
 }
-/** 馬頭的剪影（往 +x 是馬嘴） */
+/** 圓弧（圓心 cx, cy、半徑 r，從角度 a0 到 a1，度） */
+function arc(cx: number, cy: number, r: number, a0: number, a1: number, n = 10): [number, number][] {
+  const out: [number, number][] = []
+  for (let i = 0; i <= n; i++) {
+    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180
+    out.push([Math.max(0, cx + Math.cos(a) * r), cy + Math.sin(a) * r])
+  }
+  return out
+}
+/** 底座：底下圓邊、一圈珠、往上收進身體（k＝底座大小） */
+const staunBase = (k = 1): [number, number][] => [
+  [0, 0],
+  [0.9 * k, 0],
+  ...arc(0.9 * k, 0.07, 0.07, -90, 90, 6),
+  [0.88 * k, 0.15],
+  ...arc(0.84 * k, 0.2, 0.06, -60, 80, 6),
+  [0.74 * k, 0.27],
+]
+/** 領圈：身體上一片圓盤（y 高度、r 半徑） */
+const collar = (y: number, r: number, neck: number): [number, number][] => [
+  [neck, y - 0.04],
+  [r, y - 0.02],
+  ...arc(r, y + 0.03, 0.04, -90, 90, 4),
+  [neck + 0.04, y + 0.1],
+]
+const CHESS: Record<string, () => [number, number][]> = {
+  P: () => [
+    ...staunBase(0.82),
+    ...curve([[0.58, 0.32], [0.42, 0.45], [0.3, 0.62], [0.26, 0.72]], 8),
+    ...collar(0.76, 0.46, 0.24),
+    [0.2, 0.9],
+    ...arc(0, 1.1, 0.29, -45, 90, 12),
+  ],
+  R: () => [
+    ...staunBase(0.94),
+    ...curve([[0.66, 0.32], [0.56, 0.5], [0.48, 0.8], [0.47, 1.1], [0.5, 1.2]], 10),
+    ...collar(1.24, 0.6, 0.48),
+    ...curve([[0.52, 1.34], [0.58, 1.46], [0.63, 1.6]], 4),
+    [0.64, 1.66],
+    [0.46, 1.66],
+    [0.44, 1.56],
+    [0, 1.56],
+  ],
+  B: () => [
+    ...staunBase(0.88),
+    ...curve([[0.62, 0.32], [0.44, 0.5], [0.3, 0.85], [0.24, 1.12]], 10),
+    ...collar(1.16, 0.5, 0.22),
+    ...collar(1.3, 0.38, 0.22),
+    ...curve([[0.24, 1.42], [0.36, 1.52], [0.42, 1.64], [0.38, 1.8], [0.24, 1.94], [0.1, 2.0]], 14),
+    [0.06, 2.0],
+    ...arc(0, 2.07, 0.085, -50, 90, 6),
+  ],
+  Q: () => [
+    ...staunBase(0.98),
+    ...curve([[0.66, 0.32], [0.46, 0.52], [0.3, 0.95], [0.25, 1.32]], 12),
+    ...collar(1.36, 0.54, 0.24),
+    ...collar(1.5, 0.42, 0.24),
+    ...curve([[0.26, 1.62], [0.3, 1.78], [0.42, 1.94], [0.54, 2.06]], 8),
+    [0.5, 2.1],
+    ...curve([[0.42, 2.06], [0.3, 2.14], [0.12, 2.18]], 5),
+    [0.06, 2.18],
+    ...arc(0, 2.27, 0.11, -55, 90, 8),
+  ],
+  K: () => [
+    ...staunBase(1),
+    ...curve([[0.68, 0.32], [0.48, 0.55], [0.32, 1.0], [0.27, 1.42]], 12),
+    ...collar(1.46, 0.56, 0.26),
+    ...collar(1.6, 0.44, 0.26),
+    ...curve([[0.28, 1.72], [0.34, 1.9], [0.46, 2.08], [0.5, 2.16]], 8),
+    [0.44, 2.22],
+    ...curve([[0.36, 2.24], [0.22, 2.32], [0.1, 2.34]], 4),
+    [0, 2.35],
+  ],
+  N: () => [...staunBase(0.92), ...curve([[0.64, 0.32], [0.56, 0.42], [0.58, 0.5]], 4), ...collar(0.54, 0.66, 0.56), [0, 0.64]],
+}
+/** 馬頭的剪影（往 +x 是馬嘴）：彎彎的脖子、額頭、耳朵、馬嘴，邊緣倒圓角 */
 function knightHead() {
   const s = new THREE.Shape()
-  const p: [number, number][] = [
-    [-0.48, 0.5],
-    [0.5, 0.5],
-    [0.42, 0.88],
-    [0.16, 1.12],
-    [0.56, 1.32],
-    [0.66, 1.56],
-    [0.48, 1.72],
-    [0.12, 1.96],
-    [-0.02, 2.16],
-    [-0.12, 1.94],
-    [-0.36, 1.78],
-    [-0.52, 1.32],
-  ]
-  s.moveTo(p[0][0], p[0][1])
-  for (const [x, y] of p.slice(1)) s.lineTo(x, y)
-  s.closePath()
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 2, curveSegments: 4 })
-  g.translate(0, 0, -0.22)
+  s.moveTo(-0.5, 0.6)
+  s.lineTo(0.46, 0.6)
+  // 胸口往上收到喉嚨
+  s.quadraticCurveTo(0.5, 0.86, 0.22, 1.1)
+  // 下巴、馬嘴
+  s.quadraticCurveTo(0.42, 1.12, 0.6, 1.2)
+  s.quadraticCurveTo(0.72, 1.28, 0.66, 1.42)
+  // 鼻樑、額頭
+  s.quadraticCurveTo(0.42, 1.72, 0.18, 1.9)
+  // 耳朵
+  s.lineTo(0.12, 2.12)
+  s.lineTo(-0.04, 1.96)
+  // 後腦、鬃毛那一側的脖子往下彎
+  s.quadraticCurveTo(-0.42, 1.86, -0.5, 1.4)
+  s.quadraticCurveTo(-0.6, 0.96, -0.5, 0.6)
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 4, curveSegments: 10 })
+  g.translate(0, 0, -0.18)
+  g.computeVertexNormals()
+  return g
+}
+/** 馬的鬃毛：脖子後面一道凸起的脊 */
+function knightMane() {
+  const s = new THREE.Shape()
+  s.moveTo(-0.08, 1.96)
+  s.quadraticCurveTo(-0.5, 1.9, -0.6, 1.36)
+  s.quadraticCurveTo(-0.68, 0.96, -0.58, 0.66)
+  s.lineTo(-0.48, 0.66)
+  s.quadraticCurveTo(-0.56, 0.98, -0.48, 1.36)
+  s.quadraticCurveTo(-0.4, 1.8, -0.04, 1.88)
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 8 })
+  g.translate(0, 0, -0.08)
   g.computeVertexNormals()
   return g
 }
@@ -245,30 +322,57 @@ function chessPiece(l: Extract<Look, { k: 'chess' }>) {
   const body = l.light ? 'var(--color-card)' : 'var(--color-ink)'
   const line = l.light ? 'var(--color-ink)' : 'var(--color-card)'
   const g = new THREE.Group()
-  g.add(solid(geo(`c${l.kind}`, () => lathe(CHESS[l.kind])), body, line, 0.06))
+  g.add(solid(geo(`cs${l.kind}`, () => lathe(CHESS[l.kind](), 48)), body, line, 0.05))
   const ball = (r: number, x: number, y: number, z = 0) => {
-    const b = solid(geo(`s${r}`, () => new THREE.SphereGeometry(r, 20, 14)), body, line, 0.05)
+    const b = solid(geo(`s${r}`, () => new THREE.SphereGeometry(r, 20, 14)), body, line, 0.04)
     b.position.set(x, y, z)
     g.add(b)
+    return b
   }
-  const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => {
-    const b = solid(geo(`b${w}${h}${d}`, () => new THREE.BoxGeometry(w, h, d)), body, line, 0.05)
+  const box = (w: number, h: number, d: number, x: number, y: number, z = 0, ry = 0) => {
+    const b = solid(geo(`b${w}${h}${d}`, () => new THREE.BoxGeometry(w, h, d)), body, line, 0.04)
     b.position.set(x, y, z)
+    b.rotation.y = ry
     g.add(b)
+    return b
   }
-  if (l.kind === 'P') ball(0.34, 0, 1.36)
-  if (l.kind === 'R') for (let i = 0; i < 4; i++) box(0.26, 0.2, 0.26, Math.cos((i * Math.PI) / 2) * 0.5, 1.72, Math.sin((i * Math.PI) / 2) * 0.5)
-  if (l.kind === 'B') ball(0.09, 0, 1.98)
+  if (l.kind === 'R') {
+    // 城垛：一圈 6 個凸起，中間留缺口
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + Math.PI / 6
+      box(0.2, 0.18, 0.3, Math.cos(a) * 0.55, 1.75, Math.sin(a) * 0.55, -a)
+    }
+  }
+  if (l.kind === 'B') {
+    // 主教帽上斜斜的一道切口（墨黑／米白，跟棋子顏色相反）
+    const cut = new THREE.Mesh(geo('bcut', () => new THREE.BoxGeometry(0.05, 0.5, 0.92)), toon(line))
+    cut.position.set(0.1, 1.74, 0)
+    cut.rotation.z = -0.62
+    cut.scale.set(1, 1, 0.92)
+    g.add(cut)
+  }
   if (l.kind === 'Q') {
-    for (let i = 0; i < 8; i++) ball(0.09, Math.cos((i * Math.PI) / 4) * 0.48, 2.02, Math.sin((i * Math.PI) / 4) * 0.48)
-    ball(0.13, 0, 2.12)
+    // 后冠：一圈小圓珠
+    for (let i = 0; i < 10; i++) ball(0.075, Math.cos((i * Math.PI) / 5) * 0.5, 2.1, Math.sin((i * Math.PI) / 5) * 0.5)
   }
   if (l.kind === 'K') {
-    box(0.13, 0.46, 0.13, 0, 2.3)
-    box(0.36, 0.12, 0.13, 0, 2.36)
+    // 十字架
+    box(0.14, 0.44, 0.12, 0, 2.55)
+    box(0.36, 0.13, 0.12, 0, 2.58)
   }
   if (l.kind === 'N') {
-    const head = solid(geo('nh', knightHead), body, line, 0.05)
+    const head = new THREE.Group()
+    head.add(solid(geo('nh2', knightHead), body, line, 0.04))
+    head.add(solid(geo('nm', knightMane), body, line, 0.035))
+    // 眼睛、鼻孔（跟棋子顏色相反）
+    for (const z of [-0.29, 0.29]) {
+      const eye = new THREE.Mesh(geo('neye', () => new THREE.SphereGeometry(0.06, 10, 8)), toon(line))
+      eye.position.set(0.2, 1.62, z)
+      head.add(eye)
+      const nose = new THREE.Mesh(geo('nnose', () => new THREE.SphereGeometry(0.04, 8, 6)), toon(line))
+      nose.position.set(0.6, 1.34, z * 0.8)
+      head.add(nose)
+    }
     // 馬嘴朝前（face 1＝畫面上方＝-z）
     head.rotation.y = l.face === 1 ? Math.PI / 2 : -Math.PI / 2
     g.add(head)
@@ -414,7 +518,7 @@ export function makePiece(l: Look): THREE.Group {
     }
     case 'chess': {
       g.add(chessPiece(l))
-      height = { K: 2.4, Q: 2.25, B: 2.05, R: 1.82, N: 2.16, P: 1.7 }[l.kind]
+      height = { K: 2.77, Q: 2.38, B: 2.15, R: 1.84, N: 2.14, P: 1.39 }[l.kind]
       break
     }
     case 'ball': {
