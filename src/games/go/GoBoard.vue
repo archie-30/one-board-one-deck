@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 圍棋棋盤：9／13／19 路。畫棋子、最後一手、預覽、剛被提掉的子（往上飄走），
 // 以及終局時的死棋（打叉）與地盤（小方塊）。只負責畫與回報點了哪一格。
-import { byDepth, flatRect, toFlat, view3d } from '@/core/board3d'
+import { flatRect, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import type { Point } from '@/engine/go/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -46,8 +47,7 @@ const stones = computed(() => {
   props.board.forEach((color, index) => {
     if (color !== 0) out.push({ index, color })
   })
-  // 3D 視角：遠的先畫、近的後畫
-  return byDepth(out, (s) => [px(s.index) - total.value / 2, py(s.index) - total.value / 2])
+  return out
 })
 const deadSet = computed(() => new Set(props.dead))
 const owned = computed(() => {
@@ -80,6 +80,50 @@ const hoverAt = ref(-1)
 function onMove(event: PointerEvent) {
   hoverAt.value = event.pointerType === 'mouse' && props.interactive ? pointAt(event) : -1
 }
+// ── 3D 視角：同一個狀態畫成 3D（Board3D 打開 3D 時才會用到） ──
+const svgEl = ref<SVGSVGElement>()
+useScene3D(() => ({
+  space: svgEl.value,
+  board: {
+    rect: [0.5, 0.5, total.value - 1.6, total.value - 1.6],
+    round: 0.6,
+    thick: 6,
+    grain: 'wood',
+    paint: (c) => {
+      const t = total.value
+      c.fillStyle = cssColor('var(--color-yellow)')
+      c.fillRect(0, 0, t, t)
+      c.strokeStyle = cssColor('var(--color-ink)')
+      c.lineWidth = 0.32
+      for (let i = 0; i < props.size; i++) {
+        c.beginPath()
+        c.moveTo(PAD, PAD + i * CELL)
+        c.lineTo(t - PAD, PAD + i * CELL)
+        c.moveTo(PAD + i * CELL, PAD)
+        c.lineTo(PAD + i * CELL, t - PAD)
+        c.stroke()
+      }
+      c.fillStyle = cssColor('var(--color-ink)')
+      for (const s of stars.value) {
+        c.beginPath()
+        c.arc(px(s), py(s), 1.05, 0, Math.PI * 2)
+        c.fill()
+      }
+    },
+  },
+  pieces: [
+    ...stones.value.map((s) => ({ id: `s${s.index}`, x: px(s.index), y: py(s.index), r: R, ghost: deadSet.value.has(s.index), look: { k: 'stone' as const, black: s.color === 1 } })),
+    ...(props.preview >= 0 && props.board[props.preview] === 0 ? [{ id: 'pv', x: px(props.preview), y: py(props.preview), r: R, ghost: true, look: { k: 'stone' as const, black: props.previewColor === 1 } }] : []),
+    ...(ghost.value >= 0 ? [{ id: 'hv', x: px(ghost.value), y: py(ghost.value), r: R, ghost: true, look: { k: 'stone' as const, black: props.previewColor === 1 } }] : []),
+  ],
+  marks: [
+    ...props.highlights.map((h) => ({ x: px(h), y: py(h), r: 4.8, kind: 'ring' as const, color: 'var(--color-blue)', pulse: true })),
+    ...(props.preview >= 0 ? [{ x: px(props.preview), y: py(props.preview), r: 5.8, kind: 'ring' as const, color: 'var(--color-red)', pulse: true }] : []),
+    ...(props.lastMove >= 0 && !props.area ? [{ x: px(props.lastMove), y: py(props.lastMove), r: 1.2, kind: 'square' as const, color: 'var(--color-red)', up: R * 0.86 }] : []),
+    ...owned.value.map((o) => ({ x: px(o.index), y: py(o.index), r: 1.4, kind: 'square' as const, color: o.owner === 1 ? 'var(--color-ink)' : 'var(--color-card)', up: deadSet.value.has(o.index) ? R * 0.86 : 0 })),
+  ],
+}))
+
 const ghost = computed(() => {
   const i = hoverAt.value
   return props.interactive && i >= 0 && i !== props.preview && props.board[i] === 0 && !props.area ? i : -1
@@ -87,7 +131,7 @@ const ghost = computed(() => {
 </script>
 
 <template>
-  <svg class="board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
+  <svg ref="svgEl" class="board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
     <rect x="2.2" y="2.6" :width="total - 1" :height="total - 1" fill="var(--color-ink)" />
     <rect x="0.5" y="0.5" :width="total - 1.6" :height="total - 1.6" fill="var(--color-yellow)" stroke="var(--color-ink)" stroke-width="0.9" />
     <g stroke="var(--color-ink)" stroke-width="0.32">
@@ -107,7 +151,7 @@ const ghost = computed(() => {
     >
       <Stone :cx="px(s.index)" :cy="py(s.index)" :r="R" :black="s.color === 1" />
     </g>
-    <rect v-if="lastMove >= 0 && !area" class="l3t" :style="{ '--k': view3d.on ? R * 0.5 : 0 }" :x="px(lastMove) - 1.2" :y="py(lastMove) - 1.2" width="2.4" height="2.4" fill="var(--color-red)" />
+    <rect v-if="lastMove >= 0 && !area" :x="px(lastMove) - 1.2" :y="py(lastMove) - 1.2" width="2.4" height="2.4" fill="var(--color-red)" />
 
     <!-- 剛被提掉的子：往上飄並淡出 -->
     <g v-if="captured" :key="`cap${captured.key}`">

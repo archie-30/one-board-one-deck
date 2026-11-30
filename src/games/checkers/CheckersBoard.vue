@@ -6,7 +6,7 @@
 import { toFlat } from '@/core/board3d'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
-import Lift3D from '@/ui/art/Lift3D.vue'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { colOf, isDark, isKing, ownerOf, rowOf, type Cell } from '@/engine/checkers/rules'
 
 const props = defineProps<{
@@ -72,6 +72,47 @@ const dragStyle = (i: number) => {
 }
 
 const root = ref<HTMLElement>()
+
+// ── 3D 視角：有厚度的棋子（王是兩顆疊起來，頂上一頂黃皇冠） ──
+useScene3D(() => {
+  const k = (i: number) => (props.flip ? 63 - i : i)
+  const cx = (i: number) => (k(i) % 8) + 0.5
+  const cy = (i: number) => Math.floor(k(i) / 8) + 0.5
+  const marks = []
+  for (const i of props.last?.path ?? []) marks.push({ x: cx(i), y: cy(i), r: 0.5, w: 1, h: 1, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.32 })
+  for (const i of props.hints ?? []) marks.push({ x: cx(i), y: cy(i), r: 0.46, kind: 'ring' as const, color: 'var(--color-yellow)', pulse: true })
+  if (props.selected !== undefined && props.selected >= 0) marks.push({ x: cx(props.selected), y: cy(props.selected), r: 0.47, kind: 'ring' as const, color: 'var(--color-yellow)', pulse: true })
+  for (const t of props.targets ?? []) marks.push({ x: cx(t), y: cy(t), r: 0.14, kind: 'dot' as const, color: 'var(--color-card)', alpha: 0.85, pulse: true })
+  return {
+    space: root.value,
+    units: [8, 8] as [number, number],
+    board: {
+      rect: [-0.05, -0.05, 8.1, 8.1] as [number, number, number, number],
+      thick: 0.42,
+      grain: 'paper' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-1, -1, 10, 10)
+        c.fillStyle = cssColor('var(--color-blue)')
+        for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) if ((r + q) % 2 === 1) c.fillRect(q, r, 1, 1)
+      },
+    },
+    pieces: props.board
+      .map((v, i) => ({ v, i }))
+      .filter((x) => x.v)
+      .map(({ v, i }) => {
+        const red = colorClass(v) === 'red'
+        return {
+          id: `c${i}`,
+          x: cx(i),
+          y: cy(i),
+          r: 0.4,
+          look: { k: 'disc' as const, top: red ? 'var(--color-red)' : '#2a2724', side: red ? '#b8340f' : '#141414', h: 0.36, ring: 'rgba(251,248,241,0.6)', crown: isKing(v), stack: isKing(v) ? 2 : 1 },
+        }
+      }),
+    marks,
+  }
+})
 /** 畫面上的第幾列、第幾行（翻轉時倒過來） */
 const view = (i: number) => (props.flip ? 63 - i : i)
 const cells = computed(() => Array.from({ length: 64 }, (_, k) => props.board[view(k)] !== undefined && view(k)))
@@ -163,13 +204,10 @@ const colorClass = (c: Cell) => (ownerOf(c) === 0 ? 'dark' : 'red')
         <span v-if="board[i]" :key="`${i}-${board[i]}`" class="pc" :class="[colorClass(board[i]), { pop: popping.includes(i), dragging: drag?.moved && drag.from === i }]" :style="dragStyle(i)">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="21.2" cy="21.6" r="16" fill="var(--color-ink)" />
-            <!-- 3D：有厚度的棋子（王是兩顆疊起來，再高一點） -->
-            <Lift3D :cx="20" :cy="20" :r="16" :z="isKing(board[i]) ? 11 : 6" :side="colorClass(board[i]) === 'red' ? '#b8340f' : '#2b2926'" :sw="2.2">
-              <circle cx="20" cy="20" r="16" class="disc" stroke="var(--color-ink)" stroke-width="2.2" />
-              <circle cx="20" cy="20" r="11.5" fill="none" class="ring" stroke-width="1.3" />
-              <!-- 王：小皇冠 -->
-              <path v-if="isKing(board[i])" d="M12.5 24 L13.5 15.5 L17 19.5 L20 13.5 L23 19.5 L26.5 15.5 L27.5 24 Z" class="crown" />
-            </Lift3D>
+            <circle cx="20" cy="20" r="16" class="disc" stroke="var(--color-ink)" stroke-width="2.2" />
+            <circle cx="20" cy="20" r="11.5" fill="none" class="ring" stroke-width="1.3" />
+            <!-- 王：小皇冠 -->
+            <path v-if="isKing(board[i])" d="M12.5 24 L13.5 15.5 L17 19.5 L20 13.5 L23 19.5 L26.5 15.5 L27.5 24 Z" class="crown" />
           </svg>
         </span>
         <!-- 被吃掉的子：縮小消失 -->

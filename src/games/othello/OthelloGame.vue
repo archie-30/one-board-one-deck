@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 黑白棋：你在左、對手在右，中間 8 × 8 棋盤。先猜拳決定黑白（贏的人拿黑棋先下）。
 // 棋子從棋罐飛到落點，被夾到的子一顆顆翻面；沒地方下就自動輪空，雙方都沒地方下就結束、數子。
-import { liftOffset, toScreen } from '@/core/board3d'
+import { toScreen } from '@/core/board3d'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
@@ -132,9 +132,7 @@ function pointOnScreen(index: number) {
   const [x, y] = toXY(index)
   const total = 90
   // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
-  // 3D 時棋子有厚度、頂面抬起來：落點也跟著抬（3.9 是棋子半徑，厚度是半徑的一半）
-  const up = liftOffset((rect.width * 3.9 * 0.5) / total, boardEl.value)
-  const s = toScreen(rect.left + (rect.width * (10 + x * 10)) / total + up.x, rect.top + (rect.height * (10 + y * 10)) / total + up.y, boardEl.value)
+  const s = toScreen(rect.left + (rect.width * (10 + x * 10)) / total, rect.top + (rect.height * (10 + y * 10)) / total, boardEl.value)
   return { x: s.x, y: s.y, d: ((rect.width * 7.8) / total) * s.sx, q: s.sy / s.sx }
 }
 

@@ -5,8 +5,8 @@
 //   anim：外面指定要播的路線（一步一步跳時每跳一格播一次）；slow：電腦走的，跳慢一點讓人看清楚。
 // 操作：點彈珠、點能去的地方就往外丟 pick(格子)；也可以按住自己的彈珠拖到能去的地方放開（drop），放在別處就回原位。
 // 規則與輪到誰由外面決定。
-import { byDepth, flatCTM, toFlat } from '@/core/board3d'
-import Lift3D from '@/ui/art/Lift3D.vue'
+import { flatCTM, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { pathMs, segLens } from './hop'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
@@ -47,13 +47,65 @@ HOMES.forEach((c, seat) => CORNER_CELLS[c].forEach((i) => cornerOf.set(i, seat))
 const targetOfCell = new Map<number, number>()
 for (let seat = 0; seat < 3; seat++) CORNER_CELLS[targetOf(seat)].forEach((i) => targetOfCell.set(i, seat))
 const rot = computed(() => -120 * (props.view ?? 0))
-/** 彈珠畫的先後：3D 時遠的先畫、近的後畫（棋盤轉過也照轉過的位置算） */
-const order = computed(() => {
-  const a = (rot.value * Math.PI) / 180
-  const idx = props.board.map((_, i) => i)
-  return byDepth(idx, (i) => [pos[i].x * Math.cos(a) - pos[i].y * Math.sin(a), pos[i].x * Math.sin(a) + pos[i].y * Math.cos(a)])
-})
 const hover = ref(-1)
+
+// ── 3D 視角：六角星的板子（一個個洞），彈珠是一顆顆球 ──
+useScene3D(() => {
+  const a = (rot.value * Math.PI) / 180
+  const at = (i: number) => ({ x: pos[i].x * Math.cos(a) - pos[i].y * Math.sin(a), y: pos[i].x * Math.sin(a) + pos[i].y * Math.cos(a) })
+  // 外形：正六角星（兩個三角形疊起來），比最外面的洞再大一圈
+  const far = Math.max(...pos.map((p) => Math.hypot(p.x, p.y)))
+  const tip = far + 24
+  const outline: [number, number][] = []
+  for (let k = 0; k < 12; k++) {
+    const ang = -Math.PI / 2 + (k * Math.PI) / 6 + a
+    // 尖角多留一點；凹進去的角放在兩個角之間的洞外面
+    const r = k % 2 ? far / Math.sqrt(3) + 15 : tip
+    outline.push([Math.cos(ang) * r, Math.sin(ang) * r])
+  }
+  const marks = []
+  for (const i of props.last ?? []) marks.push({ ...at(i), r: 3.2, kind: 'dot' as const, color: 'var(--color-red)', alpha: 0.6 })
+  for (const i of props.hints ?? []) marks.push({ ...at(i), r: 8, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.55, pulse: true })
+  if (props.selected !== undefined && props.selected >= 0) marks.push({ ...at(props.selected), r: 9.4, kind: 'ring' as const, color: 'var(--color-red)', pulse: true })
+  for (const t of props.targets ?? []) marks.push({ ...at(t), r: 3.6, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.6, pulse: true })
+  return {
+    space: root.value,
+    board: {
+      outline,
+      thick: 9,
+      grain: 'paper' as const,
+      key: String(rot.value),
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-200, -200, 400, 400)
+        c.rotate(a)
+        pos.forEach((p, i) => {
+          const seat = cornerOf.has(i) ? cornerOf.get(i)! : targetOfCell.has(i) ? targetOfCell.get(i)! : -1
+          if (seat >= 0) {
+            c.globalAlpha = cornerOf.has(i) ? 0.34 : 0.3
+            c.fillStyle = cssColor(COLORS[seat])
+            c.beginPath()
+            c.arc(p.x, p.y, 8.6, 0, Math.PI * 2)
+            c.fill()
+            c.globalAlpha = 1
+          }
+          c.strokeStyle = 'rgba(20,20,20,0.18)'
+          c.lineWidth = 0.8
+          c.beginPath()
+          c.arc(p.x, p.y, 8.6, 0, Math.PI * 2)
+          c.stroke()
+          // 洞：深一點的圓（像真的挖下去）
+          c.fillStyle = 'rgba(20,20,20,0.35)'
+          c.beginPath()
+          c.arc(p.x, p.y, 3.6, 0, Math.PI * 2)
+          c.fill()
+        })
+      },
+    },
+    pieces: props.board.map((v, i) => ({ v, i })).filter((x) => x.v).map(({ v, i }) => ({ id: `m${i}`, ...at(i), r: 6.6, look: { k: 'ball' as const, color: COLORS[v - 1] } })),
+    marks,
+  }
+})
 const root = ref<SVGSVGElement>()
 
 /** 沿著路線跳：位移是「從終點看」；每一段的時間照距離分，整條路線同一個速度 */
@@ -176,24 +228,21 @@ watch(
       <!-- 彈珠 -->
       <g>
         <g
-          v-for="i in order"
-          :key="`m${i}-${board[i]}`"
-          :data-m="board[i] ? i : -1"
+          v-for="(v, i) in board"
+          :key="`m${i}-${v}`"
+          :data-m="v ? i : -1"
           class="marble"
           :class="{ sel: selected === i, lifted: drag?.moved && drag.from === i }"
-          :style="{ display: board[i] ? undefined : 'none' }"
+          :style="{ display: v ? undefined : 'none' }"
           @pointerdown="(e) => down(i, e)"
           @pointermove="move"
           @pointerup="up"
           @pointercancel="drag = null"
         >
-          <template v-if="board[i]">
+          <template v-if="v">
             <circle :cx="pos[i].x + 0.9" :cy="pos[i].y + 1.1" r="7.2" fill="var(--color-ink)" />
-            <!-- 3D：彈珠是一顆球，整顆抬起來（底下留著影子） -->
-            <Lift3D :cx="pos[i].x" :cy="pos[i].y" :r="7.2" :z="6.5" :steps="0" :turn="rot">
-              <circle :cx="pos[i].x" :cy="pos[i].y" r="7.2" :style="{ fill: COLORS[board[i] - 1] }" stroke="var(--color-ink)" stroke-width="1.3" />
-              <circle :cx="pos[i].x - 2.2" :cy="pos[i].y - 2.4" r="2" fill="var(--color-card)" opacity="0.75" />
-            </Lift3D>
+            <circle :cx="pos[i].x" :cy="pos[i].y" r="7.2" :style="{ fill: COLORS[v - 1] }" stroke="var(--color-ink)" stroke-width="1.3" />
+            <circle :cx="pos[i].x - 2.2" :cy="pos[i].y - 2.4" r="2" fill="var(--color-card)" opacity="0.75" />
           </template>
         </g>
       </g>

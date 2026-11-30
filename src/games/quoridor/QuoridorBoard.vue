@@ -4,7 +4,7 @@
 // 走棋：能走的格子出現圓點，點一下就走（棋子滑過去）。放牆模式：點格子之間的溝，出現牆的預覽；再點同一個地方（或按「放這裡」）才放下去。
 // 純畫面：點了什麼往外丟，規則由外面決定。
 import { flatCTM, toFlat } from '@/core/board3d'
-import Lift3D from '@/ui/art/Lift3D.vue'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import { colOf, N, rowOf, W, type Orient } from '@/engine/quoridor/rules'
 
@@ -53,6 +53,57 @@ const walls = computed(() => {
   props.h.forEach((on, at) => on && out.push({ key: `h${at}`, at, o: 'h' }))
   props.v.forEach((on, at) => on && out.push({ key: `v${at}`, at, o: 'v' }))
   return out
+})
+// ── 3D 視角：鈷藍底板上一塊塊米白格子，牆是立起來的黃色長方塊，棋子是高高的圓柱＋圓頭 ──
+function wallBar(at: number, o: Orient, id: string, color: string, extra: { ghost?: boolean; bad?: boolean } = {}) {
+  const r = wallRect(at, o)
+  const t = 1.7
+  const ends = o === 'h' ? { x1: r.x + t / 2, y1: r.y + r.h / 2, x2: r.x + r.w - t / 2, y2: r.y + r.h / 2 } : { x1: r.x + r.w / 2, y1: r.y + t / 2, x2: r.x + r.w / 2, y2: r.y + r.h - t / 2 }
+  return { id, ...ends, w: t, h: 4.2, color, ...extra }
+}
+useScene3D(() => {
+  const tone = (i: number) => {
+    const row = rowOf(i)
+    if ((row === 0 && !props.flip) || (row === N - 1 && props.flip)) return '#ffd4c7'
+    if ((row === 0 && props.flip) || (row === N - 1 && !props.flip)) return '#c9d0f5'
+    return cssColor('var(--color-card)')
+  }
+  const marks = []
+  if (props.last?.type === 'move') marks.push({ x: cx(props.last.from), y: cy(props.last.from), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.4 })
+  for (const h of props.hints ?? []) marks.push({ x: cx(h), y: cy(h), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.6, pulse: true })
+  for (const t of props.targets ?? []) marks.push({ x: cx(t), y: cy(t), r: 1.6, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.55, pulse: true })
+  const bars = walls.value.map((w) => wallBar(w.at, w.o, w.key, 'var(--color-yellow)'))
+  if (props.hintWall) bars.push(wallBar(props.hintWall.at, props.hintWall.o, 'hint', 'var(--color-yellow)', { ghost: true }))
+  if (props.preview && !walls.value.some((w) => w.at === props.preview!.at && w.o === props.preview!.o)) bars.push(wallBar(props.preview.at, props.preview.o, 'pv', 'var(--color-yellow)', { ghost: true, bad: !props.preview.ok }))
+  return {
+    space: svg.value,
+    board: {
+      rect: [-1.2, -1.2, N * S + 2.4, N * S + 2.4] as [number, number, number, number],
+      round: 0.8,
+      thick: 5,
+      side: 'var(--color-ink)',
+      grain: 'paper' as const,
+      key: String(props.flip),
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-blue)')
+        c.fillRect(-2, -2, N * S + 4, N * S + 4)
+        for (const i of cells) {
+          c.fillStyle = tone(i)
+          const x = colOf(i) * S + 0.7
+          const y = rowOf(i) * S + 0.7
+          c.beginPath()
+          c.roundRect(x, y, S - 1.4, S - 1.4, 0.8)
+          c.fill()
+        }
+      },
+    },
+    pieces: [
+      ...props.pawns.map((p, side) => ({ id: `p${side}`, x: cx(p), y: cy(p), r: 3, look: { k: 'pawn' as const, color: side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } })),
+      ...(props.ghost ? [{ id: 'gh', x: cx(props.ghost.cell), y: cy(props.ghost.cell), r: 3, ghost: true, look: { k: 'pawn' as const, color: props.ghost.side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } }] : []),
+    ],
+    bars,
+    marks,
+  }
 })
 const isLastWall = (at: number, o: Orient) => props.last?.type === 'wall' && props.last.at === at && props.last.o === o
 
@@ -122,23 +173,7 @@ function pickCell(i: number) {
     />
     <!-- 牆 -->
     <TransitionGroup name="wall" tag="g">
-      <!-- 3D：牆是立起來的方塊（有高度、底下疊出側邊） -->
-      <Lift3D
-        v-for="w in walls"
-        :key="w.key"
-        class="wall"
-        :class="{ fresh: isLastWall(w.at, w.o) }"
-        :cx="wallRect(w.at, w.o).x + wallRect(w.at, w.o).w / 2"
-        :cy="wallRect(w.at, w.o).y + wallRect(w.at, w.o).h / 2"
-        :w="wallRect(w.at, w.o).w"
-        :h="wallRect(w.at, w.o).h"
-        :rx="0.5"
-        :z="3.4"
-        side="#c99a00"
-        :sw="0.45"
-      >
-        <rect v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" />
-      </Lift3D>
+      <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :class="{ fresh: isLastWall(w.at, w.o) }" />
     </TransitionGroup>
     <!-- 教學要放的牆 -->
     <rect v-if="hintWall" v-bind="{ x: wallRect(hintWall.at, hintWall.o).x, y: wallRect(hintWall.at, hintWall.o).y, width: wallRect(hintWall.at, hintWall.o).w, height: wallRect(hintWall.at, hintWall.o).h }" rx="0.5" class="wall-hint" />
@@ -159,11 +194,8 @@ function pickCell(i: number) {
     <!-- 棋子 -->
     <g v-for="(p, side) in pawns" :key="`p${side}`" class="pawn" :style="{ transform: `translate(${cx(p)}px, ${cy(p)}px)` }">
       <circle cx="0.5" cy="0.7" r="3.2" fill="var(--color-ink)" />
-      <!-- 3D：棋子是一根高高的圓柱 -->
-      <Lift3D :cx="0" :cy="0" :r="3.2" :z="6.5" :side="side === 0 ? '#b8340f' : '#1c2f9e'" :sw="0.8" :steps="6">
-        <circle r="3.2" :class="side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
-        <circle cx="-1" cy="-1.1" r="0.8" fill="var(--color-card)" opacity="0.7" />
-      </Lift3D>
+      <circle r="3.2" :class="side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
+      <circle cx="-1" cy="-1.1" r="0.8" fill="var(--color-card)" opacity="0.7" />
     </g>
   </svg>
 </template>

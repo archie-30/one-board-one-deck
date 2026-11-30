@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 五子棋：你在左、對手在右，中間一張棋盤。棋子從各自的棋罐沿弧線飛到落點，落地時壓扁並泛起墨圈。
-import { liftOffset, toScreen } from '@/core/board3d'
+import { toScreen } from '@/core/board3d'
 import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -126,9 +126,7 @@ function pointOnScreen(index: number) {
   const [x, y] = toXY(index, state.value.size)
   const total = (state.value.size - 1) * 10 + 14
   // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
-  // 3D 時棋子有厚度、頂面抬起來：落點也跟著抬（4.2 是棋子半徑，厚度是半徑的一半）
-  const up = liftOffset((rect.width * 4.2 * 0.5) / total, boardEl.value)
-  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total + up.x, rect.top + (rect.height * (7 + y * 10)) / total + up.y, boardEl.value)
+  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total, rect.top + (rect.height * (7 + y * 10)) / total, boardEl.value)
   return { x: s.x, y: s.y, d: ((rect.width * 8.6) / total) * s.sx, q: s.sy / s.sx }
 }
 
