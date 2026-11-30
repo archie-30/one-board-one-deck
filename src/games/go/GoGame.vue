@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 圍棋：你在左、對手在右，中間棋盤。先猜拳決定黑白；棋子從棋罐飛到落點，被提掉的子往上飄走。
 // 雙方連續虛手後進入數地：電腦標出死棋與地盤，你可以點棋子修正，再確認結果。
-import { toScreen } from '@/core/board3d'
+import { liftOffset, toScreen } from '@/core/board3d'
 import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -142,7 +142,9 @@ function pointOnScreen(index: number) {
   const [x, y] = toXY(index, size)
   const total = (size - 1) * 10 + 14
   // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
-  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total, rect.top + (rect.height * (7 + y * 10)) / total, boardEl.value)
+  // 3D 時棋子有厚度、頂面抬起來：落點也跟著抬（4.55 是棋子半徑，厚度是半徑的一半）
+  const up = liftOffset((rect.width * 4.55 * 0.5) / total, boardEl.value)
+  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total + up.x, rect.top + (rect.height * (7 + y * 10)) / total + up.y, boardEl.value)
   return { x: s.x, y: s.y, d: ((rect.width * 9.1) / total) * s.sx, q: s.sy / s.sx }
 }
 

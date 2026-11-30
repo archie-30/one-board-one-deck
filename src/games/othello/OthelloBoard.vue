@@ -2,7 +2,7 @@
 // 黑白棋棋盤：8 × 8 綠色格子（常見的黑白棋綠）、黑框、右下實心陰影。棋子放在格子中間。
 // 只負責畫與回報點了哪一格：能下的位置（小點）、預覽、上一手、被夾到的子一顆顆翻面（離落點越遠越晚翻）。
 // 座標系：每格 10，邊距 5。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Disc } from '@/engine/othello/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -47,7 +47,8 @@ const discs = computed(() => {
   props.board.forEach((color, index) => {
     if (color !== 0) out.push({ index, color })
   })
-  return out
+  // 3D 視角：遠的先畫、近的後畫
+  return byDepth(out, (s) => [px(s.index) - total / 2, py(s.index) - total / 2])
 })
 
 function pointAt(event: MouseEvent): number {

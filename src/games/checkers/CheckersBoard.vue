@@ -6,6 +6,7 @@
 import { toFlat } from '@/core/board3d'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { colOf, isDark, isKing, ownerOf, rowOf, type Cell } from '@/engine/checkers/rules'
 
 const props = defineProps<{
@@ -162,10 +163,13 @@ const colorClass = (c: Cell) => (ownerOf(c) === 0 ? 'dark' : 'red')
         <span v-if="board[i]" :key="`${i}-${board[i]}`" class="pc" :class="[colorClass(board[i]), { pop: popping.includes(i), dragging: drag?.moved && drag.from === i }]" :style="dragStyle(i)">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="21.2" cy="21.6" r="16" fill="var(--color-ink)" />
-            <circle cx="20" cy="20" r="16" class="disc" stroke="var(--color-ink)" stroke-width="2.2" />
-            <circle cx="20" cy="20" r="11.5" fill="none" class="ring" stroke-width="1.3" />
-            <!-- 王：小皇冠 -->
-            <path v-if="isKing(board[i])" d="M12.5 24 L13.5 15.5 L17 19.5 L20 13.5 L23 19.5 L26.5 15.5 L27.5 24 Z" class="crown" />
+            <!-- 3D：有厚度的棋子（王是兩顆疊起來，再高一點） -->
+            <Lift3D :cx="20" :cy="20" :r="16" :z="isKing(board[i]) ? 11 : 6" :side="colorClass(board[i]) === 'red' ? '#b8340f' : '#2b2926'" :sw="2.2">
+              <circle cx="20" cy="20" r="16" class="disc" stroke="var(--color-ink)" stroke-width="2.2" />
+              <circle cx="20" cy="20" r="11.5" fill="none" class="ring" stroke-width="1.3" />
+              <!-- 王：小皇冠 -->
+              <path v-if="isKing(board[i])" d="M12.5 24 L13.5 15.5 L17 19.5 L20 13.5 L23 19.5 L26.5 15.5 L27.5 24 Z" class="crown" />
+            </Lift3D>
           </svg>
         </span>
         <!-- 被吃掉的子：縮小消失 -->

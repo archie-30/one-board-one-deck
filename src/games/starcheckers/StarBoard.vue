@@ -5,7 +5,8 @@
 //   anim：外面指定要播的路線（一步一步跳時每跳一格播一次）；slow：電腦走的，跳慢一點讓人看清楚。
 // 操作：點彈珠、點能去的地方就往外丟 pick(格子)；也可以按住自己的彈珠拖到能去的地方放開（drop），放在別處就回原位。
 // 規則與輪到誰由外面決定。
-import { flatCTM, toFlat } from '@/core/board3d'
+import { byDepth, flatCTM, toFlat } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { pathMs, segLens } from './hop'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
@@ -46,6 +47,12 @@ HOMES.forEach((c, seat) => CORNER_CELLS[c].forEach((i) => cornerOf.set(i, seat))
 const targetOfCell = new Map<number, number>()
 for (let seat = 0; seat < 3; seat++) CORNER_CELLS[targetOf(seat)].forEach((i) => targetOfCell.set(i, seat))
 const rot = computed(() => -120 * (props.view ?? 0))
+/** 彈珠畫的先後：3D 時遠的先畫、近的後畫（棋盤轉過也照轉過的位置算） */
+const order = computed(() => {
+  const a = (rot.value * Math.PI) / 180
+  const idx = props.board.map((_, i) => i)
+  return byDepth(idx, (i) => [pos[i].x * Math.cos(a) - pos[i].y * Math.sin(a), pos[i].x * Math.sin(a) + pos[i].y * Math.cos(a)])
+})
 const hover = ref(-1)
 const root = ref<SVGSVGElement>()
 
@@ -169,21 +176,24 @@ watch(
       <!-- 彈珠 -->
       <g>
         <g
-          v-for="(v, i) in board"
-          :key="`m${i}-${v}`"
-          :data-m="v ? i : -1"
+          v-for="i in order"
+          :key="`m${i}-${board[i]}`"
+          :data-m="board[i] ? i : -1"
           class="marble"
           :class="{ sel: selected === i, lifted: drag?.moved && drag.from === i }"
-          :style="{ display: v ? undefined : 'none' }"
+          :style="{ display: board[i] ? undefined : 'none' }"
           @pointerdown="(e) => down(i, e)"
           @pointermove="move"
           @pointerup="up"
           @pointercancel="drag = null"
         >
-          <template v-if="v">
+          <template v-if="board[i]">
             <circle :cx="pos[i].x + 0.9" :cy="pos[i].y + 1.1" r="7.2" fill="var(--color-ink)" />
-            <circle :cx="pos[i].x" :cy="pos[i].y" r="7.2" :style="{ fill: COLORS[v - 1] }" stroke="var(--color-ink)" stroke-width="1.3" />
-            <circle :cx="pos[i].x - 2.2" :cy="pos[i].y - 2.4" r="2" fill="var(--color-card)" opacity="0.75" />
+            <!-- 3D：彈珠是一顆球，整顆抬起來（底下留著影子） -->
+            <Lift3D :cx="pos[i].x" :cy="pos[i].y" :r="7.2" :z="6.5" :steps="0" :turn="rot">
+              <circle :cx="pos[i].x" :cy="pos[i].y" r="7.2" :style="{ fill: COLORS[board[i] - 1] }" stroke="var(--color-ink)" stroke-width="1.3" />
+              <circle :cx="pos[i].x - 2.2" :cy="pos[i].y - 2.4" r="2" fill="var(--color-card)" opacity="0.75" />
+            </Lift3D>
           </template>
         </g>
       </g>

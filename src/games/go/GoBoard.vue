@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 圍棋棋盤：9／13／19 路。畫棋子、最後一手、預覽、剛被提掉的子（往上飄走），
 // 以及終局時的死棋（打叉）與地盤（小方塊）。只負責畫與回報點了哪一格。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat, view3d } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Point } from '@/engine/go/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -46,7 +46,8 @@ const stones = computed(() => {
   props.board.forEach((color, index) => {
     if (color !== 0) out.push({ index, color })
   })
-  return out
+  // 3D 視角：遠的先畫、近的後畫
+  return byDepth(out, (s) => [px(s.index) - total.value / 2, py(s.index) - total.value / 2])
 })
 const deadSet = computed(() => new Set(props.dead))
 const owned = computed(() => {
@@ -106,7 +107,7 @@ const ghost = computed(() => {
     >
       <Stone :cx="px(s.index)" :cy="py(s.index)" :r="R" :black="s.color === 1" />
     </g>
-    <rect v-if="lastMove >= 0 && !area" :x="px(lastMove) - 1.2" :y="py(lastMove) - 1.2" width="2.4" height="2.4" fill="var(--color-red)" />
+    <rect v-if="lastMove >= 0 && !area" class="l3t" :style="{ '--k': view3d.on ? R * 0.5 : 0 }" :x="px(lastMove) - 1.2" :y="py(lastMove) - 1.2" width="2.4" height="2.4" fill="var(--color-red)" />
 
     <!-- 剛被提掉的子：往上飄並淡出 -->
     <g v-if="captured" :key="`cap${captured.key}`">

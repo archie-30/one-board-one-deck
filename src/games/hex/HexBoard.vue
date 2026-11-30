@@ -4,6 +4,8 @@
 // 操作：點一格先出現淡淡的子（預覽），再點同一格（或按「下這裡」）才下；滑鼠移上去也有預覽。
 // 純畫面：點了哪一格往外丟，規則由外面決定。
 import { computed } from 'vue'
+import { byDepth } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 
 const props = defineProps<{
   n: number
@@ -24,7 +26,8 @@ const R = 10
 const WX = Math.sqrt(3) * R
 const cx = (i: number) => (i % props.n) * WX + Math.floor(i / props.n) * (WX / 2)
 const cy = (i: number) => Math.floor(i / props.n) * 1.5 * R
-const all = computed(() => Array.from({ length: props.n * props.n }, (_, i) => i))
+// 3D 視角：遠的先畫、近的後畫
+const all = computed(() => byDepth(Array.from({ length: props.n * props.n }, (_, i) => i), (i) => [cx(i), cy(i)]))
 /** 六角形的頂點（尖的朝上）：角度 -90、-30、30、90、150、210 */
 const corner = (i: number, k: number): [number, number] => {
   const a = ((-90 + 60 * k) * Math.PI) / 180
@@ -79,9 +82,12 @@ defineExpose({ aspect: () => box.value.w / box.value.h })
     <!-- 子 -->
     <g v-for="i in all" v-show="cells[i] >= 0" :key="`s${i}-${cells[i]}`" class="stone" :class="{ fresh: last?.cell === i, win: onPath.has(i) }" :style="{ transformOrigin: `${cx(i)}px ${cy(i)}px` }">
       <circle :cx="cx(i) + 0.9" :cy="cy(i) + 1.1" :r="R * 0.62" class="shadow" />
-      <circle :cx="cx(i)" :cy="cy(i)" :r="R * 0.62" :class="cells[i] === 0 ? 's0' : 's1'" class="disc" />
-      <circle v-if="onPath.has(i)" :cx="cx(i)" :cy="cy(i)" :r="R * 0.8" class="ring" />
-      <circle v-if="last?.cell === i" :cx="cx(i)" :cy="cy(i)" :r="R * 0.14" class="dot" />
+      <!-- 3D：有厚度的棋子 -->
+      <Lift3D :cx="cx(i)" :cy="cy(i)" :r="R * 0.62" :z="R * 0.3" :side="cells[i] === 0 ? '#b8340f' : '#1c2f9e'" :sw="1">
+        <circle :cx="cx(i)" :cy="cy(i)" :r="R * 0.62" :class="cells[i] === 0 ? 's0' : 's1'" class="disc" />
+        <circle v-if="onPath.has(i)" :cx="cx(i)" :cy="cy(i)" :r="R * 0.8" class="ring" />
+        <circle v-if="last?.cell === i" :cx="cx(i)" :cy="cy(i)" :r="R * 0.14" class="dot" />
+      </Lift3D>
     </g>
     <!-- 交換：原本那顆紅子淡出 -->
     <circle v-if="last?.from !== undefined" :key="`from${last.from}`" :cx="cx(last.from)" :cy="cy(last.from)" :r="R * 0.62" class="gone" />

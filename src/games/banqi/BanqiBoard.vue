@@ -5,6 +5,7 @@
 // 純畫面：點哪一格就往外丟 pick(格子)，規則與輪到誰由外面決定。
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { S } from '@/data/strings'
 import { COLS, colOf, colorOf, kindOf, rowOf, type Piece } from '@/engine/banqi/rules'
 
@@ -88,14 +89,17 @@ const isFlip = (i: number) => !rewound.value && props.lastMove?.flip && props.la
       <span v-if="c.p" :key="`${c.i}-${c.p}-${c.up}`" class="pc" :class="[c.up ? (colorOf(c.p) === 'r' ? 'red' : 'black') : 'down', { flipin: c.up && isFlip(c.i) }]">
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="21.2" cy="21.6" r="17" fill="var(--color-ink)" />
-          <circle cx="20" cy="20" r="17" class="disc" stroke="var(--color-ink)" stroke-width="2.4" />
-          <template v-if="c.up">
-            <circle cx="20" cy="20" r="13.2" fill="none" class="ring" stroke-width="1.2" />
-            <text x="20" y="27.5" class="ch">{{ nameOf(c.p) }}</text>
-          </template>
-          <template v-else>
-            <circle cx="20" cy="20" r="12.6" fill="none" stroke="var(--color-card)" stroke-width="1.3" opacity="0.7" />
-          </template>
+          <!-- 3D：有厚度的棋子（頂面抬起來、底下疊出側邊） -->
+          <Lift3D :cx="20" :cy="20" :r="17" :z="7" :side="c.up ? '#d9c9a4' : '#1c2f9e'" :sw="2.4">
+            <circle cx="20" cy="20" r="17" class="disc" stroke="var(--color-ink)" stroke-width="2.4" />
+            <template v-if="c.up">
+              <circle cx="20" cy="20" r="13.2" fill="none" class="ring" stroke-width="1.2" />
+              <text x="20" y="27.5" class="ch">{{ nameOf(c.p) }}</text>
+            </template>
+            <template v-else>
+              <circle cx="20" cy="20" r="12.6" fill="none" stroke="var(--color-card)" stroke-width="1.3" opacity="0.7" />
+            </template>
+          </Lift3D>
         </svg>
       </span>
       <span v-if="targets.includes(c.i)" class="dot" :class="{ eat: !!c.p }" />

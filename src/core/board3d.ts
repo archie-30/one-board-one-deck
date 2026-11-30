@@ -5,6 +5,22 @@
 // 2D（沒有轉）時這些都跟原本一樣（直接用瀏覽器量到的）。
 // 平面的樣子：stage（不轉）裡面 post（2D 平移＋縮放，讓轉過的棋盤剛好放得下、置中）→ persp（透視）→ plane（rotateX 傾斜、rotateZ 旋轉）。
 
+import { reactive } from 'vue'
+
+/** 棋子立體用（棋盤元件讀）：on＝現在是 3D（棋子要畫側邊、立起來） */
+export const view3d = reactive({ on: false })
+/**
+ * 棋子畫的先後：遠的（棋盤上面）先畫、近的（下面）後畫，有厚度、立起來的棋子才不會互相蓋錯。
+ * 只照上下排（視角最多轉 ±55°，上下永遠是遠近的主要方向），2D、3D、轉視角都是同一個順序：
+ * 順序一變 Vue 會搬動元素，剛下的子、剛走的棋子的動畫會重播一次，所以順序要固定。
+ */
+export function byDepth<T>(items: T[], pos: (t: T) => [number, number]): T[] {
+  return items
+    .map((t, i) => ({ t, i, d: pos(t)[1] }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .map((x) => x.t)
+}
+
 export interface View3D {
   stage: HTMLElement
   post: HTMLElement
@@ -115,6 +131,14 @@ export function toScreen(x: number, y: number, el?: Element | null): { x: number
   const [ax, ay] = at(x - cx + 1, y - cy)
   const [bx, by] = at(x - cx, y - cy + 1)
   return { x: px, y: py, sx: Math.hypot(ax - px, ay - py), sy: Math.hypot(bx - px, by - py) }
+}
+
+/** 棋子「往上抬 h」（平放時的 px）在平放的棋盤上要往哪邊挪（跟 Board3D 的 --b3-ux／--b3-uy 一樣）；2D 時是 0 */
+export function liftOffset(h: number, el?: Element | null): { x: number; y: number } {
+  const v = viewOf(el)
+  if (!v) return { x: 0, y: 0 }
+  const t = Math.tan(v.pitch * RAD)
+  return { x: -t * Math.sin(v.yaw * RAD) * h, y: -t * Math.cos(v.yaw * RAD) * h }
 }
 
 /** 暫時把棋盤放平量東西（同一個瞬間放回去，畫面不會閃） */

@@ -4,6 +4,7 @@
 // 動畫：跳過去的子往上拱一下落到新孔、被跳過的子往上飄走；返回上一步時倒著播。
 // 可以點，也可以按住子拖到空孔放開（移動 6px 以上才算拖）。純畫面：規則由外面決定。
 import { flatRect, toFlat } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { computed, ref } from 'vue'
 import { HOLES, N } from '@/engine/pegs/rules'
 
@@ -142,8 +143,11 @@ const dragged = computed(() => (drag.value?.moved ? drag.value : null))
         <!-- 裡面再包一層：往前是外層一路順順地滑，拱起來（放大）是裡層，兩個分開才不會在半空中停一下 -->
         <g class="lift" :style="{ transformOrigin: `${x(at)}px ${y(at)}px` }">
           <circle :cx="x(at) + SX" :cy="y(at) + SY" :r="R" class="shadow" />
-          <circle :cx="x(at)" :cy="y(at)" :r="R" class="peg" />
-          <circle :cx="x(at) - 1" :cy="y(at) - 1.1" r="0.9" class="shine" />
+          <!-- 3D：子是一顆圓珠，整顆抬起來（影子留在孔上） -->
+          <Lift3D :cx="x(at)" :cy="y(at)" :r="R" :z="R * 0.9" :steps="0">
+            <circle :cx="x(at)" :cy="y(at)" :r="R" class="peg" />
+            <circle :cx="x(at) - 1" :cy="y(at) - 1.1" r="0.9" class="shine" />
+          </Lift3D>
         </g>
       </g>
     </template>
@@ -159,7 +163,9 @@ const dragged = computed(() => (drag.value?.moved ? drag.value : null))
     <g v-if="dragged" class="floating" :style="{ transform: `translate(${dragged.dx}px, ${dragged.dy}px)` }">
       <g :style="{ transformOrigin: `${x(dragged.from)}px ${y(dragged.from)}px`, transform: 'scale(1.18)' }">
         <circle :cx="x(dragged.from) + SX" :cy="y(dragged.from) + SY" :r="R" class="shadow" />
-        <circle :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" class="peg" />
+        <Lift3D :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" :z="R * 2.2" :steps="0">
+          <circle :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" class="peg" />
+        </Lift3D>
       </g>
     </g>
   </svg>

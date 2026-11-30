@@ -3,7 +3,8 @@
 // 鐵路是粗黑線上一段段米白（像鐵軌），公路是細線；兵站是小方框、行營是圓圈、大本營是雙框。
 // 子是方塊：先手朱紅、後手鈷藍，上面一個字（司、軍、師…）；看不到的子只有底色＋一顆小星星。
 // 純畫面：點了哪一點往外丟，規則由外面決定。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { computed, ref } from 'vue'
 import { S } from '@/data/strings'
 import { CAMPS, CELLS, colOf, HQS, RAIL, RAIL_ADJ, ROAD_ADJ, rowOf, UNKNOWN } from '@/engine/junqi/rules'
@@ -63,6 +64,8 @@ const SY = 0.7
 const frame = (at: number, pad: number) => ({ x: x(at) - TW / 2 - pad, y: y(at) - TH / 2 - pad, width: TW + SX + pad * 2, height: TH + SY + pad * 2 })
 
 const all = Array.from({ length: CELLS }, (_, i) => i)
+/** 子畫的先後：3D 時遠的先畫、近的後畫 */
+const order = computed(() => byDepth(all, (at) => [x(at), y(at)]))
 const sideOf = (id: number) => (id < 25 ? 0 : 1)
 /** 線：鐵路（兩點都在鐵路上而且鐵路相連）、公路 */
 const rails: [number, number][] = []
@@ -197,13 +200,16 @@ const dragged = computed(() => (drag.value?.moved ? drag.value : null))
       </g>
     </template>
     <!-- 子 -->
-    <template v-for="at in all" :key="pieceKey(at)">
+    <template v-for="at in order" :key="pieceKey(at)">
       <g v-if="board[at] >= 0" class="pc" :class="{ slide: !!slide(at), sel: selected === at, away: deploying && !leftHalf(at), lifted: dragged?.from === at }" :style="slide(at)">
         <rect :x="x(at) - TW / 2 + 0.6" :y="y(at) - TH / 2 + 0.7" :width="TW" :height="TH" rx="1.2" fill="var(--color-ink)" />
-        <rect :x="x(at) - TW / 2" :y="y(at) - TH / 2" :width="TW" :height="TH" rx="1.2" class="tile" :class="`s${sideOf(board[at])}`" />
-        <text v-if="rank[board[at]] !== UNKNOWN" :x="x(at)" :y="y(at) + 0.2" class="ch">{{ NAMES[rank[board[at]]] }}</text>
-        <path v-else :d="`M ${x(at)} ${y(at) - 1.6} l 0.5 1.1 1.2 0.1 -0.9 0.8 0.3 1.2 -1.1 -0.6 -1.1 0.6 0.3 -1.2 -0.9 -0.8 1.2 -0.1 z`" class="star" />
-        <rect v-if="selected === at" v-bind="frame(at, 1)" rx="1.8" class="selring" />
+        <!-- 3D：有厚度的方塊 -->
+        <Lift3D :cx="x(at)" :cy="y(at)" :w="TW" :h="TH" :rx="1.2" :z="2.4" :side="sideOf(board[at]) === 0 ? '#b8340f' : '#1c2f9e'" :sw="0.5">
+          <rect :x="x(at) - TW / 2" :y="y(at) - TH / 2" :width="TW" :height="TH" rx="1.2" class="tile" :class="`s${sideOf(board[at])}`" />
+          <text v-if="rank[board[at]] !== UNKNOWN" :x="x(at)" :y="y(at) + 0.2" class="ch">{{ NAMES[rank[board[at]]] }}</text>
+          <path v-else :d="`M ${x(at)} ${y(at) - 1.6} l 0.5 1.1 1.2 0.1 -0.9 0.8 0.3 1.2 -1.1 -0.6 -1.1 0.6 0.3 -1.2 -0.9 -0.8 1.2 -0.1 z`" class="star" />
+          <rect v-if="selected === at" v-bind="frame(at, 1)" rx="1.8" class="selring" />
+        </Lift3D>
       </g>
     </template>
     <!-- 碰子的火花 -->
@@ -223,8 +229,10 @@ const dragged = computed(() => (drag.value?.moved ? drag.value : null))
     <g v-if="dragged && board[dragged.from] >= 0" class="pc floating" :style="{ transform: `translate(${dragged.dx}px, ${dragged.dy}px)` }">
       <g :style="{ transformOrigin: `${x(dragged.from)}px ${y(dragged.from)}px`, transform: 'scale(1.18)' }">
         <rect :x="x(dragged.from) - TW / 2 + 0.6" :y="y(dragged.from) - TH / 2 + 0.7" :width="TW" :height="TH" rx="1.2" fill="var(--color-ink)" />
-        <rect :x="x(dragged.from) - TW / 2" :y="y(dragged.from) - TH / 2" :width="TW" :height="TH" rx="1.2" class="tile" :class="`s${sideOf(board[dragged.from])}`" />
-        <text v-if="rank[board[dragged.from]] !== UNKNOWN" :x="x(dragged.from)" :y="y(dragged.from) + 0.2" class="ch">{{ NAMES[rank[board[dragged.from]]] }}</text>
+        <Lift3D :cx="x(dragged.from)" :cy="y(dragged.from)" :w="TW" :h="TH" :rx="1.2" :z="6" :steps="0">
+          <rect :x="x(dragged.from) - TW / 2" :y="y(dragged.from) - TH / 2" :width="TW" :height="TH" rx="1.2" class="tile" :class="`s${sideOf(board[dragged.from])}`" />
+          <text v-if="rank[board[dragged.from]] !== UNKNOWN" :x="x(dragged.from)" :y="y(dragged.from) + 0.2" class="ch">{{ NAMES[rank[board[dragged.from]]] }}</text>
+        </Lift3D>
       </g>
     </g>
   </svg>

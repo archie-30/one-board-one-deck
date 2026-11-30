@@ -4,6 +4,7 @@
 // 走棋：能走的格子出現圓點，點一下就走（棋子滑過去）。放牆模式：點格子之間的溝，出現牆的預覽；再點同一個地方（或按「放這裡」）才放下去。
 // 純畫面：點了什麼往外丟，規則由外面決定。
 import { flatCTM, toFlat } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { computed, ref } from 'vue'
 import { colOf, N, rowOf, W, type Orient } from '@/engine/quoridor/rules'
 
@@ -121,7 +122,23 @@ function pickCell(i: number) {
     />
     <!-- 牆 -->
     <TransitionGroup name="wall" tag="g">
-      <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :class="{ fresh: isLastWall(w.at, w.o) }" />
+      <!-- 3D：牆是立起來的方塊（有高度、底下疊出側邊） -->
+      <Lift3D
+        v-for="w in walls"
+        :key="w.key"
+        class="wall"
+        :class="{ fresh: isLastWall(w.at, w.o) }"
+        :cx="wallRect(w.at, w.o).x + wallRect(w.at, w.o).w / 2"
+        :cy="wallRect(w.at, w.o).y + wallRect(w.at, w.o).h / 2"
+        :w="wallRect(w.at, w.o).w"
+        :h="wallRect(w.at, w.o).h"
+        :rx="0.5"
+        :z="3.4"
+        side="#c99a00"
+        :sw="0.45"
+      >
+        <rect v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" />
+      </Lift3D>
     </TransitionGroup>
     <!-- 教學要放的牆 -->
     <rect v-if="hintWall" v-bind="{ x: wallRect(hintWall.at, hintWall.o).x, y: wallRect(hintWall.at, hintWall.o).y, width: wallRect(hintWall.at, hintWall.o).w, height: wallRect(hintWall.at, hintWall.o).h }" rx="0.5" class="wall-hint" />
@@ -142,8 +159,11 @@ function pickCell(i: number) {
     <!-- 棋子 -->
     <g v-for="(p, side) in pawns" :key="`p${side}`" class="pawn" :style="{ transform: `translate(${cx(p)}px, ${cy(p)}px)` }">
       <circle cx="0.5" cy="0.7" r="3.2" fill="var(--color-ink)" />
-      <circle r="3.2" :class="side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
-      <circle cx="-1" cy="-1.1" r="0.8" fill="var(--color-card)" opacity="0.7" />
+      <!-- 3D：棋子是一根高高的圓柱 -->
+      <Lift3D :cx="0" :cy="0" :r="3.2" :z="6.5" :side="side === 0 ? '#b8340f' : '#1c2f9e'" :sw="0.8" :steps="6">
+        <circle r="3.2" :class="side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
+        <circle cx="-1" cy="-1.1" r="0.8" fill="var(--color-card)" opacity="0.7" />
+      </Lift3D>
     </g>
   </svg>
 </template>

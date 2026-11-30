@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 棋盤：平面黃色棋盤、黑色格線、實心陰影；棋子、預覽、最後一手、勝利連線、落點擴散圈。
 // 只負責畫與回報點了哪一格。座標系：每格 10，邊距 7。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat, view3d } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Stone as StoneValue } from '@/engine/gomoku/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -33,7 +33,8 @@ const stones = computed(() => {
   props.board.forEach((color, index) => {
     if (color !== 0) out.push({ index, color })
   })
-  return out
+  // 3D 視角：遠的先畫、近的後畫（有厚度的棋子才不會互相蓋錯）
+  return byDepth(out, (s) => [px(s.index) - total.value / 2, py(s.index) - total.value / 2])
 })
 const win = computed(() => {
   if (props.winLine.length < 2) return null
@@ -87,7 +88,7 @@ const ghost = computed(() => {
     <g v-for="s in stones" :key="s.index" class="stone" :class="{ fresh: s.index === lastMove }">
       <Stone :cx="px(s.index)" :cy="py(s.index)" :r="4.2" :black="s.color === 1" />
     </g>
-    <rect v-if="lastMove >= 0 && !win" :x="px(lastMove) - 1.1" :y="py(lastMove) - 1.1" width="2.2" height="2.2" fill="var(--color-red)" />
+    <rect v-if="lastMove >= 0 && !win" class="l3t" :style="{ '--k': view3d.on ? 2.1 : 0 }" :x="px(lastMove) - 1.1" :y="py(lastMove) - 1.1" width="2.2" height="2.2" fill="var(--color-red)" />
 
     <circle v-if="ghost >= 0" :key="`g${ghost}`" :cx="px(ghost)" :cy="py(ghost)" :r="4.2" :fill="previewColor === 1 ? 'var(--color-ink)' : 'var(--color-card)'" stroke="var(--color-ink)" stroke-width="0.6" class="ghost" />
     <g v-if="preview >= 0" class="preview">
@@ -95,7 +96,7 @@ const ghost = computed(() => {
       <circle :cx="px(preview)" :cy="py(preview)" r="5.6" class="aim" />
     </g>
 
-    <line v-if="win" :key="`w${winLine[0]}`" :x1="win.x1" :y1="win.y1" :x2="win.x2" :y2="win.y2" class="win" :style="{ '--len': win.len }" />
+    <g class="l3t" :style="{ '--k': view3d.on ? 2.1 : 0 }"><line v-if="win" :key="`w${winLine[0]}`" :x1="win.x1" :y1="win.y1" :x2="win.x2" :y2="win.y2" class="win" :style="{ '--len': win.len }" /></g>
   </svg>
 </template>
 

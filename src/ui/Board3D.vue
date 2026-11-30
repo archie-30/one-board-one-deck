@@ -5,7 +5,7 @@
 // 設定 settings.board3d／board3dView 所有棋類共用。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { playSound } from '@/core/audio'
-import { fitView, registerView, unregisterView, whileFlat, type View3D } from '@/core/board3d'
+import { fitView, registerView, unregisterView, view3d, whileFlat, type View3D } from '@/core/board3d'
 import { reducedMotion } from '@/core/motion'
 import { settings } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -49,6 +49,7 @@ function apply() {
     persp.value.style.perspective = ''
     st.classList.remove('d3')
     if (shade.value) shade.value.style.opacity = '0'
+    stand(st, 0, 0)
     return
   }
   const f = fitView(W, H, pitch, yaw, P)
@@ -57,6 +58,7 @@ function apply() {
   persp.value.style.perspective = `${P}px`
   post.value.style.transform = `translate(${f.tx.toFixed(2)}px, ${f.ty.toFixed(2)}px) scale(${f.k.toFixed(4)})`
   plane.value.style.transform = `rotateX(${pitch.toFixed(3)}deg) rotateZ(${yaw.toFixed(3)}deg)`
+  stand(st, pitch, yaw)
   // 棋盤底下一團淡淡的影子（貼著近的那一邊）
   const s = shade.value
   if (s) {
@@ -68,6 +70,29 @@ function apply() {
     s.style.top = `${H / 2 + f.box.y1 - h * 0.62}px`
     s.style.opacity = String(Math.min(1, cur.t) * 0.9)
   }
+}
+
+/**
+ * 棋子立體：照現在的角度算兩個 CSS 變數給棋盤裡的棋子用（不用重畫棋子）
+ *   --b3-ux／--b3-uy：棋盤上「往上 1 單位高」要往哪邊挪（棋子的頂面往上抬、側邊一層層疊上去，`ui/art/Lift3D.vue`）
+ *   --b3-bb：立起來的棋子（西洋棋）用的矩陣：不管怎麼轉都正面對著你、不被壓扁
+ */
+function stand(st: HTMLElement, pitch: number, yaw: number) {
+  const p = (pitch * Math.PI) / 180
+  const y = (yaw * Math.PI) / 180
+  const t = Math.tan(p)
+  const c = Math.cos(p)
+  if (pitch <= 0.01) {
+    st.style.removeProperty('--b3-ux')
+    st.style.removeProperty('--b3-uy')
+    st.style.removeProperty('--b3-bb')
+  } else {
+    st.style.setProperty('--b3-ux', `${(-t * Math.sin(y)).toFixed(4)}px`)
+    st.style.setProperty('--b3-uy', `${(-t * Math.cos(y)).toFixed(4)}px`)
+    st.style.setProperty('--b3-bb', `matrix(${Math.cos(y).toFixed(4)}, ${(-Math.sin(y)).toFixed(4)}, ${(Math.sin(y) / c).toFixed(4)}, ${(Math.cos(y) / c).toFixed(4)}, 0, 0)`)
+  }
+  const on = pitch > 0.01
+  if (view3d.on !== on) view3d.on = on
 }
 
 // ── 補間（一格一格算） ──
@@ -280,6 +305,7 @@ onBeforeUnmount(() => {
   window.clearInterval(placeTick)
   ro?.disconnect()
   unregisterView(view)
+  view3d.on = false
 })
 </script>
 
@@ -307,6 +333,21 @@ onBeforeUnmount(() => {
     </Transition>
   </div>
 </template>
+
+<style>
+/* 棋子立體（棋盤元件裡的棋子用，見 ui/art/Lift3D.vue）：2D 時變數是 0，什麼都不變 */
+.l3t,
+.l3s {
+  /* 「往上」挪 k；棋子那一層被 SVG 轉過（--turn）就先轉回來再挪 */
+  transform: rotate(calc(-1deg * var(--turn, 0))) translate(calc(var(--b3-ux, 0px) * var(--k, 0)), calc(var(--b3-uy, 0px) * var(--k, 0))) rotate(calc(1deg * var(--turn, 0)));
+}
+/* 立起來的棋子：以底部中間為支點，正面對著你 */
+.bb3 {
+  transform: var(--b3-bb, none);
+  transform-box: fill-box;
+  transform-origin: 50% 96%;
+}
+</style>
 
 <style scoped>
 .b3 {

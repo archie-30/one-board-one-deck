@@ -3,6 +3,8 @@
 // 操作：點兩點之間（線的位置）先出現預覽（虛線），再點同一條（或按「畫這條」）才畫；滑鼠移上去也有預覽。
 // 純畫面：點了哪條線往外丟，規則由外面決定。
 import { computed } from 'vue'
+import { view3d } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { endsOf, lineCount } from '@/engine/dots/rules'
 
 const props = defineProps<{
@@ -75,11 +77,22 @@ function hover(l: number | null, e?: PointerEvent) {
     <!-- 教學要亮的線 -->
     <line v-for="l in hints ?? []" :key="`h${l}`" v-bind="seg(l)" class="hint" />
     <!-- 畫好的線 -->
-    <line v-for="l in all" v-show="lines[l]" :key="`l${l}`" v-bind="seg(l)" class="ln" :class="[lines[l] === 1 ? 'l0' : 'l1', { fresh: l === last }]" />
+    <!-- 3D：畫好的線是立起來的一道矮牆（底下一道深色的底，線本身抬高） -->
+    <template v-if="view3d.on">
+      <g v-for="k in [0, 0.45, 0.9]" :key="`k${k}`" class="l3s" :style="{ '--k': k }">
+        <line v-for="l in all" v-show="lines[l]" :key="`b${l}`" v-bind="seg(l)" class="ln lnb" />
+      </g>
+    </template>
+    <g class="l3t" :style="{ '--k': view3d.on ? 1.4 : 0 }">
+      <line v-for="l in all" v-show="lines[l]" :key="`l${l}`" v-bind="seg(l)" class="ln" :class="[lines[l] === 1 ? 'l0' : 'l1', { fresh: l === last }]" />
+    </g>
     <!-- 預覽 -->
     <line v-if="preview" v-bind="seg(preview.line)" class="pv" :class="preview.side === 0 ? 'l0' : 'l1'" />
     <!-- 點 -->
-    <circle v-for="d in dots" :key="`d${d}`" :cx="px(d)" :cy="py(d)" r="1.05" class="dot" />
+    <!-- 3D：點是一根根小柱子 -->
+    <Lift3D v-for="d in dots" :key="`d${d}`" :cx="px(d)" :cy="py(d)" :r="1.05" :z="2" side="#3a3733" :sw="0.3" :steps="3">
+      <circle :cx="px(d)" :cy="py(d)" r="1.05" class="dot" />
+    </Lift3D>
     <!-- 點擊範圍 -->
     <template v-if="interactive">
       <polygon v-for="l in all" v-show="!lines[l]" :key="`t${l}`" :points="hitPoints(l)" class="hit" @click="pick(l)" @pointerenter="hover(l, $event)" />
@@ -88,6 +101,11 @@ function hover(l: number | null, e?: PointerEvent) {
 </template>
 
 <style scoped>
+.lnb {
+  stroke: var(--color-ink) !important;
+  animation: none !important;
+  opacity: 0.9;
+}
 .db {
   display: block;
   width: 100%;

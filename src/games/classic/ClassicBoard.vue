@@ -5,9 +5,10 @@
 // 只負責畫：選起的棋子、能走的位置（圓點）、上一步、被將軍的王、教學提示、滑鼠預覽的半透明棋子；
 // 點了哪裡回報給上層。走子動畫：上一步走過去的棋子從原位滑過來、落地壓扁一下。
 // 拖曳：按住自己的棋子拖到目標格放開（canDrag 有給才能拖）；拖曳放下的那一步不再播滑過來的動畫。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat, view3d } from '@/core/board3d'
 import { computed, ref, watch } from 'vue'
 import { S } from '@/data/strings'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import PieceIcon from '@/ui/art/PieceIcon.vue'
 
 const props = withDefaults(
@@ -77,6 +78,12 @@ function toSvg(e: MouseEvent) {
   const pt = toFlat(e.clientX, e.clientY, svgEl.value)
   return { x: ((pt.x - rect.left) / rect.width) * W.value, y: ((pt.y - rect.top) / rect.height) * H.value }
 }
+/** 3D 時點到立起來的棋子本身（頭可能已經在後面那一格上面）＝點那顆棋子 */
+function pieceAt(e: MouseEvent): number {
+  if (!view3d.on) return -1
+  const g = (e.target as Element | null)?.closest?.('[data-pi]') as SVGElement | null
+  return g ? Number(g.dataset.pi) : -1
+}
 function pointAt(e: MouseEvent): number {
   const rect = flatRect(svgEl.value!)
   const pt = toFlat(e.clientX, e.clientY, svgEl.value)
@@ -98,7 +105,8 @@ function onClick(e: MouseEvent) {
     return
   }
   if (!props.interactive) return
-  const i = pointAt(e)
+  const pi = pieceAt(e)
+  const i = pi >= 0 ? pi : pointAt(e)
   if (i >= 0) emit('pick', i)
 }
 
@@ -117,7 +125,8 @@ watch(
 )
 function onDown(e: PointerEvent) {
   if (!props.interactive || !props.canDrag || (e.pointerType === 'mouse' && e.button !== 0)) return
-  const i = pointAt(e)
+  const pi = pieceAt(e)
+  const i = pi >= 0 ? pi : pointAt(e)
   if (i < 0 || !props.canDrag(i)) return
   const p = toSvg(e)
   drag.value = { from: i, id: e.pointerId, x0: p.x, y0: p.y, dx: 0, dy: 0, moving: false }
@@ -160,9 +169,11 @@ function onCancel() {
 }
 /** 畫的順序：拖著的那顆放最後，才會疊在別的棋子上面 */
 const drawn = computed(() => {
+  // 3D 視角：遠的先畫、近的後畫（立起來的棋子才不會互相蓋錯）
+  const list = byDepth(pieces.value, (x) => [px(x.i) - W.value / 2, py(x.i) - H.value / 2])
   const f = drag.value?.moving ? drag.value.from : -1
-  if (f < 0) return pieces.value
-  return [...pieces.value.filter((x) => x.i !== f), ...pieces.value.filter((x) => x.i === f)]
+  if (f < 0) return list
+  return [...list.filter((x) => x.i !== f), ...list.filter((x) => x.i === f)]
 })
 /** 悔棋倒帶中（局面還沒再動過） */
 const rewinding = computed(() => (props.rewind && props.rewind.plies === props.moveKey ? props.rewind : null))
@@ -260,6 +271,7 @@ const lightSq = (r: number, c: number) => (r + c) % 2 === 0
     <g
       v-for="{ p, i } in drawn"
       :key="pieceKey(i)"
+      :data-pi="i"
       class="piece"
       :class="{
         moved: rewinding ? !!rewindFrom(i) : i === lastTo && moveKey !== noSlideKey,
@@ -269,13 +281,28 @@ const lightSq = (r: number, c: number) => (r + c) % 2 === 0
       :style="pieceTf(i)"
     >
      <g>
-      <PieceIcon v-if="chess" :kind="p" :light="isUpper(p)" :x="px(i)" :y="py(i) + 0.2" :size="9.2" :filter="`url(#${haloId})`" />
+      <template v-if="chess">
+        <!-- 3D：底下一塊圓座＋整顆立起來、正面對著你 -->
+        <template v-if="view3d.on">
+          <ellipse :cx="px(i) + 0.4" :cy="py(i) + 1.6" rx="3.6" ry="3" fill="var(--color-ink)" opacity=".35" />
+          <Lift3D :cx="px(i)" :cy="py(i) + 1.2" :r="3.2" :z="0.9" :side="isUpper(p) ? '#cfc6b2' : '#2b2926'" :sw="0.45">
+            <circle :cx="px(i)" :cy="py(i) + 1.2" r="3.2" :fill="isUpper(p) ? 'var(--color-card)' : 'var(--color-ink)'" stroke="var(--color-ink)" stroke-width="0.45" />
+          </Lift3D>
+          <g class="l3t" :style="{ '--k': 0.9 }">
+            <g class="bb3"><PieceIcon :kind="p" :light="isUpper(p)" :x="px(i)" :y="py(i) - 2.4" :size="9.6" :filter="`url(#${haloId})`" /></g>
+          </g>
+        </template>
+        <PieceIcon v-else :kind="p" :light="isUpper(p)" :x="px(i)" :y="py(i) + 0.2" :size="9.2" :filter="`url(#${haloId})`" />
+      </template>
       <template v-else>
         <circle :cx="px(i) + 0.5" :cy="py(i) + 0.6" r="4.4" fill="var(--color-ink)" />
-        <circle :cx="px(i)" :cy="py(i)" r="4.4" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.6" />
-        <circle :cx="px(i)" :cy="py(i)" r="3.5" fill="none" :stroke="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" stroke-width="0.35" />
-        <text v-if="pieceStyle === 'text'" :x="px(i)" :y="py(i) + 1.75" class="xq" :fill="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'">{{ xqName(p) }}</text>
-        <PieceIcon v-else set="xiangqi" :kind="p" :color="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(i)" :y="py(i) + 0.1" :size="6" />
+        <!-- 3D：有厚度的木頭棋子 -->
+        <Lift3D :cx="px(i)" :cy="py(i)" :r="4.4" :z="1.9" side="#d9c9a4" :sw="0.6">
+          <circle :cx="px(i)" :cy="py(i)" r="4.4" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.6" />
+          <circle :cx="px(i)" :cy="py(i)" r="3.5" fill="none" :stroke="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" stroke-width="0.35" />
+          <text v-if="pieceStyle === 'text'" :x="px(i)" :y="py(i) + 1.75" class="xq" :fill="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'">{{ xqName(p) }}</text>
+          <PieceIcon v-else set="xiangqi" :kind="p" :color="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(i)" :y="py(i) + 0.1" :size="6" />
+        </Lift3D>
       </template>
      </g>
     </g>
@@ -387,6 +414,10 @@ const lightSq = (r: number, c: number) => (r + c) % 2 === 0
 }
 .piece {
   pointer-events: none;
+}
+/* 3D：立起來的棋子本身也能點（頭會蓋到後面那一格，點到哪顆就是哪顆） */
+:global(.b3.d3 [data-pi]) {
+  pointer-events: auto;
 }
 /* 拖著的棋子跟著手指走（稍微放大一點，看得出拿起來了） */
 /* 悔棋：被吃掉的子在原位冒回來（等棋子滑回去一點再出現） */

@@ -3,7 +3,8 @@
 // 子：先手朱紅、後手鈷藍的圓子（黑框＋右下實心陰影）。剛放下的從上面落下、剛走的從原位滑過去、被拿走的往上飄走淡掉。
 // 亮起來的東西：選起來的子（紅框）、能走到的點（圓點）、成三後能拿的對方的子（黃圈）、預覽（淡淡的子）、教學提示（黃底）。
 // 純畫面：點了哪個點往外丟，規則由外面決定。
-import { flatRect, toFlat } from '@/core/board3d'
+import { byDepth, flatRect, toFlat } from '@/core/board3d'
+import Lift3D from '@/ui/art/Lift3D.vue'
 import { computed, ref } from 'vue'
 import { MILLS, POINTS, XY } from '@/engine/morris/rules'
 
@@ -35,6 +36,8 @@ const U = 10
 const x = (p: number) => XY[p][0] * U
 const y = (p: number) => XY[p][1] * U
 const all = Array.from({ length: POINTS }, (_, i) => i)
+/** 子畫的先後：3D 時遠的先畫、近的後畫 */
+const order = computed(() => byDepth(all, (p) => [x(p), y(p)]))
 const R = 3.7
 const tset = computed(() => new Set(props.targets ?? []))
 const rset = computed(() => new Set(props.removables ?? []))
@@ -132,7 +135,7 @@ function hover(p: number | null, e?: PointerEvent) {
     </g>
     <!-- 子 -->
     <g
-      v-for="p in all"
+      v-for="p in order"
       v-show="board[p] >= 0"
       :key="`s${p}-${board[p]}-${last?.to === p ? stamp : 0}`"
       class="stone"
@@ -142,9 +145,12 @@ function hover(p: number | null, e?: PointerEvent) {
       <circle :cx="x(p) + 0.8" :cy="y(p) + 1" :r="R" class="shadow" />
       <!-- 子本身包一層：選起來（或教學要你動的）就「拿起來」往左上浮、上下輕輕晃；能拿走的一閃一閃。不用圈圈框（使用者嫌怎麼圈都怪） -->
       <g class="body" :class="{ up: selected === p || hset.has(p), blink: rset.has(p) }">
-        <circle :cx="x(p)" :cy="y(p)" :r="R" class="disc" :class="board[p] === 0 ? 's0' : 's1'" />
-        <!-- 上一顆動的子：正中間一個小方塊（跟五子棋一樣；黃色在紅、藍子上都看得到） -->
-        <rect v-if="last && last.to === p" :x="x(p) - 0.85" :y="y(p) - 0.85" width="1.7" height="1.7" class="lastmark" />
+        <!-- 3D：有厚度的棋子 -->
+        <Lift3D :cx="x(p)" :cy="y(p)" :r="R" :z="R * 0.5" :side="board[p] === 0 ? '#b8340f' : '#1c2f9e'" :sw="0.6">
+          <circle :cx="x(p)" :cy="y(p)" :r="R" class="disc" :class="board[p] === 0 ? 's0' : 's1'" />
+          <!-- 上一顆動的子：正中間一個小方塊（跟五子棋一樣；黃色在紅、藍子上都看得到） -->
+          <rect v-if="last && last.to === p" :x="x(p) - 0.85" :y="y(p) - 0.85" width="1.7" height="1.7" class="lastmark" />
+        </Lift3D>
       </g>
     </g>
     <!-- 預覽 -->
@@ -157,7 +163,10 @@ function hover(p: number | null, e?: PointerEvent) {
     <g v-if="dragged && board[dragged.from] >= 0" class="floating" :style="{ transform: `translate(${dragged.dx}px, ${dragged.dy}px)` }">
       <g :style="{ transformOrigin: `${x(dragged.from)}px ${y(dragged.from)}px`, transform: 'scale(1.18)' }">
         <circle :cx="x(dragged.from) + 0.8" :cy="y(dragged.from) + 1" :r="R" class="shadow" />
-        <circle :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" class="disc" :class="board[dragged.from] === 0 ? 's0' : 's1'" />
+        <!-- 3D：拿起來浮在半空中（影子留在下面） -->
+        <Lift3D :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" :z="R * 2" :steps="0">
+          <circle :cx="x(dragged.from)" :cy="y(dragged.from)" :r="R" class="disc" :class="board[dragged.from] === 0 ? 's0' : 's1'" />
+        </Lift3D>
       </g>
     </g>
   </svg>
