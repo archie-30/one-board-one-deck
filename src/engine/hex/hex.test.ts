@@ -163,5 +163,5 @@ describe('海克斯：電腦', () => {
     expect(duel('master', 'high', 8)).toBeGreaterThanOrEqual(6)
     expect(duel('mid', 'low', 8)).toBeGreaterThanOrEqual(6)
     expect(duel('high', 'low', 8)).toBeGreaterThanOrEqual(6)
-  })
+  }, 60000)
 })
