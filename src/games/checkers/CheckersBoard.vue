@@ -3,8 +3,10 @@
 // 動畫：走一步時棋子沿著路線一格一格跳過去（連吃就連跳），被吃的子在原地縮小消失；
 //       悔棋時倒著播（棋子沿原路跳回去、被吃的子冒回來）。
 // 純畫面：點哪一格就往外丟 pick(格子)，規則與輪到誰由外面決定。
+import { toFlat } from '@/core/board3d'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { colOf, isDark, isKing, ownerOf, rowOf, type Cell } from '@/engine/checkers/rules'
 
 const props = defineProps<{
@@ -33,13 +35,16 @@ const drag = ref<{ from: number; id: number; x0: number; y0: number; dx: number;
 let swallow = false
 function down(i: number | false, e: PointerEvent) {
   if (i === false || !props.interactive || !props.canDrag?.(i) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: i, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: i, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)
@@ -67,6 +72,47 @@ const dragStyle = (i: number) => {
 }
 
 const root = ref<HTMLElement>()
+
+// ── 3D 視角：有厚度的棋子（王是兩顆疊起來，頂上一頂黃皇冠） ──
+useScene3D(() => {
+  const k = (i: number) => (props.flip ? 63 - i : i)
+  const cx = (i: number) => (k(i) % 8) + 0.5
+  const cy = (i: number) => Math.floor(k(i) / 8) + 0.5
+  const marks = []
+  for (const i of props.last?.path ?? []) marks.push({ x: cx(i), y: cy(i), r: 0.5, w: 1, h: 1, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.32 })
+  for (const i of props.hints ?? []) marks.push({ x: cx(i), y: cy(i), r: 0.46, kind: 'ring' as const, color: 'var(--color-yellow)', pulse: true })
+  if (props.selected !== undefined && props.selected >= 0) marks.push({ x: cx(props.selected), y: cy(props.selected), r: 0.47, kind: 'ring' as const, color: 'var(--color-yellow)', pulse: true })
+  for (const t of props.targets ?? []) marks.push({ x: cx(t), y: cy(t), r: 0.14, kind: 'dot' as const, color: 'var(--color-card)', alpha: 0.85, pulse: true })
+  return {
+    space: root.value,
+    units: [8, 8] as [number, number],
+    board: {
+      rect: [-0.05, -0.05, 8.1, 8.1] as [number, number, number, number],
+      thick: 0.42,
+      grain: 'paper' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-1, -1, 10, 10)
+        c.fillStyle = cssColor('var(--color-blue)')
+        for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) if ((r + q) % 2 === 1) c.fillRect(q, r, 1, 1)
+      },
+    },
+    pieces: props.board
+      .map((v, i) => ({ v, i }))
+      .filter((x) => x.v)
+      .map(({ v, i }) => {
+        const red = colorClass(v) === 'red'
+        return {
+          id: `c${i}`,
+          x: cx(i),
+          y: cy(i),
+          r: 0.4,
+          look: { k: 'disc' as const, top: red ? 'var(--color-red)' : '#2a2724', side: red ? '#b8340f' : '#141414', h: 0.36, ring: 'rgba(251,248,241,0.6)', crown: isKing(v), stack: isKing(v) ? 2 : 1 },
+        }
+      }),
+    marks,
+  }
+})
 /** 畫面上的第幾列、第幾行（翻轉時倒過來） */
 const view = (i: number) => (props.flip ? 63 - i : i)
 const cells = computed(() => Array.from({ length: 64 }, (_, k) => props.board[view(k)] !== undefined && view(k)))

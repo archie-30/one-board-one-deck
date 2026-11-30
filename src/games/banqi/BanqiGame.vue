@@ -30,6 +30,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import BanqiBoard from './BanqiBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -484,7 +485,9 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 
     <div class="board-wrap">
       <div class="board-box">
-        <BanqiBoard :board="state.board" :up="state.up" :selected="activeSel" :targets="targets" :last-move="state.lastMove" :move-key="state.plies * 100 + state.captured.length" :interactive="myTurn" :rewind="rewind" @pick="pick" />
+        <Board3D>
+          <BanqiBoard :board="state.board" :up="state.up" :selected="activeSel" :targets="targets" :last-move="state.lastMove" :move-key="state.plies * 100 + state.captured.length" :interactive="myTurn" :rewind="rewind" @pick="pick" />
+        </Board3D>
       </div>
     </div>
 

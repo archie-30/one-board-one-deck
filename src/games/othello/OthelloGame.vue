@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 黑白棋：你在左、對手在右，中間 8 × 8 棋盤。先猜拳決定黑白（贏的人拿黑棋先下）。
 // 棋子從棋罐飛到落點，被夾到的子一顆顆翻面；沒地方下就自動輪空，雙方都沒地方下就結束、數子。
+import { toScreen } from '@/core/board3d'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
@@ -30,6 +31,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import OthelloBoard from './OthelloBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -129,7 +131,9 @@ function pointOnScreen(index: number) {
   const rect = boardEl.value!.getBoundingClientRect()
   const [x, y] = toXY(index)
   const total = 90
-  return { x: rect.left + (rect.width * (10 + x * 10)) / total, y: rect.top + (rect.height * (10 + y * 10)) / total, d: (rect.width * 7.8) / total }
+  // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
+  const s = toScreen(rect.left + (rect.width * (10 + x * 10)) / total, rect.top + (rect.height * (10 + y * 10)) / total, boardEl.value)
+  return { x: s.x, y: s.y, d: ((rect.width * 7.8) / total) * s.sx, q: s.sy / s.sx }
 }
 
 /** 棋子從 who 的棋罐飛到 index，飛完才真的落子；back = 反過來從 index 飛回棋罐（悔棋） */
@@ -154,7 +158,7 @@ function fly(who: 0 | 1, index: number, black: boolean, back = false): Promise<v
   const frames = [
     { transform: `translate(${x0}px, ${y0}px) translate(-50%, -50%) scale(0.9)` },
     { transform: `translate(${(x0 + x1) / 2}px, ${(y0 + y1) / 2 - lift}px) translate(-50%, -50%) scale(1.4)`, offset: 0.5 },
-    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1)` },
+    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1, ${to.q})` },
   ]
   const anim = el.animate(back ? frames.reverse().map((f, i) => ({ ...f, offset: i / 2 })) : frames, { duration: back ? 380 : 420, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' })
   return anim.finished.then(() => {
@@ -432,17 +436,19 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
     </aside>
 
     <div ref="boardEl" class="board-wrap">
-      <OthelloBoard
-        :board="state.board"
-        :flipped="undoFlip ?? state.lastFlipped"
-        :last-move="undoFlip ? -1 : state.lastMove"
-        :move-key="state.moves * 100 + undoTick"
-        :hints="hints"
-        :preview="preview"
-        :preview-color="human"
-        :interactive="myTurn"
-        @pick="pick"
-      />
+      <Board3D>
+        <OthelloBoard
+          :board="state.board"
+          :flipped="undoFlip ?? state.lastFlipped"
+          :last-move="undoFlip ? -1 : state.lastMove"
+          :move-key="state.moves * 100 + undoTick"
+          :hints="hints"
+          :preview="preview"
+          :preview-color="human"
+          :interactive="myTurn"
+          @pick="pick"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

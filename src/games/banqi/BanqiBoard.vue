@@ -5,6 +5,7 @@
 // 純畫面：點哪一格就往外丟 pick(格子)，規則與輪到誰由外面決定。
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { S } from '@/data/strings'
 import { COLS, colOf, colorOf, kindOf, rowOf, type Piece } from '@/engine/banqi/rules'
 
@@ -71,6 +72,54 @@ watch(
     el.animate([{ transform: `translate(${dx}%, ${dy}%) scale(1.08)` }, { transform: 'translate(0, 0) scale(1.08)', offset: 0.8 }, { transform: 'none' }], { duration: 420 + dist * 110, easing: 'cubic-bezier(.33,0,.25,1)' })
   },
 )
+// ── 3D 視角：有厚度的木頭棋子（翻開是米白頂面刻字，蓋著是鈷藍）；翻棋時整顆翻過來 ──
+useScene3D(() => {
+  const cx = (i: number) => colOf(i) + 0.5
+  const cy = (i: number) => rowOf(i) + 0.5
+  const marks = []
+  if (props.lastMove) for (const i of [props.lastMove.from, props.lastMove.to]) marks.push({ x: cx(i), y: cy(i), r: 0.5, w: 1, h: 1, kind: 'cell' as const, color: 'var(--color-red)', alpha: 0.16 })
+  for (const i of props.glow ?? []) marks.push({ x: cx(i), y: cy(i), r: 0.46, kind: 'ring' as const, color: 'var(--color-blue)', pulse: true })
+  if (props.selected >= 0) marks.push({ x: cx(props.selected), y: cy(props.selected), r: 0.47, kind: 'ring' as const, color: 'var(--color-red)', pulse: true })
+  for (const t of props.targets) marks.push(props.board[t] ? { x: cx(t), y: cy(t), r: 0.47, kind: 'ring' as const, color: 'var(--color-red)' } : { x: cx(t), y: cy(t), r: 0.11, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.45 })
+  return {
+    space: root.value,
+    units: [COLS, 4] as [number, number],
+    board: {
+      rect: [-0.05, -0.05, COLS + 0.1, 4.1] as [number, number, number, number],
+      thick: 0.42,
+      grain: 'wood' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-yellow)')
+        c.fillRect(-1, -1, COLS + 2, 6)
+        c.strokeStyle = 'rgba(20,20,20,0.55)'
+        c.lineWidth = 0.025
+        c.beginPath()
+        for (let x = 0; x <= COLS; x++) {
+          c.moveTo(x, 0)
+          c.lineTo(x, 4)
+        }
+        for (let y = 0; y <= 4; y++) {
+          c.moveTo(0, y)
+          c.lineTo(COLS, y)
+        }
+        c.stroke()
+      },
+    },
+    pieces: cells.value
+      .filter((x) => x.p)
+      .map((x) => ({
+        id: `c${x.i}`,
+        x: cx(x.i),
+        y: cy(x.i),
+        r: 0.4,
+        look: x.up
+          ? { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.42, ring: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)', text: nameOf(x.p!), textColor: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)' }
+          : { k: 'disc' as const, top: 'var(--color-blue)', side: '#1c2f9e', h: 0.42, dash: 'var(--color-card)' },
+      })),
+    marks,
+  }
+})
+
 const isFlip = (i: number) => !rewound.value && props.lastMove?.flip && props.lastMove.to === i
 </script>
 

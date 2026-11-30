@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 五子棋：你在左、對手在右，中間一張棋盤。棋子從各自的棋罐沿弧線飛到落點，落地時壓扁並泛起墨圈。
+import { toScreen } from '@/core/board3d'
 import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -30,6 +31,7 @@ import { TURN_SECONDS } from '@/data/timer'
 import IconBtn from '@/ui/IconBtn.vue'
 import RpsDuel from '@/ui/RpsDuel.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import GomokuBoard from './GomokuBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -123,7 +125,9 @@ function pointOnScreen(index: number) {
   const rect = boardEl.value!.getBoundingClientRect()
   const [x, y] = toXY(index, state.value.size)
   const total = (state.value.size - 1) * 10 + 14
-  return { x: rect.left + (rect.width * (7 + x * 10)) / total, y: rect.top + (rect.height * (7 + y * 10)) / total, d: (rect.width * 8.6) / total }
+  // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
+  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total, rect.top + (rect.height * (7 + y * 10)) / total, boardEl.value)
+  return { x: s.x, y: s.y, d: ((rect.width * 8.6) / total) * s.sx, q: s.sy / s.sx }
 }
 
 /** 棋子從 who 的棋罐飛到 index，飛完才真的落子；back = 反過來從 index 飛回棋罐（悔棋） */
@@ -148,7 +152,7 @@ function fly(who: 0 | 1, index: number, black: boolean, back = false): Promise<v
   const frames = [
     { transform: `translate(${x0}px, ${y0}px) translate(-50%, -50%) scale(0.9)` },
     { transform: `translate(${(x0 + x1) / 2}px, ${(y0 + y1) / 2 - lift}px) translate(-50%, -50%) scale(1.45)`, offset: 0.5 },
-    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1)` },
+    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1, ${to.q})` },
   ]
   const anim = el.animate(back ? frames.reverse().map((f, i) => ({ ...f, offset: i / 2 })) : frames, { duration: back ? 380 : 420, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' })
   return anim.finished.then(() => {
@@ -389,7 +393,9 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
     </aside>
 
     <div ref="boardEl" class="board-wrap">
-      <GomokuBoard :board="state.board" :last-move="lastMove" :win-line="state.winLine" :preview="preview" :preview-color="human" :interactive="myTurn" @pick="pick" />
+      <Board3D>
+        <GomokuBoard :board="state.board" :last-move="lastMove" :win-line="state.winLine" :preview="preview" :preview-color="human" :interactive="myTurn" @pick="pick" />
+      </Board3D>
     </div>
 
     <aside class="side right">

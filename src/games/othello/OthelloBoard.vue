@@ -2,6 +2,8 @@
 // 黑白棋棋盤：8 × 8 綠色格子（常見的黑白棋綠）、黑框、右下實心陰影。棋子放在格子中間。
 // 只負責畫與回報點了哪一格：能下的位置（小點）、預覽、上一手、被夾到的子一顆顆翻面（離落點越遠越晚翻）。
 // 座標系：每格 10，邊距 5。
+import { flatRect, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import type { Disc } from '@/engine/othello/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -50,9 +52,12 @@ const discs = computed(() => {
 })
 
 function pointAt(event: MouseEvent): number {
-  const rect = (event.currentTarget as SVGElement).getBoundingClientRect()
-  const x = Math.floor((((event.clientX - rect.left) / rect.width) * total - PAD) / CELL)
-  const y = Math.floor((((event.clientY - rect.top) / rect.height) * total - PAD) / CELL)
+  // 3D 視角時先換回棋盤平放時的位置
+  const el = event.currentTarget as SVGElement
+  const rect = flatRect(el)
+  const pt = toFlat(event.clientX, event.clientY, el)
+  const x = Math.floor((((pt.x - rect.left) / rect.width) * total - PAD) / CELL)
+  const y = Math.floor((((pt.y - rect.top) / rect.height) * total - PAD) / CELL)
   if (x < 0 || y < 0 || x >= N || y >= N) return -1
   return y * N + x
 }
@@ -66,6 +71,49 @@ const hoverAt = ref(-1)
 function onMove(event: PointerEvent) {
   hoverAt.value = event.pointerType === 'mouse' && props.interactive ? pointAt(event) : -1
 }
+// ── 3D 視角：同一個狀態畫成 3D（翻面：一顆顆照順序翻過來） ──
+const svgEl = ref<SVGSVGElement>()
+useScene3D(() => ({
+  space: svgEl.value,
+  board: {
+    rect: [0.5, 0.5, total - 1.6, total - 1.6],
+    round: 0.6,
+    thick: 6,
+    grain: 'paper',
+    paint: (c) => {
+      c.fillStyle = '#2e8b57'
+      c.fillRect(0, 0, total, total)
+      c.strokeStyle = cssColor('var(--color-ink)')
+      c.lineWidth = 0.4
+      for (let i = 0; i <= N; i++) {
+        c.beginPath()
+        c.moveTo(PAD, PAD + i * CELL)
+        c.lineTo(total - PAD, PAD + i * CELL)
+        c.moveTo(PAD + i * CELL, PAD)
+        c.lineTo(PAD + i * CELL, total - PAD)
+        c.stroke()
+      }
+      c.fillStyle = cssColor('var(--color-ink)')
+      for (const [x, y] of [[2, 2], [6, 2], [2, 6], [6, 6]]) {
+        c.beginPath()
+        c.arc(PAD + x * CELL, PAD + y * CELL, 0.9, 0, Math.PI * 2)
+        c.fill()
+      }
+    },
+  },
+  pieces: [
+    ...discs.value.map((d) => ({ id: `d${d.index}`, x: px(d.index), y: py(d.index), r: R, delay: flipSet.value.has(d.index) ? delay(d.index) : 0, look: { k: 'flip' as const, black: d.color === 1 } })),
+    ...(props.preview >= 0 && props.board[props.preview] === 0 ? [{ id: 'pv', x: px(props.preview), y: py(props.preview), r: R, ghost: true, look: { k: 'flip' as const, black: props.previewColor === 1 } }] : []),
+    ...(ghost.value >= 0 ? [{ id: 'hv', x: px(ghost.value), y: py(ghost.value), r: R, ghost: true, look: { k: 'flip' as const, black: props.previewColor === 1 } }] : []),
+  ],
+  marks: [
+    ...props.hints.filter((h) => h !== props.preview && h !== ghost.value).map((h) => ({ x: px(h), y: py(h), r: 1.1, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.55 })),
+    ...props.highlights.map((h) => ({ x: px(h), y: py(h), r: 4.4, kind: 'ring' as const, color: 'var(--color-yellow)', pulse: true })),
+    ...(props.preview >= 0 ? [{ x: px(props.preview), y: py(props.preview), r: 4.8, kind: 'ring' as const, color: 'var(--color-red)', pulse: true }] : []),
+    ...(props.lastMove >= 0 ? [{ x: px(props.lastMove), y: py(props.lastMove), r: 1, kind: 'square' as const, color: 'var(--color-red)', up: R * 0.33 }] : []),
+  ],
+}))
+
 const ghost = computed(() => {
   const i = hoverAt.value
   return props.interactive && i >= 0 && i !== props.preview && props.hints.includes(i) ? i : -1
@@ -73,7 +121,7 @@ const ghost = computed(() => {
 </script>
 
 <template>
-  <svg class="board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
+  <svg ref="svgEl" class="board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
     <rect x="2" y="2.4" :width="total - 1" :height="total - 1" fill="var(--color-ink)" />
     <rect x="0.5" y="0.5" :width="total - 1.6" :height="total - 1.6" fill="#2e8b57" stroke="var(--color-ink)" stroke-width="0.9" />
     <g stroke="var(--color-ink)" stroke-width="0.4">

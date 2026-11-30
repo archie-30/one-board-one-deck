@@ -3,6 +3,8 @@
 // 自己那一方永遠在下面（後手時整盤轉 180 度）；最上面一列淡淡塗上自己的顏色（終點），最下面一列塗對方的。
 // 走棋：能走的格子出現圓點，點一下就走（棋子滑過去）。放牆模式：點格子之間的溝，出現牆的預覽；再點同一個地方（或按「放這裡」）才放下去。
 // 純畫面：點了什麼往外丟，規則由外面決定。
+import { flatCTM, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import { colOf, N, rowOf, W, type Orient } from '@/engine/quoridor/rules'
 
@@ -52,14 +54,67 @@ const walls = computed(() => {
   props.v.forEach((on, at) => on && out.push({ key: `v${at}`, at, o: 'v' }))
   return out
 })
+// ── 3D 視角：鈷藍底板上一塊塊米白格子，牆是立起來的黃色長方塊，棋子是高高的圓柱＋圓頭 ──
+function wallBar(at: number, o: Orient, id: string, color: string, extra: { ghost?: boolean; bad?: boolean } = {}) {
+  const r = wallRect(at, o)
+  const t = 1.7
+  const ends = o === 'h' ? { x1: r.x + t / 2, y1: r.y + r.h / 2, x2: r.x + r.w - t / 2, y2: r.y + r.h / 2 } : { x1: r.x + r.w / 2, y1: r.y + t / 2, x2: r.x + r.w / 2, y2: r.y + r.h - t / 2 }
+  return { id, ...ends, w: t, h: 4.2, color, ...extra }
+}
+useScene3D(() => {
+  const tone = (i: number) => {
+    const row = rowOf(i)
+    if ((row === 0 && !props.flip) || (row === N - 1 && props.flip)) return '#ffd4c7'
+    if ((row === 0 && props.flip) || (row === N - 1 && !props.flip)) return '#c9d0f5'
+    return cssColor('var(--color-card)')
+  }
+  const marks = []
+  if (props.last?.type === 'move') marks.push({ x: cx(props.last.from), y: cy(props.last.from), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.4 })
+  for (const h of props.hints ?? []) marks.push({ x: cx(h), y: cy(h), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.6, pulse: true })
+  for (const t of props.targets ?? []) marks.push({ x: cx(t), y: cy(t), r: 1.6, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.55, pulse: true })
+  const bars = walls.value.map((w) => wallBar(w.at, w.o, w.key, 'var(--color-yellow)'))
+  if (props.hintWall) bars.push(wallBar(props.hintWall.at, props.hintWall.o, 'hint', 'var(--color-yellow)', { ghost: true }))
+  if (props.preview && !walls.value.some((w) => w.at === props.preview!.at && w.o === props.preview!.o)) bars.push(wallBar(props.preview.at, props.preview.o, 'pv', 'var(--color-yellow)', { ghost: true, bad: !props.preview.ok }))
+  return {
+    space: svg.value,
+    board: {
+      rect: [-1.2, -1.2, N * S + 2.4, N * S + 2.4] as [number, number, number, number],
+      round: 0.8,
+      thick: 5,
+      side: 'var(--color-ink)',
+      grain: 'paper' as const,
+      key: String(props.flip),
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-blue)')
+        c.fillRect(-2, -2, N * S + 4, N * S + 4)
+        for (const i of cells) {
+          c.fillStyle = tone(i)
+          const x = colOf(i) * S + 0.7
+          const y = rowOf(i) * S + 0.7
+          c.beginPath()
+          c.roundRect(x, y, S - 1.4, S - 1.4, 0.8)
+          c.fill()
+        }
+      },
+    },
+    pieces: [
+      ...props.pawns.map((p, side) => ({ id: `p${side}`, x: cx(p), y: cy(p), r: 3, look: { k: 'pawn' as const, color: side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } })),
+      ...(props.ghost ? [{ id: 'gh', x: cx(props.ghost.cell), y: cy(props.ghost.cell), r: 3, ghost: true, look: { k: 'pawn' as const, color: props.ghost.side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } }] : []),
+    ],
+    bars,
+    marks,
+  }
+})
 const isLastWall = (at: number, o: Orient) => props.last?.type === 'wall' && props.last.at === at && props.last.o === o
 
 /** 手指／滑鼠的位置 → 最近的那道牆（引擎的編號）；離溝太遠就不算 */
 function wallAtPoint(e: PointerEvent | MouseEvent): { at: number; o: Orient } | null {
   const el = svg.value
-  const m = el?.getScreenCTM()
+  const m = el ? flatCTM(el) : null
   if (!el || !m) return null
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+  // 3D 視角時先換回棋盤平放時的位置
+  const f = toFlat(e.clientX, e.clientY, el)
+  const p = new DOMPoint(f.x, f.y).matrixTransform(m.inverse())
   const x = p.x / S
   const y = p.y / S
   if (x < 0 || y < 0 || x > N || y > N) return null

@@ -3,6 +3,8 @@
 // 子：先手朱紅、後手鈷藍的圓子（黑框＋右下實心陰影）。剛放下的從上面落下、剛走的從原位滑過去、被拿走的往上飄走淡掉。
 // 亮起來的東西：選起來的子（紅框）、能走到的點（圓點）、成三後能拿的對方的子（黃圈）、預覽（淡淡的子）、教學提示（黃底）。
 // 純畫面：點了哪個點往外丟，規則由外面決定。
+import { flatRect, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import { MILLS, POINTS, XY } from '@/engine/morris/rules'
 
@@ -48,6 +50,51 @@ const slide = (p: number) => {
   return { '--dx': `${fromX - x(p)}px`, '--dy': `${fromY - y(p)}px` }
 }
 
+// ── 3D 視角：米白板子上刻著線，子是有厚度的圓餅；選起來的子拿起來浮著，能拿走的一閃一閃 ──
+useScene3D(() => {
+  const marks = []
+  for (const p of (props.hints ?? []).filter((q) => props.board[q] < 0)) marks.push({ x: x(p), y: y(p), r: R + 1.2, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.65, pulse: true })
+  for (const p of props.targets ?? []) marks.push({ x: x(p), y: y(p), r: 1.9, kind: 'dot' as const, color: 'var(--color-blue)', alpha: 0.6, pulse: true })
+  if (props.last && props.last.to >= 0 && props.board[props.last.to] >= 0) marks.push({ x: x(props.last.to), y: y(props.last.to), r: 0.85, kind: 'square' as const, color: 'var(--color-yellow)', up: R * 0.42 })
+  const disc = (side: number) => ({ k: 'disc' as const, top: side === 0 ? 'var(--color-red)' : 'var(--color-blue)', side: side === 0 ? '#b8340f' : '#1c2f9e', h: 0.4 })
+  return {
+    space: root.value,
+    board: {
+      rect: [-7, -7, 74, 74] as [number, number, number, number],
+      round: 0.8,
+      thick: 4,
+      grain: 'wood' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-8, -8, 76, 76)
+        c.strokeStyle = cssColor('var(--color-ink)')
+        c.lineWidth = 0.9
+        c.lineCap = 'round'
+        c.beginPath()
+        for (const m of MILLS) {
+          c.moveTo(x(m[0]), y(m[0]))
+          c.lineTo(x(m[2]), y(m[2]))
+        }
+        c.stroke()
+        c.fillStyle = cssColor('var(--color-ink)')
+        for (const p of all) {
+          c.beginPath()
+          c.arc(x(p), y(p), 1.1, 0, Math.PI * 2)
+          c.fill()
+        }
+      },
+    },
+    pieces: [
+      ...all
+        .filter((p) => props.board[p] >= 0)
+        .map((p) => ({ id: `s${p}`, x: x(p), y: y(p), r: R, lift: props.selected === p || hset.value.has(p) ? 0.9 : 0, blink: rset.value.has(p), look: disc(props.board[p]) })),
+      ...(props.preview && props.board[props.preview.p] < 0 ? [{ id: 'pv', x: x(props.preview.p), y: y(props.preview.p), r: R, ghost: true, look: disc(props.preview.side) }] : []),
+    ],
+    marks,
+    lines: props.mill && props.mill.length === 3 ? [{ x1: x(props.mill[0]), y1: y(props.mill[0]), x2: x(props.mill[2]), y2: y(props.mill[2]), w: 3.2, color: 'var(--color-yellow)' }] : [],
+  }
+})
+
 function pick(p: number) {
   if (props.interactive && !swallow) emit('pick', p)
 }
@@ -58,18 +105,21 @@ const drag = ref<{ from: number; id: number; x0: number; y0: number; dx: number;
 let swallow = false
 let landing: { to: number; px: number; py: number; t: number } | null = null
 const unit = () => {
-  const r = root.value?.getBoundingClientRect()
+  const r = (root.value ? flatRect(root.value) : undefined)
   return r && r.width ? 74 / r.width : 1
 }
 function down(p: number, e: PointerEvent) {
   if (!props.interactive || !props.canDrag?.(p) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: p, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: p, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

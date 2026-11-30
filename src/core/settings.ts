@@ -37,6 +37,8 @@ interface Settings {
   modeView: 'deck' | 'list'
   /** 軍棋上次佈的陣（「上次的陣形」用；照佈陣點的順序每一點放什麼） */
   junqiLayout?: number[]
+  /** 棋類 3D 視角（預設關；所有棋類共用，記住上次用 2D 還是 3D；角度不記，每次開都是預設視角） */
+  board3d?: boolean
 }
 
 interface Stats {

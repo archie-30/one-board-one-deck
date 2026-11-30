@@ -5,6 +5,8 @@
 // 只負責畫：選起的棋子、能走的位置（圓點）、上一步、被將軍的王、教學提示、滑鼠預覽的半透明棋子；
 // 點了哪裡回報給上層。走子動畫：上一步走過去的棋子從原位滑過來、落地壓扁一下。
 // 拖曳：按住自己的棋子拖到目標格放開（canDrag 有給才能拖）；拖曳放下的那一步不再播滑過來的動畫。
+import { flatRect, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref, watch } from 'vue'
 import { S } from '@/data/strings'
 import PieceIcon from '@/ui/art/PieceIcon.vue'
@@ -71,13 +73,16 @@ const xqName = (p: string) => S.xiangqi.names[isUpper(p) ? 'r' : 'b'][p.toUpperC
 const svgEl = ref<SVGSVGElement>()
 /** 指標在棋盤座標（viewBox 單位）的位置 */
 function toSvg(e: MouseEvent) {
-  const rect = svgEl.value!.getBoundingClientRect()
-  return { x: ((e.clientX - rect.left) / rect.width) * W.value, y: ((e.clientY - rect.top) / rect.height) * H.value }
+  // 3D 視角時先換回棋盤平放時的位置
+  const rect = flatRect(svgEl.value!)
+  const pt = toFlat(e.clientX, e.clientY, svgEl.value)
+  return { x: ((pt.x - rect.left) / rect.width) * W.value, y: ((pt.y - rect.top) / rect.height) * H.value }
 }
 function pointAt(e: MouseEvent): number {
-  const rect = svgEl.value!.getBoundingClientRect()
-  const x = ((e.clientX - rect.left) / rect.width) * W.value - PAD.value
-  const y = ((e.clientY - rect.top) / rect.height) * H.value - PAD.value
+  const rect = flatRect(svgEl.value!)
+  const pt = toFlat(e.clientX, e.clientY, svgEl.value)
+  const x = ((pt.x - rect.left) / rect.width) * W.value - PAD.value
+  const y = ((pt.y - rect.top) / rect.height) * H.value - PAD.value
   let c = chess.value ? Math.floor(x / CELL) : Math.round(x / CELL)
   let r = chess.value ? Math.floor(y / CELL) : Math.round(y / CELL)
   if (c < 0 || r < 0 || c >= COLS.value || r >= ROWS.value) return -1
@@ -184,6 +189,100 @@ const files = 'abcdefgh'
 const DARK = '#4b4843'
 const haloId = `halo-${Math.random().toString(36).slice(2, 8)}`
 const lightSq = (r: number, c: number) => (r + c) % 2 === 0
+
+// ── 3D 視角：西洋棋子立起來（車馬象后王兵各自的模型），象棋是有厚度的木頭棋子（頂面刻字） ──
+useScene3D(() => {
+  const cells = (i: number, w = 9.2) => ({ x: px(i), y: py(i), r: w / 2, w, h: w })
+  const marks = []
+  if (props.lastMove) for (const i of [props.lastMove.from, props.lastMove.to]) marks.push({ ...cells(i), kind: 'cell' as const, color: 'var(--color-red)', alpha: 0.18 })
+  for (const h of props.hints) marks.push({ ...cells(h, 9.8), kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.6, pulse: true })
+  if (props.selected >= 0) marks.push({ x: px(props.selected), y: py(props.selected), r: 4.9, kind: 'ring' as const, color: 'var(--color-red)', pulse: true })
+  if (props.checkSq >= 0) marks.push({ x: px(props.checkSq), y: py(props.checkSq), r: 4.8, kind: 'fill' as const, color: 'var(--color-red)', alpha: 0.45, pulse: true })
+  for (const t of props.targets) marks.push(props.board[t] ? { x: px(t), y: py(t), r: 4.9, kind: 'ring' as const, color: 'var(--color-red)' } : { x: px(t), y: py(t), r: 1.5, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.5 })
+  if (props.ghost && props.ghost.index >= 0) marks.push({ x: px(props.ghost.index), y: py(props.ghost.index), r: 3.9, kind: 'fill' as const, color: 'var(--color-ink)', alpha: 0.22 })
+  return {
+    space: svgEl.value,
+    board: {
+      rect: [0.5, 0.5, W.value - 1.6, H.value - 1.6] as [number, number, number, number],
+      round: 0.6,
+      thick: 6,
+      grain: chess.value ? ('paper' as const) : ('wood' as const),
+      key: `${props.kind}${props.flip}`,
+      paint: (c: CanvasRenderingContext2D) => {
+        const ink = cssColor('var(--color-ink)')
+        if (chess.value) {
+          c.fillStyle = cssColor('var(--color-card)')
+          c.fillRect(0, 0, W.value, H.value)
+          for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) if (!lightSq(r, k)) {
+            c.fillStyle = DARK
+            c.fillRect(PAD.value + k * CELL, PAD.value + r * CELL, CELL, CELL)
+          }
+          c.strokeStyle = ink
+          c.lineWidth = 0.6
+          c.strokeRect(PAD.value, PAD.value, CELL * 8, CELL * 8)
+          c.fillStyle = cssColor('var(--color-ink-2)')
+          c.font = '900 2.4px "Noto Sans TC", sans-serif'
+          c.textAlign = 'center'
+          for (let k = 0; k < 8; k++) c.fillText(files[props.flip ? 7 - k : k], PAD.value + (k + 0.5) * CELL, H.value - 1.6)
+          for (let r = 0; r < 8; r++) c.fillText(String(props.flip ? r + 1 : 8 - r), 2.4, PAD.value + (r + 0.5) * CELL + 1)
+          return
+        }
+        const P = PAD.value
+        c.fillStyle = cssColor('var(--color-yellow)')
+        c.fillRect(0, 0, W.value, H.value)
+        c.strokeStyle = ink
+        c.lineWidth = 0.4
+        c.beginPath()
+        for (let r = 0; r < 10; r++) {
+          c.moveTo(P, P + r * CELL)
+          c.lineTo(P + 80, P + r * CELL)
+        }
+        for (let k = 0; k < 9; k++) {
+          const x = P + k * CELL
+          if (k === 0 || k === 8) {
+            c.moveTo(x, P)
+            c.lineTo(x, P + 90)
+          } else {
+            c.moveTo(x, P)
+            c.lineTo(x, P + 40)
+            c.moveTo(x, P + 50)
+            c.lineTo(x, P + 90)
+          }
+        }
+        c.moveTo(P + 30, P)
+        c.lineTo(P + 50, P + 20)
+        c.moveTo(P + 50, P)
+        c.lineTo(P + 30, P + 20)
+        c.moveTo(P + 30, P + 70)
+        c.lineTo(P + 50, P + 90)
+        c.moveTo(P + 50, P + 70)
+        c.lineTo(P + 30, P + 90)
+        c.stroke()
+        c.lineWidth = 0.8
+        c.strokeRect(P, P, 80, 90)
+        c.fillStyle = ink
+        c.globalAlpha = 0.55
+        c.font = '900 4.2px "Noto Sans TC", sans-serif'
+        c.textAlign = 'center'
+        c.fillText(S.xiangqi.river[props.flip ? 1 : 0], P + 20, P + 46.6)
+        c.fillText(S.xiangqi.river[props.flip ? 0 : 1], P + 60, P + 46.6)
+        c.globalAlpha = 1
+      },
+    },
+    pieces: pieces.value.map(({ p, i }) =>
+      chess.value
+        ? { id: `p${i}`, x: px(i), y: py(i), r: 3.5, look: { k: 'chess' as const, kind: p.toUpperCase() as 'K', light: isUpper(p), face: (isUpper(p) !== props.flip ? 1 : -1) as 1 | -1 } }
+        : {
+            id: `p${i}`,
+            x: px(i),
+            y: py(i),
+            r: 4.4,
+            look: { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.4, ring: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)', text: xqName(p), textColor: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)' },
+          },
+    ),
+    marks,
+  }
+})
 </script>
 
 <template>

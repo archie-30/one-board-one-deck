@@ -28,6 +28,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import QuoridorBoard from './QuoridorBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -434,21 +435,23 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <QuoridorBoard
-        :pawns="state.pawns"
-        :h="state.h"
-        :v="state.v"
-        :flip="human === 1"
-        :targets="targets"
-        :wall-mode="wallMode"
-        :preview="shownPreview"
-        :ghost="moveTo >= 0 ? { cell: moveTo, side: human } : null"
-        :interactive="myTurn"
-        :last="lastShown"
-        @pick="pick"
-        @wall="tapWall"
-        @hover="(w) => (hoverWall = w)"
-      />
+      <Board3D>
+        <QuoridorBoard
+          :pawns="state.pawns"
+          :h="state.h"
+          :v="state.v"
+          :flip="human === 1"
+          :targets="targets"
+          :wall-mode="wallMode"
+          :preview="shownPreview"
+          :ghost="moveTo >= 0 ? { cell: moveTo, side: human } : null"
+          :interactive="myTurn"
+          :last="lastShown"
+          @pick="pick"
+          @wall="tapWall"
+          @hover="(w) => (hoverWall = w)"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

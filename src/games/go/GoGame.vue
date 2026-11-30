@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 圍棋：你在左、對手在右，中間棋盤。先猜拳決定黑白；棋子從棋罐飛到落點，被提掉的子往上飄走。
 // 雙方連續虛手後進入數地：電腦標出死棋與地盤，你可以點棋子修正，再確認結果。
+import { toScreen } from '@/core/board3d'
 import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -31,6 +32,7 @@ import { TURN_SECONDS } from '@/data/timer'
 import IconBtn from '@/ui/IconBtn.vue'
 import RpsDuel from '@/ui/RpsDuel.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import GoBoard from './GoBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -139,7 +141,9 @@ function pointOnScreen(index: number) {
   const rect = boardEl.value!.getBoundingClientRect()
   const [x, y] = toXY(index, size)
   const total = (size - 1) * 10 + 14
-  return { x: rect.left + (rect.width * (7 + x * 10)) / total, y: rect.top + (rect.height * (7 + y * 10)) / total, d: (rect.width * 9.1) / total }
+  // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
+  const s = toScreen(rect.left + (rect.width * (7 + x * 10)) / total, rect.top + (rect.height * (7 + y * 10)) / total, boardEl.value)
+  return { x: s.x, y: s.y, d: ((rect.width * 9.1) / total) * s.sx, q: s.sy / s.sx }
 }
 
 /** back = 反過來從 index 飛回棋罐（悔棋） */
@@ -164,7 +168,7 @@ function fly(who: 0 | 1, index: number, black: boolean, back = false): Promise<v
   const frames = [
     { transform: `translate(${x0}px, ${y0}px) translate(-50%, -50%) scale(1.2)` },
     { transform: `translate(${(x0 + x1) / 2}px, ${(y0 + y1) / 2 - lift}px) translate(-50%, -50%) scale(1.6)`, offset: 0.5 },
-    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1)` },
+    { transform: `translate(${x1}px, ${y1}px) translate(-50%, -50%) scale(1, ${to.q})` },
   ]
   const anim = el.animate(back ? frames.reverse().map((f, i) => ({ ...f, offset: i / 2 })) : frames, { duration: back ? 380 : 400, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' })
   return anim.finished.then(() => {
@@ -558,19 +562,21 @@ const resultLine = computed(() => {
     </aside>
 
     <div ref="boardEl" class="board-wrap">
-      <GoBoard
-        :board="state.board"
-        :size="size"
-        :last-move="lastMove"
-        :preview="preview"
-        :preview-color="human"
-        :interactive="myTurn || phase === 'scoring'"
-        :captured="captured"
-        :revived="revived"
-        :area="phase === 'scoring' || phase === 'over' ? score.area : null"
-        :dead="phase === 'scoring' || phase === 'over' ? dead : []"
-        @pick="pick"
-      />
+      <Board3D>
+        <GoBoard
+          :board="state.board"
+          :size="size"
+          :last-move="lastMove"
+          :preview="preview"
+          :preview-color="human"
+          :interactive="myTurn || phase === 'scoring'"
+          :captured="captured"
+          :revived="revived"
+          :area="phase === 'scoring' || phase === 'over' ? score.area : null"
+          :dead="phase === 'scoring' || phase === 'over' ? dead : []"
+          @pick="pick"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

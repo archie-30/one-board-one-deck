@@ -3,6 +3,8 @@
 // 亮起來的東西：選起來的子（黃圈，連陰影一起框）、能跳到的孔（藍點）、教學提示（黃底）。
 // 動畫：跳過去的子往上拱一下落到新孔、被跳過的子往上飄走；返回上一步時倒著播。
 // 可以點，也可以按住子拖到空孔放開（移動 6px 以上才算拖）。純畫面：規則由外面決定。
+import { flatRect, toFlat } from '@/core/board3d'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import { HOLES, N } from '@/engine/pegs/rules'
 
@@ -60,6 +62,38 @@ const motionStyle = (at: number) => {
 }
 const pegKey = (at: number) => `p${at}-${motion(at) ? props.fx!.key : 0}`
 
+// ── 3D 視角：十字形的木板上挖著 33 個孔，子是一顆顆紅色圓珠；選起來的浮起來 ──
+useScene3D(() => {
+  const marks = []
+  for (const at of props.hints ?? []) marks.push({ x: x(at), y: y(at), r: R + 1.6, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.7, pulse: true })
+  for (const at of props.targets ?? []) marks.push({ x: x(at), y: y(at), r: 1.9, kind: 'dot' as const, color: 'var(--color-blue)', alpha: 0.65, pulse: true })
+  return {
+    space: root.value,
+    board: {
+      outline: [[20, 0], [50, 0], [50, 20], [70, 20], [70, 50], [50, 50], [50, 70], [20, 70], [20, 50], [0, 50], [0, 20], [20, 20]] as [number, number][],
+      thick: 5,
+      grain: 'wood' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-1, -1, 72, 72)
+        for (const at of HOLES) {
+          // 孔：一圈深色、裡面更深（像挖下去）
+          c.fillStyle = 'rgba(20,20,20,0.16)'
+          c.beginPath()
+          c.arc(x(at), y(at), 2.4, 0, Math.PI * 2)
+          c.fill()
+          c.fillStyle = 'rgba(20,20,20,0.38)'
+          c.beginPath()
+          c.arc(x(at) + 0.25, y(at) + 0.3, 1.6, 0, Math.PI * 2)
+          c.fill()
+        }
+      },
+    },
+    pieces: HOLES.filter((at) => props.pegs[at]).map((at) => ({ id: `p${at}`, x: x(at), y: y(at), r: R * 0.92, lift: props.selected === at ? 0.8 : 0, look: { k: 'ball' as const, color: 'var(--color-red)' } })),
+    marks,
+  }
+})
+
 function pick(at: number) {
   if (props.interactive && !swallow) emit('pick', at)
 }
@@ -72,18 +106,21 @@ let swallow = false
 let landing: { to: number; px: number; py: number; t: number } | null = null
 const W = 70
 const unit = () => {
-  const r = root.value?.getBoundingClientRect()
+  const r = (root.value ? flatRect(root.value) : undefined)
   return r && r.width ? (W + 8) / r.width : 1
 }
 function down(at: number, e: PointerEvent) {
   if (!props.interactive || !props.canDrag?.(at) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: at, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: at, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

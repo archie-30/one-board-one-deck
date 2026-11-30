@@ -2,7 +2,9 @@
 // 點格棋棋盤：米白底上一格一格的墨黑圓點。畫好的線：先手朱紅、後手鈷藍；圍住的格子塗上那個人的顏色。
 // 操作：點兩點之間（線的位置）先出現預覽（虛線），再點同一條（或按「畫這條」）才畫；滑鼠移上去也有預覽。
 // 純畫面：點了哪條線往外丟，規則由外面決定。
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import type { Mark } from '@/ui/three/types'
+import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { endsOf, lineCount } from '@/engine/dots/rules'
 
 const props = defineProps<{
@@ -44,6 +46,38 @@ const boxXY = (b: number) => ({ x: (b % props.n) * S, y: Math.floor(b / props.n)
 const freshBoxes = computed(() => props.got ?? [])
 const W = computed(() => props.n * S)
 
+// ── 3D 視角：點是一根根小柱子，畫好的線是一道矮牆（紅／藍），圍到的格子塗上顏色 ──
+const svgEl = ref<SVGSVGElement>()
+useScene3D(() => {
+  const bar = (l: number, id: string, color: string, ghost = false) => ({ id, ...seg(l), w: 1.3, h: 1.6, color, ghost })
+  const bars = all.value.filter((l) => props.lines[l]).map((l) => bar(l, `l${l}`, props.lines[l] === 1 ? 'var(--color-red)' : 'var(--color-blue)'))
+  if (props.preview && !props.lines[props.preview.line]) bars.push(bar(props.preview.line, 'pv', props.preview.side === 0 ? 'var(--color-red)' : 'var(--color-blue)', true))
+  const marks: Mark[] = []
+  props.boxes.forEach((o, b) => {
+    if (o < 0) return
+    const { x, y } = boxXY(b)
+    marks.push({ x: x + S / 2, y: y + S / 2, r: 4, w: S - 1.8, h: S - 1.8, kind: 'cell' as const, color: o === 0 ? 'var(--color-red)' : 'var(--color-blue)', alpha: 0.26 })
+    marks.push({ x: x + S / 2, y: y + S / 2, r: 1.5, kind: 'dot' as const, color: o === 0 ? 'var(--color-red)' : 'var(--color-blue)' })
+  })
+  return {
+    space: svgEl.value,
+    board: {
+      rect: [-4, -4, W.value + 8, W.value + 8] as [number, number, number, number],
+      round: 0.8,
+      thick: 3.2,
+      grain: 'paper' as const,
+      paint: (c: CanvasRenderingContext2D) => {
+        c.fillStyle = cssColor('var(--color-card)')
+        c.fillRect(-5, -5, W.value + 10, W.value + 10)
+      },
+    },
+    pieces: dots.value.map((d) => ({ id: `d${d}`, x: px(d), y: py(d), r: 1.1, look: { k: 'post' as const } })),
+    bars,
+    marks,
+    lines: (props.hints ?? []).map((l) => ({ ...seg(l), w: 2.2, color: 'var(--color-yellow)' })),
+  }
+})
+
 function pick(l: number) {
   if (props.interactive && !props.lines[l]) emit('pick', l)
 }
@@ -54,7 +88,7 @@ function hover(l: number | null, e?: PointerEvent) {
 </script>
 
 <template>
-  <svg :viewBox="`-4 -4 ${W + 8} ${W + 8}`" class="db" :class="{ live: interactive }" @pointerleave="hover(null)">
+  <svg ref="svgEl" :viewBox="`-4 -4 ${W + 8} ${W + 8}`" class="db" :class="{ live: interactive }" @pointerleave="hover(null)">
     <rect :x="-4 + 0.9" :y="-4 + 1.1" :width="W + 8" :height="W + 8" fill="var(--color-ink)" />
     <rect x="-4" y="-4" :width="W + 8" :height="W + 8" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.8" />
     <!-- 圍住的格子 -->

@@ -28,6 +28,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import CheckersBoard from './CheckersBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -406,21 +407,23 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <CheckersBoard
-        :board="state.board"
-        :flip="human === 1"
-        :selected="selected"
-        :targets="targets"
-        :last="last"
-        :move-key="state.plies"
-        :rewind="rewind"
-        :hints="selected < 0 ? mustFrom : []"
-        :interactive="myTurn"
-        :can-drag="watching ? null : canDrag"
-        @pick="pick"
-        @grab="grab"
-        @drop="drop"
-      />
+      <Board3D>
+        <CheckersBoard
+          :board="state.board"
+          :flip="human === 1"
+          :selected="selected"
+          :targets="targets"
+          :last="last"
+          :move-key="state.plies"
+          :rewind="rewind"
+          :hints="selected < 0 ? mustFrom : []"
+          :interactive="myTurn"
+          :can-drag="watching ? null : canDrag"
+          @pick="pick"
+          @grab="grab"
+          @drop="drop"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

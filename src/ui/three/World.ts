@@ -1,0 +1,805 @@
+// 3D 世界：一張 WebGL 畫布畫棋盤＋棋子。照棋盤元件給的場景描述（types.ts）建模型；
+// 狀態一變就比對前後：同一顆移動＝滑／跳過去、新出現＝落下、不見了＝飄走、黑白棋換顏色＝翻面。
+// 相機：繞著棋盤中心轉（傾斜 tilt、旋轉 spin、遠近 zoom）；「平放」＝正上方往下看、大小剛好跟 2D 棋盤一樣（切換時接得起來）。
+import * as THREE from 'three'
+import { flatMat, lookKey, makeBar, makePiece, markGeo, toon } from './models'
+import type { Bar, BoardLook, Mark, Piece, Scene3D } from './types'
+
+export interface View {
+  /** 仰角（90＝正上方往下看＝跟 2D 一樣） */
+  elev: number
+  /** 繞著棋盤轉幾度 */
+  spin: number
+  /** 拉近拉遠（1＝剛好放得下） */
+  zoom: number
+}
+
+interface Live {
+  obj: THREE.Group
+  look: string
+  piece: Piece
+  /** 現在的位置（世界座標，底部） */
+  pos: THREE.Vector3
+  scale: number
+  anim: Anim | null
+  lift: number
+  /** 拖著（跟著手指） */
+  held: THREE.Vector3 | null
+  fade: number
+}
+interface Anim {
+  kind: 'move' | 'drop' | 'gone' | 'flip'
+  /** 翻到一半時要做的事（暗棋翻開：翻到側面時換成新的那面） */
+  mid?: () => void
+  t0: number
+  ms: number
+  from: THREE.Vector3
+  to: THREE.Vector3
+  arc: number
+  done?: () => void
+  sink?: boolean
+}
+
+const easeOut = (x: number) => 1 - (1 - x) ** 3
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2)
+const now = () => performance.now()
+
+export class World {
+  renderer: THREE.WebGLRenderer
+  scene = new THREE.Scene()
+  camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400)
+  canvas: HTMLCanvasElement
+  /** 畫布大小（css px）＝棋盤那一格的大小 */
+  W = 1
+  H = 1
+  /** 1 個 css px 是多少世界單位 */
+  unit = 0.01
+  /** 棋盤表面的高度（世界座標） */
+  top = 0.3
+  view: View = { elev: 90, spin: 0, zoom: 1 }
+  private center = new THREE.Vector3()
+  private boardGroup = new THREE.Group()
+  private pieceGroup = new THREE.Group()
+  private markGroup = new THREE.Group()
+  private barGroup = new THREE.Group()
+  private lineGroup = new THREE.Group()
+  private boardKey = ''
+  private boardBox = new THREE.Box3()
+  private live = new Map<string, Live>()
+  private bars = new Map<string, { obj: THREE.Group; key: string; born: number }>()
+  private marks: { mesh: THREE.Mesh; pulse: boolean; base: number; alpha: number }[] = []
+  private dying: Live[] = []
+  /** 棋盤座標 → 畫布 css px（每次換場景時算） */
+  toPx: (x: number, y: number) => [number, number] = (x, y) => [x, y]
+  /** 棋盤座標的 1 單位＝幾個 css px */
+  pxPerUnit = 1
+  private raf = 0
+  private stopped = false
+  private sun: THREE.DirectionalLight
+  private catcher: THREE.Mesh
+  reduce = false
+  /** 第一次照場景擺好之後才播「落下」動畫（剛切到 3D 時棋子要跟 2D 一模一樣地接上） */
+  private settled = false
+
+  constructor(canvas: HTMLCanvasElement, opts: { lowGpu: boolean }) {
+    this.canvas = canvas
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lowGpu ? 1.5 : 2))
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.setClearColor(0x000000, 0)
+    // 光：天空光＋一盞從左上方照過來的太陽（棋子的影子落在右下，跟 2D 的實心偏移陰影同一個方向）
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfbb, 1.35))
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(opts.lowGpu ? 1024 : 2048, opts.lowGpu ? 1024 : 2048)
+    sun.shadow.bias = -0.0006
+    sun.shadow.normalBias = 0.02
+    sun.shadow.radius = 3
+    this.scene.add(sun, sun.target)
+    this.sun = sun
+    // 接影子的透明地板（棋盤的影子落在紙上）
+    this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.22 }))
+    this.catcher.rotation.x = -Math.PI / 2
+    this.catcher.receiveShadow = true
+    this.scene.add(this.catcher)
+    this.scene.add(this.boardGroup, this.lineGroup, this.markGroup, this.barGroup, this.pieceGroup)
+    this.loop()
+  }
+
+  dispose() {
+    this.stopped = true
+    cancelAnimationFrame(this.raf)
+    this.renderer.dispose()
+  }
+
+  // ── 大小、座標 ──
+  resize(W: number, H: number) {
+    this.dirty = true
+    this.W = Math.max(1, W)
+    this.H = Math.max(1, H)
+    this.renderer.setSize(this.W, this.H, false)
+    this.camera.aspect = this.W / this.H
+    this.unit = 10 / Math.max(this.W, this.H)
+    this.camera.updateProjectionMatrix()
+    this.updateCamera()
+  }
+  /** 畫布 css px → 世界（棋盤表面上） */
+  world(px: number, py: number, y = this.top) {
+    return new THREE.Vector3((px - this.W / 2) * this.unit, y, (py - this.H / 2) * this.unit)
+  }
+  /** 世界 → 畫布 css px（xz 平面） */
+  pxOf(v: THREE.Vector3): [number, number] {
+    return [v.x / this.unit + this.W / 2, v.z / this.unit + this.H / 2]
+  }
+  /** 世界 → 畫布上看到的位置（css px） */
+  project(v: THREE.Vector3): [number, number] {
+    const p = v.clone().project(this.camera)
+    return [((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H]
+  }
+  /** 畫布上的點（css px）往裡面打：先看打到哪顆棋子，沒有就看打到棋盤表面的哪裡（回傳棋盤表面上的 css px 位置） */
+  /** pick 要不要先看棋子（拖著棋子時只看棋盤表面） */
+  pickPieces = true
+  pick(sx: number, sy: number): { px: number; py: number; piece?: string } | null {
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2((sx / this.W) * 2 - 1, -(sy / this.H) * 2 + 1), this.camera)
+    const hits = this.pickPieces ? ray.intersectObjects(this.pieceGroup.children, true) : []
+    for (const h of hits) {
+      let o: THREE.Object3D | null = h.object
+      while (o && o.parent !== this.pieceGroup) o = o.parent
+      const id = o?.userData.id as string | undefined
+      const l = id ? this.live.get(id) : undefined
+      if (l && !l.piece.ghost) {
+        const [px, py] = this.pxOf(l.pos)
+        return { px, py, piece: id }
+      }
+    }
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.top)
+    const p = new THREE.Vector3()
+    if (!ray.ray.intersectPlane(plane, p)) return null
+    const [px, py] = this.pxOf(p)
+    return { px, py }
+  }
+  /** 這個畫布上的點有沒有打到棋盤（含棋子） */
+  onBoard(sx: number, sy: number) {
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2((sx / this.W) * 2 - 1, -(sy / this.H) * 2 + 1), this.camera)
+    return ray.intersectObjects([this.boardGroup, this.pieceGroup], true).length > 0
+  }
+
+  // ── 相機 ──
+  /** 正上方往下看、棋盤剛好跟 2D 一樣大的距離 */
+  flatDist() {
+    return (this.H * this.unit) / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+  }
+  setView(v: Partial<View>) {
+    Object.assign(this.view, v)
+    this.updateCamera()
+  }
+  /** 照角度擺相機：仰角 90 時剛好是 2D 的樣子；斜了就照棋盤（含棋子高度）放得下的距離 */
+  /** 下一格畫面要重畫 */
+  dirty = true
+  updateCamera() {
+    this.dirty = true
+    const { elev, spin, zoom } = this.view
+    const flat = this.flatDist()
+    const t = THREE.MathUtils.clamp((90 - elev) / 40, 0, 1)
+    const fit = this.fitFor(elev, spin)
+    const d = (flat + (fit.d - flat) * easeInOut(t)) / zoom
+    const c = this.center.set(0, this.top, 0).lerp(fit.c, easeInOut(t))
+    this.place(elev, spin, d, c)
+  }
+  private place(elev: number, spin: number, d: number, c: THREE.Vector3) {
+    const e = THREE.MathUtils.degToRad(elev)
+    const s = THREE.MathUtils.degToRad(spin)
+    this.camera.position.set(c.x + d * Math.sin(s) * Math.cos(e), c.y + d * Math.sin(e), c.z + d * Math.cos(s) * Math.cos(e))
+    this.camera.rotation.set(-e, s, 0, 'YXZ')
+    this.camera.updateMatrixWorld()
+  }
+  /** 這個角度下，棋盤（加上棋子的高度）剛好放得下、置中的距離與中心 */
+  private fitFor(elev: number, spin: number) {
+    const b = this.boardBox
+    if (b.isEmpty()) return { d: this.flatDist(), c: new THREE.Vector3(0, this.top, 0) }
+    const pts: THREE.Vector3[] = []
+    const hy = this.top + (b.max.x - b.min.x) * 0.09
+    for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) for (const y of [0, hy]) pts.push(new THREE.Vector3(x, y, z))
+    let c = new THREE.Vector3(0, this.top, 0)
+    let lo = 0.5
+    let hi = 200
+    for (let pass = 0; pass < 2; pass++) {
+      lo = 0.5
+      hi = 200
+      for (let i = 0; i < 26; i++) {
+        const mid = (lo + hi) / 2
+        this.place(elev, spin, mid, c)
+        const ok = pts.every((p) => {
+          const q = p.clone().project(this.camera)
+          return Math.abs(q.x) <= 0.96 && Math.abs(q.y) <= 0.94 && q.z < 1
+        })
+        if (ok) hi = mid
+        else lo = mid
+      }
+      // 置中：看到的上下左右多出來的一半往回移
+      this.place(elev, spin, hi, c)
+      let x0 = 1
+      let x1 = -1
+      let y0 = 1
+      let y1 = -1
+      for (const p of pts) {
+        const q = p.clone().project(this.camera)
+        x0 = Math.min(x0, q.x)
+        x1 = Math.max(x1, q.x)
+        y0 = Math.min(y0, q.y)
+        y1 = Math.max(y1, q.y)
+      }
+      const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
+      const halfH = hi * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+      const halfW = halfH * this.camera.aspect
+      c = c.clone().add(right.multiplyScalar(((x0 + x1) / 2) * halfW)).add(up.multiplyScalar(((y0 + y1) / 2) * halfH))
+    }
+    return { d: hi, c }
+  }
+
+  // ── 場景 ──
+  /** 換場景：棋盤（形狀、表面變了才重做）、棋子比對前後做動畫、記號重畫 */
+  apply(s: Scene3D, toPx: (x: number, y: number) => [number, number], pxPerUnit: number) {
+    this.dirty = true
+    this.toPx = toPx
+    this.pxPerUnit = pxPerUnit
+    const bk = `${s.board.key ?? ''}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
+    if (bk !== this.boardKey) {
+      this.boardKey = bk
+      this.buildBoard(s.board)
+      this.updateCamera()
+    }
+    this.syncPieces(s.pieces)
+    this.syncBars(s.bars ?? [])
+    this.syncMarks(s.marks ?? [])
+    this.syncLines(s.lines ?? [])
+    this.settled = true
+  }
+
+  private u(n: number) {
+    return n * this.pxPerUnit * this.unit
+  }
+  private at(x: number, y: number, h = this.top) {
+    const [px, py] = this.toPx(x, y)
+    return this.world(px, py, h)
+  }
+
+  /** 棋盤：外形擠出厚度（側面墨黑），表面貼上畫好的圖（照遊戲的顏色＋細細的紋路）；底下再墊一塊往右下偏的墨黑底座 */
+  private buildBoard(b: BoardLook) {
+    for (const c of [...this.boardGroup.children]) {
+      this.boardGroup.remove(c)
+      c.traverse((o) => {
+        const m = o as THREE.Mesh
+        m.geometry?.dispose()
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose())
+      })
+    }
+    const outline: [number, number][] = b.outline ?? (() => {
+      const [x, y, w, h] = b.rect!
+      const r = Math.min(b.round ?? 0, w / 2, h / 2)
+      if (!r) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] as [number, number][]
+      const pts: [number, number][] = []
+      const corner = (cx: number, cy: number, a0: number) => {
+        for (let i = 0; i <= 6; i++) {
+          const a = a0 + (i / 6) * (Math.PI / 2)
+          pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r])
+        }
+      }
+      corner(x + w - r, y + r, -Math.PI / 2)
+      corner(x + w - r, y + h - r, 0)
+      corner(x + r, y + h - r, Math.PI / 2)
+      corner(x + r, y + r, Math.PI)
+      return pts
+    })()
+    // 世界座標的外形
+    const wp = outline.map(([x, y]) => this.at(x, y, 0))
+    let minX = Infinity
+    let maxX = -Infinity
+    let minZ = Infinity
+    let maxZ = -Infinity
+    for (const p of wp) {
+      minX = Math.min(minX, p.x)
+      maxX = Math.max(maxX, p.x)
+      minZ = Math.min(minZ, p.z)
+      maxZ = Math.max(maxZ, p.z)
+    }
+    this.top = Math.max(0.12, this.u(b.thick))
+    const shape = new THREE.Shape(wp.map((p) => new THREE.Vector2(p.x, -p.z)))
+    const make = (depth: number) => {
+      const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: depth * 0.12, bevelSize: Math.min(depth * 0.12, 0.03), bevelSegments: 2 })
+      g.rotateX(-Math.PI / 2)
+      // 頂面的貼圖座標：照世界的 x、z 對到畫好的圖
+      const pos = g.attributes.position
+      const uv = g.attributes.uv
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - minX) / (maxX - minX), 1 - (pos.getZ(i) - minZ) / (maxZ - minZ))
+      uv.needsUpdate = true
+      g.computeVertexNormals()
+      return g
+    }
+    const depth = this.top * 0.88
+    const geo = make(depth)
+    geo.translate(0, this.top - depth - this.top * 0.12, 0)
+    // 表面的圖
+    const tex = this.paintBoard(b, outline, minX, maxX, minZ, maxZ)
+    const topMat = new THREE.MeshToonMaterial({ map: tex, gradientMap: toon('#fff').gradientMap })
+    const sideMat = toon(b.side ?? 'var(--color-ink)')
+    const board = new THREE.Mesh(geo, [topMat, sideMat])
+    board.castShadow = true
+    board.receiveShadow = true
+    this.boardGroup.add(board)
+    // 墊在底下、往右下偏的墨黑底座（2D 的實心偏移陰影做成實體）
+    const slab = new THREE.Mesh(make(this.top * 0.55), toon('var(--color-ink)'))
+    const off = this.u(1) * 0 + (maxX - minX) * 0.012
+    slab.position.set(off, 0, off * 1.2)
+    slab.receiveShadow = true
+    this.boardGroup.add(slab)
+    this.boardBox.setFromPoints([new THREE.Vector3(minX, 0, minZ), new THREE.Vector3(maxX, this.top, maxZ)])
+    // 太陽照的範圍跟著棋盤大小
+    const R = Math.max(maxX - minX, maxZ - minZ)
+    this.sun.position.set(-R * 0.75, R * 1.05, -R * 0.55)
+    this.sun.target.position.set(0, 0, 0)
+    const cam = this.sun.shadow.camera
+    cam.left = -R
+    cam.right = R
+    cam.top = R
+    cam.bottom = -R
+    cam.near = 0.1
+    cam.far = R * 4
+    cam.updateProjectionMatrix()
+    this.catcher.position.y = 0
+  }
+
+  /** 把棋盤表面畫到一張圖上：遊戲自己的畫法＋紋路（木頭的細紋或紙的顆粒） */
+  private paintBoard(b: BoardLook, outline: [number, number][], minX: number, maxX: number, minZ: number, maxZ: number) {
+    const ww = maxX - minX
+    const wd = maxZ - minZ
+    const max = 2048
+    const k = Math.min(max / Math.max(ww, wd), 3 / this.unit)
+    const cv = document.createElement('canvas')
+    cv.width = Math.max(2, Math.round(ww * k))
+    cv.height = Math.max(2, Math.round(wd * k))
+    const c = cv.getContext('2d')!
+    // 棋盤座標 → 這張圖的像素：棋盤座標 → css px → 世界 → 圖
+    const [ox, oy] = this.toPx(0, 0)
+    const [ax] = this.toPx(1, 0)
+    const [, by] = this.toPx(0, 1)
+    const sx = (ax - ox) * this.unit * k
+    const sy = (by - oy) * this.unit * k
+    const tx = ((ox - this.W / 2) * this.unit - minX) * k
+    const ty = ((oy - this.H / 2) * this.unit - minZ) * k
+    c.save()
+    c.beginPath()
+    outline.forEach(([x, y], i) => {
+      const px = tx + x * sx
+      const py = ty + y * sy
+      if (i) c.lineTo(px, py)
+      else c.moveTo(px, py)
+    })
+    c.closePath()
+    c.clip()
+    c.setTransform(sx, 0, 0, sy, tx, ty)
+    b.paint(c, Math.abs(sx))
+    c.restore()
+    // 紋路
+    if (b.grain !== 'none') this.grain(c, cv.width, cv.height, b.grain ?? 'paper')
+    const t = new THREE.CanvasTexture(cv)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+    return t
+  }
+  /** 細細的紋路：木頭＝橫向細線（深淺不一）、紙＝印刷顆粒（固定的亂數，每次一樣） */
+  private grain(c: CanvasRenderingContext2D, w: number, h: number, kind: 'wood' | 'paper') {
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    c.save()
+    c.globalCompositeOperation = 'multiply'
+    if (kind === 'wood') {
+      for (let y = 0; y < h; y += 2) {
+        const a = 0.025 + rnd() * 0.05 + Math.max(0, Math.sin(y * 0.021 + rnd()) - 0.7) * 0.25
+        c.fillStyle = `rgba(120, 70, 10, ${a.toFixed(3)})`
+        c.fillRect(0, y + Math.sin(y * 0.05) * 1.5, w, 1 + rnd() * 1.5)
+      }
+    } else {
+      const n = Math.round((w * h) / 90)
+      for (let i = 0; i < n; i++) {
+        c.fillStyle = `rgba(80, 70, 50, ${(0.04 + rnd() * 0.06).toFixed(3)})`
+        c.fillRect(rnd() * w, rnd() * h, 1.2, 1.2)
+      }
+    }
+    c.restore()
+  }
+
+  // ── 棋子 ──
+  private syncPieces(list: Piece[]) {
+    const next = new Map(list.map((p) => [p.id, p]))
+    const gone: Live[] = []
+    for (const [id, l] of this.live) if (!next.has(id)) gone.push(l)
+    const added: Piece[] = []
+    for (const p of list) {
+      const l = this.live.get(p.id)
+      if (!l) {
+        added.push(p)
+        continue
+      }
+      const key = lookKey(p.look)
+      if (key !== l.look) {
+        // 同一格換了樣子：黑白棋翻面、暗棋翻開、升王
+        this.turnOver(l, p, key)
+      } else this.moveTo(l, p)
+    }
+    // 不見的、新出現的：一樣的棋子配對成「移動」（照距離挑最近的）
+    for (const p of [...added]) {
+      const key = lookKey(p.look)
+      let best = -1
+      let bd = Infinity
+      const to = this.at(p.x, p.y)
+      gone.forEach((l, i) => {
+        if (l.look !== key) return
+        const d = l.pos.distanceTo(to)
+        if (d < bd) {
+          bd = d
+          best = i
+        }
+      })
+      if (best >= 0) {
+        const l = gone.splice(best, 1)[0]
+        this.live.delete(l.piece.id)
+        l.obj.userData.id = p.id
+        this.live.set(p.id, l)
+        this.moveTo(l, p)
+        added.splice(added.indexOf(p), 1)
+      }
+    }
+    for (const l of gone) this.remove(l)
+    for (const p of added) this.add(p)
+  }
+  private add(p: Piece) {
+    const obj = makePiece(p.look)
+    obj.userData.id = p.id
+    const pos = this.at(p.x, p.y)
+    const scale = this.u(p.r)
+    obj.scale.setScalar(scale)
+    obj.position.copy(pos)
+    const l: Live = { obj, look: lookKey(p.look), piece: p, pos: pos.clone(), scale, anim: null, lift: (p.lift ?? 0) * scale, held: null, fade: 1 }
+    this.setGhost(l, !!p.ghost)
+    this.pieceGroup.add(obj)
+    this.live.set(p.id, l)
+    if (!this.reduce && !p.ghost && this.settled) {
+      l.anim = { kind: 'drop', t0: now() + (p.delay ?? 0), ms: 380, from: pos.clone().add(new THREE.Vector3(0, scale * 3, 0)), to: pos.clone(), arc: 0 }
+    }
+  }
+  private moveTo(l: Live, p: Piece) {
+    const to = this.at(p.x, p.y)
+    const scale = this.u(p.r)
+    l.piece = p
+    l.scale = scale
+    this.setGhost(l, !!p.ghost)
+    const wasHeld = !!l.held
+    l.held = null
+    if ((wasHeld || l.pos.distanceTo(to) > 1e-4) && !(l.anim?.kind === 'move' && l.anim.to.distanceTo(to) < 1e-4)) {
+      // 從現在看到的位置過去（動畫到一半、剛放手的都接得上）
+      const from = l.obj.position.clone()
+      from.y = Math.max(from.y - l.lift, this.top)
+      if (this.reduce) l.pos.copy(to)
+      else {
+        const dist = from.distanceTo(to)
+        l.anim = { kind: 'move', t0: now() + (wasHeld ? 0 : p.delay ?? 0), ms: Math.min(620, 240 + dist * 55), from, to: to.clone(), arc: wasHeld ? 0 : Math.min(scale * 4, 0.25 + dist * 0.16) }
+      }
+      l.pos.copy(to)
+    }
+  }
+  private turnOver(l: Live, p: Piece, key: string) {
+    const flipper = l.obj.getObjectByName('flipper')
+    const swap = () => {
+      // 換成新的樣子（位置、縮放沿用）
+      const obj = makePiece(p.look)
+      obj.userData.id = p.id
+      obj.scale.copy(l.obj.scale)
+      obj.position.copy(l.obj.position)
+      this.pieceGroup.remove(l.obj)
+      this.pieceGroup.add(obj)
+      l.obj = obj
+      l.look = key
+      this.setGhost(l, !!p.ghost)
+    }
+    l.piece = p
+    if (this.reduce) {
+      swap()
+      this.moveTo(l, p)
+      return
+    }
+    l.anim = {
+      kind: 'flip',
+      t0: now() + (p.delay ?? 0),
+      ms: 520,
+      from: l.pos.clone(),
+      to: this.at(p.x, p.y),
+      arc: l.scale * 1.6,
+      // 黑白棋：翻完（下面那一面朝上）才換；其他：翻到側面時換成新的
+      mid: flipper ? undefined : swap,
+      done: flipper
+        ? () => {
+            flipper.rotation.x = 0
+            swap()
+          }
+        : undefined,
+    }
+    l.pos.copy(l.anim.to)
+  }
+  private remove(l: Live) {
+    this.live.delete(l.piece.id)
+    if (this.reduce) {
+      this.pieceGroup.remove(l.obj)
+      return
+    }
+    l.anim = { kind: 'gone', t0: now(), ms: 480, from: this.animPos(l), to: l.pos.clone(), arc: 0, sink: l.piece.gone === 'sink' }
+    this.dying.push(l)
+  }
+  private setGhost(l: Live, ghost: boolean) {
+    if (!!l.obj.userData.ghost === ghost) return
+    l.obj.userData.ghost = ghost
+    l.obj.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      if (ghost) {
+        if (!m.userData.solidMat) m.userData.solidMat = m.material
+        const base = m.userData.solidMat as THREE.Material
+        const g = base.clone()
+        g.transparent = true
+        g.opacity = 0.4
+        g.depthWrite = false
+        m.material = g
+        m.castShadow = false
+      } else if (m.userData.solidMat) {
+        m.material = m.userData.solidMat
+        m.castShadow = true
+        delete m.userData.solidMat
+      }
+    })
+  }
+  private animPos(l: Live) {
+    return l.obj.position.clone()
+  }
+  /** 剛切回 3D：下一次擺場景不播落下動畫 */
+  resetSettle() {
+    this.settled = false
+  }
+
+  /** 拖著一顆棋子：跟著手指（棋盤表面上的 css px） */
+  hold(id: string, px: number | null, py = 0) {
+    const l = this.live.get(id)
+    if (!l) return
+    if (px === null) {
+      // 放手：照原本的位置滑回去（真的走了的話，換場景時會改成滑到新的位置）
+      if (l.held) {
+        l.held = null
+        const from = l.obj.position.clone()
+        l.anim = { kind: 'move', t0: now(), ms: 260, from, to: l.pos.clone(), arc: 0 }
+      }
+      return
+    }
+    l.anim = null
+    l.held = this.world(px, py, this.top)
+  }
+
+  private syncBars(list: Bar[]) {
+    const seen = new Set<string>()
+    for (const b of list) {
+      seen.add(b.id)
+      const key = `${b.color}|${b.ghost}|${b.bad}`
+      let e = this.bars.get(b.id)
+      if (e && e.key !== key) {
+        this.barGroup.remove(e.obj)
+        e = undefined
+      }
+      if (!e) {
+        const obj = makeBar(b.bad ? 'var(--color-red)' : b.color)
+        if (b.ghost) {
+          obj.traverse((o) => {
+            const m = o as THREE.Mesh
+            if (m.isMesh) {
+              const mm = (m.material as THREE.Material).clone()
+              mm.transparent = true
+              mm.opacity = 0.45
+              mm.depthWrite = false
+              m.material = mm
+              m.castShadow = false
+            }
+          })
+        }
+        e = { obj, key, born: b.ghost || !this.settled ? 0 : now() }
+        this.barGroup.add(obj)
+        this.bars.set(b.id, e)
+      }
+      const a = this.at(b.x1, b.y1)
+      const c = this.at(b.x2, b.y2)
+      const len = a.distanceTo(c) + this.u(b.w)
+      e.obj.position.copy(a.clone().add(c).multiplyScalar(0.5))
+      e.obj.rotation.y = -Math.atan2(c.z - a.z, c.x - a.x)
+      e.obj.userData.size = new THREE.Vector3(len, this.u(b.h), this.u(b.w))
+      e.obj.scale.copy(e.obj.userData.size)
+    }
+    for (const [id, e] of this.bars) {
+      if (!seen.has(id)) {
+        this.barGroup.remove(e.obj)
+        this.bars.delete(id)
+      }
+    }
+  }
+
+  private syncMarks(list: Mark[]) {
+    for (const m of this.marks) {
+      this.markGroup.remove(m.mesh)
+      ;(m.mesh.material as THREE.Material).dispose()
+    }
+    this.marks = []
+    list.forEach((k, i) => {
+      const mesh = new THREE.Mesh(markGeo(k.kind), flatMat(k.color, k.alpha ?? 1))
+      mesh.rotation.x = -Math.PI / 2
+      const p = this.at(k.x, k.y, this.top + this.u(k.up ?? 0) + 0.004 + i * 0.0004)
+      mesh.position.copy(p)
+      const r = this.u(k.r)
+      if (k.kind === 'cell') mesh.scale.set(this.u(k.w ?? k.r * 2) / 2, this.u(k.h ?? k.r * 2) / 2, 1)
+      else mesh.scale.set(r, r, 1)
+      mesh.renderOrder = 2
+      this.markGroup.add(mesh)
+      this.marks.push({ mesh, pulse: !!k.pulse, base: mesh.scale.x, alpha: k.alpha ?? 1 })
+    })
+  }
+  private syncLines(list: Scene3D['lines'] & object) {
+    for (const c of [...this.lineGroup.children]) {
+      this.lineGroup.remove(c)
+      ;((c as THREE.Mesh).material as THREE.Material).dispose()
+    }
+    for (const ln of list) {
+      const a = this.at(ln.x1, ln.y1, this.top + this.u(ln.up ?? 0) + 0.006)
+      const b = this.at(ln.x2, ln.y2, this.top + this.u(ln.up ?? 0) + 0.006)
+      const len = a.distanceTo(b)
+      const m = new THREE.Mesh(markGeo('square'), flatMat(ln.color))
+      m.rotation.set(-Math.PI / 2, 0, -Math.atan2(b.z - a.z, b.x - a.x))
+      m.position.copy(a.clone().add(b).multiplyScalar(0.5))
+      m.scale.set(len / 2, this.u(ln.w) / 2, 1)
+      m.renderOrder = 3
+      this.lineGroup.add(m)
+    }
+  }
+
+  // ── 每一格畫面 ──
+  private loop = () => {
+    if (this.stopped) return
+    this.raf = requestAnimationFrame(this.loop)
+    if (document.hidden) return
+    // 省電：沒有東西在動就不重畫
+    if (!this.tick(now()) && !this.dirty) return
+    this.dirty = false
+    this.renderer.render(this.scene, this.camera)
+  }
+  /** 回傳這一格有沒有東西在動 */
+  private tick(t: number): boolean {
+    let moving = this.dying.length > 0
+    for (const l of this.live.values()) {
+      if (l.anim || l.held || l.piece.lift || l.piece.blink || Math.abs(l.lift - (l.piece.lift ?? 0) * l.scale) > 1e-4) moving = true
+      this.step(l, t)
+    }
+    if (this.marks.some((m) => m.pulse)) moving = true
+    for (const e of this.bars.values()) if (e.born && t - e.born < 400) moving = true
+    this.dying = this.dying.filter((l) => {
+      const a = l.anim!
+      const x = Math.min(1, Math.max(0, (t - a.t0) / a.ms))
+      const e = easeOut(x)
+      l.obj.position.copy(a.from).add(new THREE.Vector3(0, (a.sink ? -0.6 : 1.4) * l.scale * e, 0))
+      l.obj.scale.setScalar(l.scale * (1 - 0.5 * e))
+      l.obj.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.isMesh) {
+          if (!m.userData.fadeMat) {
+            const mm = (m.material as THREE.Material).clone()
+            mm.transparent = true
+            m.material = mm
+            m.userData.fadeMat = true
+          }
+          ;(m.material as THREE.Material).opacity = 1 - e
+        }
+      })
+      if (x >= 1) {
+        this.pieceGroup.remove(l.obj)
+        return false
+      }
+      return true
+    })
+    const pulse = 1 + Math.sin(t / 190) * 0.08
+    for (const m of this.marks) {
+      if (!m.pulse) continue
+      m.mesh.scale.set(m.base * pulse, m.base * pulse, 1)
+      ;(m.mesh.material as THREE.MeshBasicMaterial).opacity = m.alpha * (0.7 + 0.3 * Math.sin(t / 190))
+    }
+    for (const e of this.bars.values()) {
+      if (!e.born) continue
+      const x = Math.min(1, (t - e.born) / 360)
+      const s = e.obj.userData.size as THREE.Vector3
+      const k = x < 1 ? 1 + 0.35 * (1 - easeOut(x)) : 1
+      e.obj.scale.set(s.x * k, s.y * (x < 1 ? easeOut(x) : 1), s.z * k)
+    }
+    return moving
+  }
+  private step(l: Live, t: number) {
+    const target = (l.piece.lift ?? 0) * l.scale
+    l.lift += (target - l.lift) * 0.2
+    const bob = l.piece.lift ? Math.sin(t / 260) * l.scale * 0.12 : 0
+    const blink = l.piece.blink ? 0.55 + 0.45 * Math.cos(t / 160) : 1
+    if (blink !== l.fade) {
+      l.fade = blink
+      l.obj.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (!m.isMesh) return
+        if (blink < 1 && !m.userData.blinkMat) {
+          m.userData.blinkMat = m.material
+          const mm = (m.material as THREE.Material).clone()
+          mm.transparent = true
+          m.material = mm
+        }
+        if (m.userData.blinkMat) {
+          if (blink >= 1) {
+            m.material = m.userData.blinkMat
+            delete m.userData.blinkMat
+          } else (m.material as THREE.Material).opacity = blink
+        }
+      })
+    }
+    if (l.held) {
+      l.obj.position.lerp(l.held.clone().add(new THREE.Vector3(0, l.scale * 2.2, 0)), 0.45)
+      l.obj.scale.setScalar(l.scale * 1.15)
+      return
+    }
+    const a = l.anim
+    if (!a) {
+      l.obj.position.set(l.pos.x, l.pos.y + l.lift + bob, l.pos.z)
+      l.obj.scale.setScalar(l.scale)
+      return
+    }
+    const x = Math.min(1, Math.max(0, (t - a.t0) / a.ms))
+    if (a.kind === 'drop') {
+      // 落下：從上面掉下來、碰到棋盤壓扁一下
+      const e = x < 0.7 ? (x / 0.7) ** 2 : 1
+      l.obj.position.lerpVectors(a.from, a.to, e)
+      const squash = x > 0.7 ? Math.sin(((x - 0.7) / 0.3) * Math.PI) * 0.18 : 0
+      l.obj.scale.set(l.scale * (1 + squash), l.scale * (1 - squash), l.scale * (1 + squash))
+    } else if (a.kind === 'move') {
+      const e = easeInOut(x)
+      l.obj.position.lerpVectors(a.from, a.to, e)
+      l.obj.position.y += Math.sin(Math.PI * x) * a.arc + l.lift
+      l.obj.scale.setScalar(l.scale)
+    } else if (a.kind === 'flip') {
+      const e = easeInOut(x)
+      l.obj.position.lerpVectors(a.from, a.to, e)
+      l.obj.position.y += Math.sin(Math.PI * x) * a.arc
+      const f = l.obj.getObjectByName('flipper')
+      if (f) f.rotation.x = Math.PI * e
+      else {
+        if (x >= 0.5 && a.mid) {
+          const m = a.mid
+          a.mid = undefined
+          m()
+          l.obj.position.copy(l.obj.position)
+        }
+        l.obj.rotation.x = x < 0.5 ? Math.PI * e : Math.PI * (e - 1)
+        l.obj.scale.setScalar(l.scale)
+      }
+    }
+    if (x >= 1) {
+      l.anim = null
+      l.obj.rotation.x = 0
+      a.done?.()
+    }
+  }
+
+  /** 棋盤座標的點現在在畫布上的哪裡（css px，棋盤表面上；h＝離表面多高） */
+  screenOf(px: number, py: number, h = 0): [number, number] {
+    return this.project(this.world(px, py, this.top + h))
+  }
+}
