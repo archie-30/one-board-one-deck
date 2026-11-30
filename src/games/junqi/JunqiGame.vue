@@ -31,6 +31,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import JunqiBoard, { type JunqiFx } from './JunqiBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -650,21 +651,23 @@ if (saved) {
 
     <div class="board-wrap">
       <div class="board-box">
-        <JunqiBoard
-          :board="shownBoard"
-          :rank="shownRank"
-          :flip="human === 1"
-          :interactive="(deploying && !myDeployed && !deployReady && !watching) || myTurn"
-          :selected="deploying ? deployCell : selected"
-          :targets="targets"
-          :fx="deploying ? null : fx"
-          :deploying="deploying && !myDeployed"
-          :swap="deploying ? swapFx : null"
-          :can-drag="watching ? null : canDrag"
-          @pick="pick"
-          @grab="grab"
-          @drop="drop"
-        />
+        <Board3D>
+          <JunqiBoard
+            :board="shownBoard"
+            :rank="shownRank"
+            :flip="human === 1"
+            :interactive="(deploying && !myDeployed && !deployReady && !watching) || myTurn"
+            :selected="deploying ? deployCell : selected"
+            :targets="targets"
+            :fx="deploying ? null : fx"
+            :deploying="deploying && !myDeployed"
+            :swap="deploying ? swapFx : null"
+            :can-drag="watching ? null : canDrag"
+            @pick="pick"
+            @grab="grab"
+            @drop="drop"
+          />
+        </Board3D>
       </div>
       <!-- 近三步（最新的在最上面） -->
       <ol class="log">

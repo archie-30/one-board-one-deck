@@ -3,6 +3,7 @@
 // 動畫：走一步時棋子沿著路線一格一格跳過去（連吃就連跳），被吃的子在原地縮小消失；
 //       悔棋時倒著播（棋子沿原路跳回去、被吃的子冒回來）。
 // 純畫面：點哪一格就往外丟 pick(格子)，規則與輪到誰由外面決定。
+import { toFlat } from '@/core/board3d'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
 import { colOf, isDark, isKing, ownerOf, rowOf, type Cell } from '@/engine/checkers/rules'
@@ -33,13 +34,16 @@ const drag = ref<{ from: number; id: number; x0: number; y0: number; dx: number;
 let swallow = false
 function down(i: number | false, e: PointerEvent) {
   if (i === false || !props.interactive || !props.canDrag?.(i) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: i, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: i, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

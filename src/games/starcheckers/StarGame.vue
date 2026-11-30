@@ -31,6 +31,7 @@ import RematchBtn from '@/ui/RematchBtn.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import StarBoard from './StarBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -543,7 +544,9 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
     </aside>
 
     <div class="board-wrap">
-      <StarBoard :board="shown" :view="me" :selected="selected" :targets="targets" :last="moving ?? last" :anim="anim" :rewind="rewind" :interactive="myTurn" :can-drag="dragOn ? canDrag : null" @pick="pick" @drop="drop" />
+      <Board3D>
+        <StarBoard :board="shown" :view="me" :selected="selected" :targets="targets" :last="moving ?? last" :anim="anim" :rewind="rewind" :interactive="myTurn" :can-drag="dragOn ? canDrag : null" @pick="pick" @drop="drop" />
+      </Board3D>
     </div>
 
     <aside class="side right">

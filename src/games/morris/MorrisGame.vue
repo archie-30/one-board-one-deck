@@ -29,6 +29,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import MorrisBoard from './MorrisBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -483,22 +484,24 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <MorrisBoard
-        :board="shown"
-        :interactive="myTurn"
-        :selected="selected"
-        :targets="targets"
-        :removables="removables"
-        :preview="preview"
-        :last="lastMark"
-        :stamp="state.plies"
-        :mill="millLine"
-        :can-drag="watching ? null : canDrag"
-        @grab="grab"
-        @drop="drop"
-        @pick="pick"
-        @hover="(p) => (hovered = p)"
-      />
+      <Board3D>
+        <MorrisBoard
+          :board="shown"
+          :interactive="myTurn"
+          :selected="selected"
+          :targets="targets"
+          :removables="removables"
+          :preview="preview"
+          :last="lastMark"
+          :stamp="state.plies"
+          :mill="millLine"
+          :can-drag="watching ? null : canDrag"
+          @grab="grab"
+          @drop="drop"
+          @pick="pick"
+          @hover="(p) => (hovered = p)"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

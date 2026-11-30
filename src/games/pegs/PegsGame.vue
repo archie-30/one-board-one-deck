@@ -15,6 +15,7 @@ import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import PegsBoard, { type PegsFx } from './PegsBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -198,7 +199,9 @@ defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.valu
 
     <div class="board-wrap">
       <div class="board-box">
-        <PegsBoard :pegs="state.pegs" :interactive="playing" :selected="selected" :targets="targets" :fx="fx" :can-drag="canDrag" @pick="pick" @grab="grab" @drop="drop" />
+        <Board3D>
+          <PegsBoard :pegs="state.pegs" :interactive="playing" :selected="selected" :targets="targets" :fx="fx" :can-drag="canDrag" @pick="pick" @grab="grab" @drop="drop" />
+        </Board3D>
       </div>
     </div>
 

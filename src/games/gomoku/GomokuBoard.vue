@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 棋盤：平面黃色棋盤、黑色格線、實心陰影；棋子、預覽、最後一手、勝利連線、落點擴散圈。
 // 只負責畫與回報點了哪一格。座標系：每格 10，邊距 7。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Stone as StoneValue } from '@/engine/gomoku/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -44,9 +45,12 @@ const win = computed(() => {
 })
 
 function pointAt(event: MouseEvent): number {
-  const rect = (event.currentTarget as SVGElement).getBoundingClientRect()
-  const x = Math.round((((event.clientX - rect.left) / rect.width) * total.value - PAD) / CELL)
-  const y = Math.round((((event.clientY - rect.top) / rect.height) * total.value - PAD) / CELL)
+  // 3D 視角時先換回棋盤平放時的位置
+  const el = event.currentTarget as SVGElement
+  const rect = flatRect(el)
+  const pt = toFlat(event.clientX, event.clientY, el)
+  const x = Math.round((((pt.x - rect.left) / rect.width) * total.value - PAD) / CELL)
+  const y = Math.round((((pt.y - rect.top) / rect.height) * total.value - PAD) / CELL)
   if (x < 0 || y < 0 || x >= props.size || y >= props.size) return -1
   return y * props.size + x
 }

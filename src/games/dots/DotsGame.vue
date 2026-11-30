@@ -28,6 +28,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import DotsBoard from './DotsBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -370,17 +371,19 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <DotsBoard
-        :n="state.n"
-        :lines="state.lines"
-        :boxes="state.boxes"
-        :interactive="myTurn"
-        :preview="preview"
-        :last="state.last?.line"
-        :got="state.last?.boxes"
-        @pick="pick"
-        @hover="(l) => (hovered = l)"
-      />
+      <Board3D>
+        <DotsBoard
+          :n="state.n"
+          :lines="state.lines"
+          :boxes="state.boxes"
+          :interactive="myTurn"
+          :preview="preview"
+          :last="state.last?.line"
+          :got="state.last?.boxes"
+          @pick="pick"
+          @hover="(l) => (hovered = l)"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

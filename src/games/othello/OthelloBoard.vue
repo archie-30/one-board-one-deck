@@ -2,6 +2,7 @@
 // 黑白棋棋盤：8 × 8 綠色格子（常見的黑白棋綠）、黑框、右下實心陰影。棋子放在格子中間。
 // 只負責畫與回報點了哪一格：能下的位置（小點）、預覽、上一手、被夾到的子一顆顆翻面（離落點越遠越晚翻）。
 // 座標系：每格 10，邊距 5。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Disc } from '@/engine/othello/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -50,9 +51,12 @@ const discs = computed(() => {
 })
 
 function pointAt(event: MouseEvent): number {
-  const rect = (event.currentTarget as SVGElement).getBoundingClientRect()
-  const x = Math.floor((((event.clientX - rect.left) / rect.width) * total - PAD) / CELL)
-  const y = Math.floor((((event.clientY - rect.top) / rect.height) * total - PAD) / CELL)
+  // 3D 視角時先換回棋盤平放時的位置
+  const el = event.currentTarget as SVGElement
+  const rect = flatRect(el)
+  const pt = toFlat(event.clientX, event.clientY, el)
+  const x = Math.floor((((pt.x - rect.left) / rect.width) * total - PAD) / CELL)
+  const y = Math.floor((((pt.y - rect.top) / rect.height) * total - PAD) / CELL)
   if (x < 0 || y < 0 || x >= N || y >= N) return -1
   return y * N + x
 }

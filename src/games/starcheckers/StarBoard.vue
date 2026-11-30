@@ -5,6 +5,7 @@
 //   anim：外面指定要播的路線（一步一步跳時每跳一格播一次）；slow：電腦走的，跳慢一點讓人看清楚。
 // 操作：點彈珠、點能去的地方就往外丟 pick(格子)；也可以按住自己的彈珠拖到能去的地方放開（drop），放在別處就回原位。
 // 規則與輪到誰由外面決定。
+import { flatCTM, toFlat } from '@/core/board3d'
 import { pathMs, segLens } from './hop'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
@@ -85,9 +86,11 @@ const layer = ref<SVGGElement>()
 const drag = ref<{ from: number; x: number; y: number; v: number; moved: boolean } | null>(null)
 function toBoard(e: PointerEvent) {
   const g = layer.value
-  const m = g?.getScreenCTM()
+  const m = g ? flatCTM(g) : null
   if (!g || !m) return { x: 0, y: 0 }
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+  // 3D 視角時先換回棋盤平放時的位置
+  const f = toFlat(e.clientX, e.clientY, g)
+  const p = new DOMPoint(f.x, f.y).matrixTransform(m.inverse())
   return { x: p.x, y: p.y }
 }
 function down(i: number, e: PointerEvent) {

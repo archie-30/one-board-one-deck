@@ -3,6 +3,7 @@
 // 鐵路是粗黑線上一段段米白（像鐵軌），公路是細線；兵站是小方框、行營是圓圈、大本營是雙框。
 // 子是方塊：先手朱紅、後手鈷藍，上面一個字（司、軍、師…）；看不到的子只有底色＋一顆小星星。
 // 純畫面：點了哪一點往外丟，規則由外面決定。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import { S } from '@/data/strings'
 import { CAMPS, CELLS, colOf, HQS, RAIL, RAIL_ADJ, ROAD_ADJ, rowOf, UNKNOWN } from '@/engine/junqi/rules'
@@ -105,18 +106,21 @@ const drag = ref<{ from: number; id: number; x0: number; y0: number; dx: number;
 let swallow = false
 /** 螢幕上的 1px 是棋盤上的幾個單位 */
 const unit = () => {
-  const r = root.value?.getBoundingClientRect()
+  const r = (root.value ? flatRect(root.value) : undefined)
   return r && r.width ? W / r.width : 1
 }
 function down(at: number, e: PointerEvent) {
   if (!props.interactive || !props.canDrag?.(at) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: at, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: at, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

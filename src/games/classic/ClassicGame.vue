@@ -29,6 +29,7 @@ import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import { TURN_SECONDS } from '@/data/timer'
 import { moveSound, type Adapter, type ClassicMove, type Seat } from './adapters'
+import Board3D from '@/ui/Board3D.vue'
 import ClassicBoard from './ClassicBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown; adapter: Adapter<St> }>()
@@ -434,25 +435,27 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
     </aside>
 
     <div class="board-wrap" :style="{ aspectRatio: boardAspect }">
-      <ClassicBoard
-        :kind="A.kind"
-        :board="board"
-        :flip="human === 1"
-        :selected="selected"
-        :targets="targets"
-        :last-move="A.lastMove(state)"
-        :check-sq="checkSq"
-        :ghost="ghost"
-        :piece-style="options.pieceStyle === 'icon' ? 'icon' : 'text'"
-        :interactive="myTurn"
-        :move-key="A.plies(state)"
-        :can-drag="canDrag"
-        :rewind="rewind"
-        @pick="pick"
-        @grab="grab"
-        @drop="drop"
-        @hover="(i) => (hoverAt = i)"
-      />
+      <Board3D>
+        <ClassicBoard
+          :kind="A.kind"
+          :board="board"
+          :flip="human === 1"
+          :selected="selected"
+          :targets="targets"
+          :last-move="A.lastMove(state)"
+          :check-sq="checkSq"
+          :ghost="ghost"
+          :piece-style="options.pieceStyle === 'icon' ? 'icon' : 'text'"
+          :interactive="myTurn"
+          :move-key="A.plies(state)"
+          :can-drag="canDrag"
+          :rewind="rewind"
+          @pick="pick"
+          @grab="grab"
+          @drop="drop"
+          @hover="(i) => (hoverAt = i)"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

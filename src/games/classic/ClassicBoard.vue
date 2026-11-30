@@ -5,6 +5,7 @@
 // 只負責畫：選起的棋子、能走的位置（圓點）、上一步、被將軍的王、教學提示、滑鼠預覽的半透明棋子；
 // 點了哪裡回報給上層。走子動畫：上一步走過去的棋子從原位滑過來、落地壓扁一下。
 // 拖曳：按住自己的棋子拖到目標格放開（canDrag 有給才能拖）；拖曳放下的那一步不再播滑過來的動畫。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref, watch } from 'vue'
 import { S } from '@/data/strings'
 import PieceIcon from '@/ui/art/PieceIcon.vue'
@@ -71,13 +72,16 @@ const xqName = (p: string) => S.xiangqi.names[isUpper(p) ? 'r' : 'b'][p.toUpperC
 const svgEl = ref<SVGSVGElement>()
 /** 指標在棋盤座標（viewBox 單位）的位置 */
 function toSvg(e: MouseEvent) {
-  const rect = svgEl.value!.getBoundingClientRect()
-  return { x: ((e.clientX - rect.left) / rect.width) * W.value, y: ((e.clientY - rect.top) / rect.height) * H.value }
+  // 3D 視角時先換回棋盤平放時的位置
+  const rect = flatRect(svgEl.value!)
+  const pt = toFlat(e.clientX, e.clientY, svgEl.value)
+  return { x: ((pt.x - rect.left) / rect.width) * W.value, y: ((pt.y - rect.top) / rect.height) * H.value }
 }
 function pointAt(e: MouseEvent): number {
-  const rect = svgEl.value!.getBoundingClientRect()
-  const x = ((e.clientX - rect.left) / rect.width) * W.value - PAD.value
-  const y = ((e.clientY - rect.top) / rect.height) * H.value - PAD.value
+  const rect = flatRect(svgEl.value!)
+  const pt = toFlat(e.clientX, e.clientY, svgEl.value)
+  const x = ((pt.x - rect.left) / rect.width) * W.value - PAD.value
+  const y = ((pt.y - rect.top) / rect.height) * H.value - PAD.value
   let c = chess.value ? Math.floor(x / CELL) : Math.round(x / CELL)
   let r = chess.value ? Math.floor(y / CELL) : Math.round(y / CELL)
   if (c < 0 || r < 0 || c >= COLS.value || r >= ROWS.value) return -1

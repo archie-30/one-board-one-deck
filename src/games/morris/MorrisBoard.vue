@@ -3,6 +3,7 @@
 // 子：先手朱紅、後手鈷藍的圓子（黑框＋右下實心陰影）。剛放下的從上面落下、剛走的從原位滑過去、被拿走的往上飄走淡掉。
 // 亮起來的東西：選起來的子（紅框）、能走到的點（圓點）、成三後能拿的對方的子（黃圈）、預覽（淡淡的子）、教學提示（黃底）。
 // 純畫面：點了哪個點往外丟，規則由外面決定。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import { MILLS, POINTS, XY } from '@/engine/morris/rules'
 
@@ -58,18 +59,21 @@ const drag = ref<{ from: number; id: number; x0: number; y0: number; dx: number;
 let swallow = false
 let landing: { to: number; px: number; py: number; t: number } | null = null
 const unit = () => {
-  const r = root.value?.getBoundingClientRect()
+  const r = (root.value ? flatRect(root.value) : undefined)
   return r && r.width ? 74 / r.width : 1
 }
 function down(p: number, e: PointerEvent) {
   if (!props.interactive || !props.canDrag?.(p) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: p, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: p, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

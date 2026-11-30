@@ -29,6 +29,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import Board3D from '@/ui/Board3D.vue'
 import HexBoard from './HexBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -389,16 +390,18 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <HexBoard
-        :n="state.n"
-        :cells="state.cells"
-        :interactive="myTurn"
-        :preview="preview"
-        :last="state.last && state.last.cell >= 0 ? state.last : null"
-        :path="state.path"
-        @pick="pick"
-        @hover="(c) => (hovered = c)"
-      />
+      <Board3D>
+        <HexBoard
+          :n="state.n"
+          :cells="state.cells"
+          :interactive="myTurn"
+          :preview="preview"
+          :last="state.last && state.last.cell >= 0 ? state.last : null"
+          :path="state.path"
+          @pick="pick"
+          @hover="(c) => (hovered = c)"
+        />
+      </Board3D>
     </div>
 
     <aside class="side right">

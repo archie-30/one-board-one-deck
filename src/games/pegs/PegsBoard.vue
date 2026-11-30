@@ -3,6 +3,7 @@
 // 亮起來的東西：選起來的子（黃圈，連陰影一起框）、能跳到的孔（藍點）、教學提示（黃底）。
 // 動畫：跳過去的子往上拱一下落到新孔、被跳過的子往上飄走；返回上一步時倒著播。
 // 可以點，也可以按住子拖到空孔放開（移動 6px 以上才算拖）。純畫面：規則由外面決定。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import { HOLES, N } from '@/engine/pegs/rules'
 
@@ -72,18 +73,21 @@ let swallow = false
 let landing: { to: number; px: number; py: number; t: number } | null = null
 const W = 70
 const unit = () => {
-  const r = root.value?.getBoundingClientRect()
+  const r = (root.value ? flatRect(root.value) : undefined)
   return r && r.width ? (W + 8) / r.width : 1
 }
 function down(at: number, e: PointerEvent) {
   if (!props.interactive || !props.canDrag?.(at) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  drag.value = { from: at, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false }
+  // 3D 視角時用棋盤平放時的位置算
+  const f0 = toFlat(e.clientX, e.clientY, root.value)
+  drag.value = { from: at, id: e.pointerId, x0: f0.x, y0: f0.y, dx: 0, dy: 0, moved: false }
 }
 function move(e: PointerEvent) {
   const d = drag.value
   if (!d || e.pointerId !== d.id) return
-  const dx = e.clientX - d.x0
-  const dy = e.clientY - d.y0
+  const f = toFlat(e.clientX, e.clientY, root.value)
+  const dx = f.x - d.x0
+  const dy = f.y - d.y0
   if (!d.moved && Math.hypot(dx, dy) < 6) return
   if (!d.moved) {
     root.value?.setPointerCapture(e.pointerId)

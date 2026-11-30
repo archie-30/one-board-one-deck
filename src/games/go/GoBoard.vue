@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 圍棋棋盤：9／13／19 路。畫棋子、最後一手、預覽、剛被提掉的子（往上飄走），
 // 以及終局時的死棋（打叉）與地盤（小方塊）。只負責畫與回報點了哪一格。
+import { flatRect, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import type { Point } from '@/engine/go/rules'
 import Stone from '@/ui/art/Stone.vue'
@@ -58,9 +59,12 @@ const owned = computed(() => {
 })
 
 function pointAt(event: MouseEvent): number {
-  const rect = (event.currentTarget as SVGElement).getBoundingClientRect()
-  const x = Math.round((((event.clientX - rect.left) / rect.width) * total.value - PAD) / CELL)
-  const y = Math.round((((event.clientY - rect.top) / rect.height) * total.value - PAD) / CELL)
+  // 3D 視角時先換回棋盤平放時的位置
+  const el = event.currentTarget as SVGElement
+  const rect = flatRect(el)
+  const pt = toFlat(event.clientX, event.clientY, el)
+  const x = Math.round((((pt.x - rect.left) / rect.width) * total.value - PAD) / CELL)
+  const y = Math.round((((pt.y - rect.top) / rect.height) * total.value - PAD) / CELL)
   if (x < 0 || y < 0 || x >= props.size || y >= props.size) return -1
   return y * props.size + x
 }

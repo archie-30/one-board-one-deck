@@ -3,6 +3,7 @@
 // 自己那一方永遠在下面（後手時整盤轉 180 度）；最上面一列淡淡塗上自己的顏色（終點），最下面一列塗對方的。
 // 走棋：能走的格子出現圓點，點一下就走（棋子滑過去）。放牆模式：點格子之間的溝，出現牆的預覽；再點同一個地方（或按「放這裡」）才放下去。
 // 純畫面：點了什麼往外丟，規則由外面決定。
+import { flatCTM, toFlat } from '@/core/board3d'
 import { computed, ref } from 'vue'
 import { colOf, N, rowOf, W, type Orient } from '@/engine/quoridor/rules'
 
@@ -57,9 +58,11 @@ const isLastWall = (at: number, o: Orient) => props.last?.type === 'wall' && pro
 /** 手指／滑鼠的位置 → 最近的那道牆（引擎的編號）；離溝太遠就不算 */
 function wallAtPoint(e: PointerEvent | MouseEvent): { at: number; o: Orient } | null {
   const el = svg.value
-  const m = el?.getScreenCTM()
+  const m = el ? flatCTM(el) : null
   if (!el || !m) return null
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+  // 3D 視角時先換回棋盤平放時的位置
+  const f = toFlat(e.clientX, e.clientY, el)
+  const p = new DOMPoint(f.x, f.y).matrixTransform(m.inverse())
   const x = p.x / S
   const y = p.y / S
   if (x < 0 || y < 0 || x > N || y > N) return null
