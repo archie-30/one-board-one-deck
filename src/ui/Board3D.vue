@@ -228,6 +228,8 @@ function patchCapture(v: boolean) {
 
 interface Gesture {
   kind: 'board' | 'orbit' | 'pinch'
+  /** 在等 2D 棋盤更新畫面，看它有沒有拿起棋子 */
+  checking?: boolean
   id: number
   x: number
   y: number
@@ -380,13 +382,21 @@ function onMove(e: PointerEvent) {
     if (!g.dragging && g.moved > 10) {
       const surf0 = surfaceAt(x, y) ?? p
       fire('pointermove', e, surf0.px, surf0.py, g.down)
-      if (!dragShown()) {
-        fire('pointercancel', e, g.px!, g.py!, g.down)
-        if (g.piece) world.hold(g.piece, null)
-        g = { kind: 'orbit', id: g.id, x, y, vx: 0, vy: 0, t: performance.now() }
-        cancelAnimationFrame(raf)
+      // 2D 棋盤開始拖曳要等畫面更新（class 下一輪才出現）：等一下再判斷，還沒拿起棋子才改成轉視角
+      if (!dragShown() && !g.checking) {
+        const cur = g
+        cur.checking = true
+        void nextTick(() => {
+          cur.checking = false
+          if (g !== cur || cur.dragging || dragShown()) return
+          fire('pointercancel', e, cur.px!, cur.py!, cur.down)
+          if (cur.piece) world?.hold(cur.piece, null)
+          g = { kind: 'orbit', id: cur.id, x, y, vx: 0, vy: 0, t: performance.now() }
+          cancelAnimationFrame(raf)
+        })
         return
       }
+      if (g.checking) return
     }
     // 拖著棋子時打到的是那顆棋子自己：改用棋盤表面的位置
     const surf = g.piece && g.moved > 4 ? world.pick(x, y) : null
@@ -570,6 +580,13 @@ onBeforeUnmount(() => {
 .b3-host > aside {
   position: relative;
   z-index: 2;
+}
+/* 3D 時兩旁的欄蓋在畫布上面：空白的地方讓手指穿過去（棋盤轉到旁邊也點得到、轉得動），按鈕照常 */
+.b3-host.b3-shown > aside {
+  pointer-events: none;
+}
+.b3-host.b3-shown > aside :is(button, a, input, label, [role='button'], [tabindex]) {
+  pointer-events: auto;
 }
 /* 3D 時棋盤可能轉到名字、提示字底下：兩旁墊一層往棋盤那邊漸漸透明的紙色，字才不會跟棋盤混在一起（右下角按鈕那段不墊） */
 .b3-host > aside::before {

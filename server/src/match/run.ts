@@ -109,7 +109,9 @@ export function startMatch(room: RoomState, seed: number, now: number): MatchSta
     rng,
   )
   const humans = room.players.filter((p) => !p.spectator)
-  const seats: Seat[] = Array.from({ length: def.seats }, (_, i) => ({ ...(humans[i] ? { pid: humans[i].id, name: humans[i].name } : {}), bot: pool[i] }))
+  const seatCount = def.seatsFor?.(opts) ?? def.seats
+  const rps = def.rpsFor?.(opts) ?? !!def.rps
+  const seats: Seat[] = Array.from({ length: seatCount }, (_, i) => ({ ...(humans[i] ? { pid: humans[i].id, name: humans[i].name } : {}), bot: pool[i] }))
   const dealt = def.deal(seed, opts)
   room.matchN = (room.matchN ?? 0) + 1
   const m: MatchState = {
@@ -125,7 +127,7 @@ export function startMatch(room: RoomState, seed: number, now: number): MatchSta
     readyAt: now + START_DELAY,
     over: false,
     idle: seats.map(() => 0),
-    first: def.rps ? -1 : 0,
+    first: rps ? -1 : 0,
     rps: null,
     acts: [],
     undoAsk: null,
@@ -135,7 +137,7 @@ export function startMatch(room: RoomState, seed: number, now: number): MatchSta
   room.match = m
   // 新的一局：上一局中途離開的人不能再加回來了
   room.leftMid = undefined
-  if (def.rps) startRps(room, now + RPS_FIRST)
+  if (rps) startRps(room, now + RPS_FIRST)
   // 一開局就分出勝負（大老二的一條龍）：直接攤牌
   else if (def.turn(m.s) < 0) end(m)
   else schedule(room, now)

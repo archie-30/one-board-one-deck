@@ -360,7 +360,7 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.quoridor.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./quoridor/QuoridorTutorial.vue')),
     component: defineAsyncComponent(() => import('./quoridor/QuoridorGame.vue')),
-    settings: [level(), toggle('doubleTap', S.quoridor.settings.doubleTap, false, { group: 'other', live: true }), timer()],
+    settings: [level(), choice('players', S.quoridor.settings.players, '2'), toggle('doubleTap', S.quoridor.settings.doubleTap, false, { group: 'other', live: true }), timer()],
   },
   {
     id: 'dots',
@@ -439,5 +439,7 @@ export const gamesIn = (category: GameCategory): GameDef[] => GAMES.filter((g) =
 
 /** 這個玩法幾個人玩（連線房間的座位數） */
 export const seatsOf = (g: GameDef): number => g.seats ?? (g.category === 'cards' ? 4 : 2)
+/** 照規則設定的人數（步步為營可以選 4 人；跟伺服器 games.ts 的 seatsFor 一致） */
+export const seatsWith = (g: GameDef, options?: Record<string, string | boolean> | null): number => (g.id === 'quoridor' && options?.players === '4' ? 4 : seatsOf(g))
 /** 可以連線對戰的玩法（單人的接龍不行） */
 export const onlineGames = (category: GameCategory): GameDef[] => gamesIn(category).filter((g) => seatsOf(g) > 1)

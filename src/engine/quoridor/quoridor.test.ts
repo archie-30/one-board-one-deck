@@ -69,7 +69,7 @@ describe('步步為營電腦', () => {
     let s = createQuoridor()
     let rng = seedRng(seed)
     while (s.status === 'playing') {
-      const [a, r] = chooseQuoridorAction(s, quoridorAt(PERSONAS[(seed + s.turn * 7) % 30].chess, levels[s.turn]), rng)
+      const [a, r] = chooseQuoridorAction(s, quoridorAt(PERSONAS[(seed + s.turn * 7) % 30].chess, levels[s.turn as 0 | 1]), rng)
       rng = r
       s = must(s, a ?? { type: 'timeout' })
     }
@@ -130,6 +130,58 @@ describe('步步為營電腦', () => {
         }
         expect(10 - s.wallsLeft[1]).toBeLessThanOrEqual(3)
       }
+    }
+  }, 60000)
+})
+
+describe('步步為營四人', () => {
+  it('開局：四顆棋子在四邊中間、各 5 道牆；順時針輪流（下 → 左 → 上 → 右）', () => {
+    const s = createQuoridor(4)
+    expect(s.pawns).toEqual([cellAt(8, 4), cellAt(0, 4), cellAt(4, 0), cellAt(4, 8)])
+    expect(s.wallsLeft).toEqual([5, 5, 5, 5])
+    let t = s
+    const order: number[] = []
+    for (let k = 0; k < 4; k++) {
+      order.push(t.turn)
+      t = must(t, { type: 'timeout' })
+    }
+    expect(order).toEqual([0, 2, 1, 3])
+  })
+  it('左邊的人走到最右邊一行就贏；牆記得是誰放的', () => {
+    let s = createQuoridor(4)
+    s = must(s, { type: 'wall', at: at(0, 0), o: 'h' })
+    expect(s.hBy?.[at(0, 0)]).toBe(0)
+    s = { ...s, pawns: [cellAt(8, 4), cellAt(0, 4), cellAt(2, 7), cellAt(4, 8)], turn: 2 }
+    s = must(s, { type: 'move', to: cellAt(2, 8) })
+    expect(s.status).toBe('goal')
+    expect(s.winner).toBe(2)
+  })
+  it('跳過棋子時後面又是一顆棋子：不能直跳，改斜跳', () => {
+    const s = { ...createQuoridor(4), pawns: [cellAt(6, 4), cellAt(4, 4), cellAt(5, 4), cellAt(0, 8)] }
+    const m = sorted(pawnMoves(s, 0))
+    expect(m).not.toContain(cellAt(4, 4))
+    expect(m).toContain(cellAt(5, 3))
+    expect(m).toContain(cellAt(5, 5))
+  })
+  it('牆不能把任何一個人堵死（四個人都要有路）', () => {
+    let s = createQuoridor(4)
+    // 把左邊那位（2 號）的出路圍起來：他在 (4,0)，只差最後一道
+    s = { ...s, v: s.v.slice(), h: s.h.slice() }
+    s.h[at(2, 0)] = true
+    s.h[at(4, 0)] = true
+    expect(legalWalls(s).some((w) => w.o === 'v' && w.at === at(3, 0))).toBe(false)
+  })
+  it('電腦四個人一起下得完、不出錯', () => {
+    for (const lv of ['low', 'mid', 'high', 'master'] as const) {
+      let s = createQuoridor(4)
+      let rng = seedRng(5)
+      let n = 0
+      while (s.status === 'playing' && n++ < 800) {
+        const [a, r] = chooseQuoridorAction(s, quoridorAt(PERSONAS[(s.turn * 7 + 3) % 30].chess, lv), rng)
+        rng = r
+        s = must(s, a ?? { type: 'timeout' })
+      }
+      expect(s.status).not.toBe('playing')
     }
   }, 60000)
 })

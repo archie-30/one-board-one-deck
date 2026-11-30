@@ -516,6 +516,26 @@ describe('連線對局（伺服器當裁判）', () => {
     }
   }, 60000)
 
+  it('步步為營 4 人：4 個座位、不猜拳、紅子（0 號）先走，下得完；2 人規則時 3 個人不能開', () => {
+    const { room, ids, m } = started('quoridor', 3, { players: '4' })
+    expect(m.seats).toHaveLength(4)
+    expect(m.first).toBe(0)
+    expect((m.s as { players?: number }).players).toBe(4)
+    let t = T0 + COUNTDOWN_MS + 6000
+    // 0 號往前走一格
+    const st = m.s as { pawns: number[] }
+    expect(playerAct(room, ids[0], { type: 'move', to: st.pawns[0] - 9 }, t)[0].pub).toMatchObject({ type: 'move', player: 0 })
+    t = runToEnd(room, t)
+    expect(m.over).toBe(true)
+    expect(parseRules('quoridor', { players: '3' })).toBeNull()
+    const two = createRoomState('2345', { name: 'A' }, T0, rand)
+    for (let k = 1; k < 3; k++) addMember(two.room, { name: `Q${k}` }, T0, rand)
+    for (const p of two.room.players) connect(two.room, p.id, T0)
+    applyIntent(two.room, two.member.id, { t: 'mode', gameId: 'quoridor' }, T0)
+    for (const p of two.room.players) applyIntent(two.room, p.id, { t: 'ready', on: true }, T0)
+    expect(tick(two.room, T0 + COUNTDOWN_MS, 1).started).toBeFalsy()
+  }, 60000)
+
   it('星形跳棋：有人認輸，剩下的人繼續下（不結束）', () => {
     const { room, ids, m } = started('starcheckers', 3)
     const t = T0 + COUNTDOWN_MS + 6000

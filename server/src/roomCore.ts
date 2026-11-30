@@ -16,7 +16,7 @@
 //   這一局還沒打完前，他用房號加回來（帶著離開前的編號與憑證）就回到原本的座位接著打（leftMid）。
 // - 閒置：房間 10 分鐘（IDLE_MS）都沒開始遊戲，就問每個人「還在嗎」（check）；10 秒內沒按「我還在」（here）的人移出房間，
 //   全部的人都移出就關房（不要有沒人用的房間一直佔著伺服器）。
-import { GAME_SEATS, parseRules } from './games'
+import { GAME_SEATS, parseRules, seatsFor } from './games'
 import { canMatch, matchTick, schedule, startMatch, type LogEntry, type MatchState } from './match/run'
 
 export const ROOM_MAX = 4
@@ -258,7 +258,7 @@ function rejoinMatch(room: RoomState, p: Profile, now: number, rejoin?: Rejoin |
 
 /** 開始的條件：選好模式、對戰人數 1～模式人數、每個人（含觀戰）都準備好、沒有人斷線 */
 export function canStart(room: RoomState): boolean {
-  const seats = GAME_SEATS[room.gameId]
+  const seats = seatsFor(room.gameId, room.rules?.gameId === room.gameId ? room.rules.options : null)
   if (!seats) return false
   const playing = room.players.filter((p) => !p.spectator).length
   return playing >= 1 && playing <= seats && room.players.length > 0 && room.players.every((p) => p.ready && !p.away)
@@ -307,7 +307,7 @@ export function applyIntent(room: RoomState, pid: string, it: Intent, now: numbe
     case 'mode': {
       // 只有房主能換模式
       if (!me.host || room.gameId === it.gameId || room.phase === 'playing') return { changed: false }
-      const seats = GAME_SEATS[it.gameId]
+      const seats = seatsFor(it.gameId, room.rules?.gameId === it.gameId ? room.rules.options : null)
       room.gameId = it.gameId
       room.recommends = room.recommends.filter((r) => r.gameId !== it.gameId)
       for (const p of room.players) {

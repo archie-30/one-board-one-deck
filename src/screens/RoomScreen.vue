@@ -15,7 +15,10 @@ import { canChangeMode, changeMode, isHost, kickPlayer, leaveRoom, online, ROOM_
 import { levelOf, myLook, profile } from '@/core/profile'
 import type { GameCategory } from '@/games/types'
 import { S } from '@/data/strings'
-import { getGame, onlineGames, seatsOf } from '@/games/registry'
+import { getGame, onlineGames, seatsOf, seatsWith } from '@/games/registry'
+import { resolveOptions } from '@/games/options'
+import { gamePrefs } from '@/core/settings'
+import Tabs from '@/ui/Tabs.vue'
 import Avatar from '@/ui/art/Avatar.vue'
 import Icon from '@/ui/art/Icon.vue'
 import Btn from '@/ui/Btn.vue'
@@ -31,7 +34,28 @@ const returning = launchFx.active && launchFx.mode === 'exit'
 const room = computed(() => online.room)
 /** 房間模式（開房時還沒選＝null） */
 const game = computed(() => (room.value?.gameId ? getGame(room.value.gameId) : null))
-const seats = computed(() => (game.value ? seatsOf(game.value) : 0))
+/** 房間這個模式的規則：房主照自己的設定（還沒傳回來也一樣），其他人照伺服器放在房間的房主設定 */
+const prefTick = ref(0)
+const roomOpts = computed(() => {
+  void prefTick.value
+  const r = room.value
+  if (!r || !game.value) return null
+  if (isHost.value) return resolveOptions(game.value)
+  return r.rules?.gameId === r.gameId ? r.rules.options : null
+})
+const seats = computed(() => (game.value ? seatsWith(game.value, roomOpts.value) : 0))
+/** 步步為營：房主選 2 人／4 人（跟模式選單的難度一樣的兩格切換） */
+const playerChoices = computed(() => {
+  const d = game.value?.settings.find((x) => x.key === 'players')
+  return d && d.type === 'choice' ? d : null
+})
+function setPlayers(v: string) {
+  const g = game.value
+  if (!g || !isHost.value || locked.value) return
+  gamePrefs(g.id).options.players = v
+  prefTick.value++
+  sendRules(g.id)
+}
 const me = computed(() => room.value?.players.find((p) => p.me) ?? null)
 /** 房間永遠 4 格：有人坐的照順序，剩下的是空位 */
 const slots = computed(() => Array.from({ length: ROOM_MAX }, (_, i) => room.value?.players[i] ?? null))
@@ -193,6 +217,11 @@ async function leave() {
               <Btn size="sm" tone="red" :disabled="locked" @click="goCat('cards')">{{ T.goCards }}</Btn>
               <Btn size="sm" tone="blue" :disabled="locked" @click="goCat('board')">{{ T.goBoard }}</Btn>
               <Btn size="sm" tone="yellow" icon="swap" :disabled="locked || !canChangeMode" @click="pickRandom">{{ T.random }}</Btn>
+            </div>
+            <div v-if="playerChoices" class="pcount">
+              <span class="t-label">{{ playerChoices.label }}</span>
+              <Tabs v-if="isHost" :choices="playerChoices.choices" :value="String(roomOpts?.players ?? '2')" @change="setPlayers" />
+              <b v-else class="t-black">{{ T.players(seats) }}</b>
             </div>
             <div v-if="room.recommends.length" class="recs">
               <p class="t-label">{{ T.recommends }}</p>
@@ -557,6 +586,20 @@ async function leave() {
 }
 .mcard.empty .cat {
   color: var(--color-ink-3);
+}
+.pcount {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.pcount :deep(.tab) {
+  padding: 0.15rem 0.75rem;
+  font-size: 0.78rem;
+}
+.pcount .t-label {
+  font-size: 0.6rem;
+  color: var(--color-ink-2);
 }
 .nav {
   display: flex;

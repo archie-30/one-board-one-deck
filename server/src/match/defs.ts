@@ -54,6 +54,9 @@ export interface MatchDef<S, A> {
   reveal(s: S, s0: S, rng: RngState): unknown
   /** 開局前要先猜拳決定誰先（兩人的棋類） */
   rps?: boolean
+  /** 人數、要不要猜拳照規則設定變（步步為營 4 人：4 個座位、不猜拳） */
+  seatsFor?(opts: Options): number
+  rpsFor?(opts: Options): boolean
   /** 可以悔棋（要對方同意） */
   undo?: boolean
   /** 悔棋退到這一方「連著走的那一串」的第一步之前（暗棋連吃） */

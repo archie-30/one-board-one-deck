@@ -25,7 +25,7 @@ import { applyJunqi, CELLS as JQ_CELLS, createJunqi, DEFAULT_LAYOUT, layoutProbl
 import { chooseMorrisAction } from '../../../src/engine/morris/ai'
 import { applyMorris, createMorris, POINTS, type MorrisAction, type MorrisState } from '../../../src/engine/morris/rules'
 import { chooseQuoridorAction } from '../../../src/engine/quoridor/ai'
-import { applyQuoridor, createQuoridor, W as QW, type QuoridorAction, type QuoridorState } from '../../../src/engine/quoridor/rules'
+import { applyQuoridor, createQuoridor, W as QW, type QuoridorAction, type QuoridorState, type Side as QSide } from '../../../src/engine/quoridor/rules'
 import { chooseStarMove } from '../../../src/engine/starcheckers/ai'
 import { applyStar, createStar, type StarAction, type StarState } from '../../../src/engine/starcheckers/rules'
 import { chooseXiangqiMove } from '../../../src/engine/xiangqi/ai'
@@ -263,10 +263,14 @@ const starcheckers: MatchDef<StarState, StarAct> = {
 
 // ── 步步為營 ──
 type QuoridorAct = Exclude<QuoridorAction, { type: 'resign' }> & { player: number }
+const four = (o: Options) => o.players === '4'
 const quoridor: MatchDef<QuoridorState, QuoridorAct> = {
   ...board,
+  // 4 人：4 個座位、不猜拳（0 號紅子先走）；悔棋要其他在場的真人都同意
+  seatsFor: (o) => (four(o) ? 4 : 2),
+  rpsFor: (o) => !four(o),
   undo: true,
-  deal: () => createQuoridor(),
+  deal: (_seed, o) => createQuoridor(four(o) ? 4 : 2),
   apply: (s, a) => unwrap(applyQuoridor(s, a)),
   turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
   parse(raw, side) {
@@ -284,7 +288,7 @@ const quoridor: MatchDef<QuoridorState, QuoridorAct> = {
   render: (_b, _a, a) => ({ pub: a }),
   start: (s) => s,
   reveal: (s) => s,
-  resign: (s, side) => unwrap(applyQuoridor(s, { type: 'resign', side: side as 0 | 1 })),
+  resign: (s, side) => unwrap(applyQuoridor(s, { type: 'resign', side: side as QSide })),
 }
 
 // ── 點格棋（不分難度：一律 6 × 6、最強的電腦；圍到格子同一個人再畫一條）──

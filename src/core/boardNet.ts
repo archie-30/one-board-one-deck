@@ -22,7 +22,8 @@ export interface BoardNetHooks {
   watchStart?(firstIsLeft: boolean): void
 }
 
-export function useBoardNet(gameId: string, hooks: BoardNetHooks) {
+/** noRps：不猜拳的局（步步為營 4 人）：座位就是引擎的編號（0 號先走），一開局就知道自己是幾號 */
+export function useBoardNet(gameId: string, hooks: BoardNetHooks, cfg: { noRps?: (m: LiveMatch) => boolean } = {}) {
   const net = joinLiveMatch(gameId)
   if (!net) return null
   const m: LiveMatch = net
@@ -33,7 +34,8 @@ export function useBoardNet(gameId: string, hooks: BoardNetHooks) {
   const left = matchPlayers(m)[0]
   const viewSeat = Math.max(0, m.seat)
   /** 自己這一邊（0 先走、1 後走；猜拳前 -1） */
-  const mySide = ref(-1)
+  const noRps = !!cfg.noRps?.(m)
+  const mySide = ref(noRps ? viewSeat : -1)
   const rps = reactive<RemoteRps>({ round: 0, theirPicked: false, result: null })
   /** 對方在問能不能悔棋 */
   const undoAsked = ref(false)
@@ -93,6 +95,9 @@ export function useBoardNet(gameId: string, hooks: BoardNetHooks) {
           else undoAsked.value = true
         }
         return next()
+      case 'undoOk':
+        // 多人：有人同意了（還要等其他人）
+        return next()
       case 'undoNo':
         undoAsked.value = false
         if (ev.by === mySide.value && !watching) {
@@ -125,6 +130,7 @@ export function useBoardNet(gameId: string, hooks: BoardNetHooks) {
   queueMicrotask(next)
   return {
     net: m,
+    noRps,
     opponent,
     watching,
     left,
