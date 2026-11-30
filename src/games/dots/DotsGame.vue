@@ -12,7 +12,6 @@ import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { TURN_SECONDS } from '@/data/timer'
-import { asCardLevel } from '@/engine/common/difficulty'
 import { seedRng, type RngState } from '@/engine/common/rng'
 import { chooseDotsAction } from '@/engine/dots/ai'
 import { applyDots, createDots, sizeOf, type DotsAction, type DotsState, type Side } from '@/engine/dots/rules'
@@ -51,7 +50,8 @@ const meLook = () => (bn?.watching ? bn.left.look : myLook())
 /** 規則設定：連線時照房主的 */
 const rules = bn ? { ...props.options, ...bn.net.opts } : props.options
 const timed = rules.timer !== false
-const level = asCardLevel(rules.difficulty)
+// 不分難度：一律最強的電腦、6 × 6 棋盤（使用者要的）
+const level = 'high' as const
 const size = sizeOf(level)
 
 interface Saved {

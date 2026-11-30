@@ -102,7 +102,7 @@ useScene3D(() => {
         })
       },
     },
-    pieces: props.board.map((v, i) => ({ v, i })).filter((x) => x.v).map(({ v, i }) => ({ id: `m${i}`, ...at(i), r: 6.6, look: { k: 'ball' as const, color: COLORS[v - 1] } })),
+    pieces: props.board.map((v, i) => ({ v, i })).filter((x) => x.v).map(({ v, i }) => ({ id: `m${i}`, ...at(i), from: props.last && props.last[props.last.length - 1] === i ? `m${props.last[0]}` : undefined, r: 6.2, look: { k: 'starpeg' as const, color: COLORS[v - 1] } })),
     marks,
   }
 })

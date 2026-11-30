@@ -397,8 +397,8 @@ describe('連線對局（伺服器當裁判）', () => {
     expect(room.match!.over).toBe(true)
   })
 
-  it('點格棋：難度決定棋盤大小；圍到格子同一個人再畫；下得完', () => {
-    for (const [difficulty, n] of [['low', 4], ['high', 6]] as const) {
+  it('點格棋：一律 6 × 6；圍到格子同一個人再畫；下得完', () => {
+    for (const [difficulty, n] of [['low', 6], ['high', 6]] as const) {
       const { room, ids, m } = started('dots', 2, { difficulty })
       expect((m.s as DotsState).n).toBe(n)
       let t = T0 + COUNTDOWN_MS + 1000

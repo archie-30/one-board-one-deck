@@ -111,6 +111,10 @@ useScene3D(() => {
       thick: 4,
       grain: 'paper' as const,
       key: String(props.flip),
+      ridges: [
+        ...rails.map(([a, b]) => ({ x1: x(a), y1: y(a), x2: x(b), y2: y(b), w: 1.5, h: 0.5, color: 'var(--color-ink)' })),
+        ...roads.map(([a, b]) => ({ x1: x(a), y1: y(a), x2: x(b), y2: y(b), w: 0.35, h: 0.2, color: 'var(--color-ink)' })),
+      ],
       paint: (c: CanvasRenderingContext2D) => {
         const ink = cssColor('var(--color-ink)')
         const card = cssColor('var(--color-card)')

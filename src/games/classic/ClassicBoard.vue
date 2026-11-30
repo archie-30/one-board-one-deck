@@ -116,6 +116,22 @@ watch(
     pendingDrop = -1
   },
 )
+// ── 象棋吃子特效：被吃的那顆在原地被撞飛（往上彈、翻轉、淡掉），一圈黃色火花往外炸開 ──
+/** 上一個局面（看得出這一步吃掉了誰） */
+let prevBoard: readonly string[] = props.board
+const hitFx = ref<{ key: number; at: number; p: string } | null>(null)
+let hitKey = 0
+watch(
+  () => props.board,
+  (b, old) => {
+    const before = old ?? prevBoard
+    prevBoard = b
+    const m = props.lastMove
+    if (chess.value || !m || rewinding.value || !before[m.to] || b[m.to] === before[m.to] || b[m.from]) return
+    hitFx.value = { key: ++hitKey, at: m.to, p: before[m.to] }
+    window.setTimeout(() => hitFx.value?.key === hitKey && (hitFx.value = null), 1100)
+  },
+)
 function onDown(e: PointerEvent) {
   if (!props.interactive || !props.canDrag || (e.pointerType === 'mouse' && e.button !== 0)) return
   const i = pointAt(e)
@@ -190,6 +206,36 @@ const DARK = '#4b4843'
 const haloId = `halo-${Math.random().toString(36).slice(2, 8)}`
 const lightSq = (r: number, c: number) => (r + c) % 2 === 0
 
+/** 3D：棋盤上微微凸起的線（象棋的格線、九宮斜線）；西洋棋是棋盤一圈凸起的邊框 */
+function classicRidges() {
+  const P = PAD.value
+  const ink = 'var(--color-ink)'
+  type R = { x1: number; y1: number; x2: number; y2: number; w: number; h: number; color: string }
+  const out: R[] = []
+  const seg = (x1: number, y1: number, x2: number, y2: number, w = 0.45, h = 0.32) => out.push({ x1, y1, x2, y2, w, h, color: ink })
+  if (chess.value) {
+    const e = CELL * 8
+    seg(P - 0.4, P - 0.4, P + e + 0.4, P - 0.4, 0.9, 0.9)
+    seg(P - 0.4, P + e + 0.4, P + e + 0.4, P + e + 0.4, 0.9, 0.9)
+    seg(P - 0.4, P - 0.4, P - 0.4, P + e + 0.4, 0.9, 0.9)
+    seg(P + e + 0.4, P - 0.4, P + e + 0.4, P + e + 0.4, 0.9, 0.9)
+    return out
+  }
+  for (let r = 0; r < 10; r++) seg(P, P + r * CELL, P + 80, P + r * CELL)
+  for (let k = 0; k < 9; k++) {
+    const x = P + k * CELL
+    if (k === 0 || k === 8) seg(x, P, x, P + 90)
+    else {
+      seg(x, P, x, P + 40)
+      seg(x, P + 50, x, P + 90)
+    }
+  }
+  seg(P + 30, P, P + 50, P + 20)
+  seg(P + 50, P, P + 30, P + 20)
+  seg(P + 30, P + 70, P + 50, P + 90)
+  seg(P + 50, P + 70, P + 30, P + 90)
+  return out
+}
 // ── 3D 視角：西洋棋子立起來（車馬象后王兵各自的模型），象棋是有厚度的木頭棋子（頂面刻字） ──
 useScene3D(() => {
   const cells = (i: number, w = 9.2) => ({ x: px(i), y: py(i), r: w / 2, w, h: w })
@@ -208,6 +254,7 @@ useScene3D(() => {
       thick: 6,
       grain: chess.value ? ('paper' as const) : ('wood' as const),
       key: `${props.kind}${props.flip}`,
+      ridges: classicRidges(),
       paint: (c: CanvasRenderingContext2D) => {
         const ink = cssColor('var(--color-ink)')
         if (chess.value) {
@@ -271,12 +318,15 @@ useScene3D(() => {
     },
     pieces: pieces.value.map(({ p, i }) =>
       chess.value
-        ? { id: `p${i}`, x: px(i), y: py(i), r: 3.5, look: { k: 'chess' as const, kind: p.toUpperCase() as 'K', light: isUpper(p), face: (isUpper(p) !== props.flip ? 1 : -1) as 1 | -1 } }
+        ? { id: `p${i}`, x: px(i), y: py(i), r: 3.5, from: i === lastTo.value && props.lastMove ? `p${props.lastMove.from}` : undefined, look: { k: 'chess' as const, kind: p.toUpperCase() as 'K', light: isUpper(p), face: (isUpper(p) !== props.flip ? 1 : -1) as 1 | -1 } }
         : {
             id: `p${i}`,
             x: px(i),
             y: py(i),
             r: 4.4,
+            // 象棋吃子：被吃的子被撞飛＋火花
+            from: i === lastTo.value && props.lastMove ? `p${props.lastMove.from}` : undefined,
+            hit: i === lastTo.value,
             look: { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.4, ring: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)', text: xqName(p), textColor: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)' },
           },
     ),
@@ -373,6 +423,20 @@ useScene3D(() => {
         <PieceIcon v-else set="xiangqi" :kind="p" :color="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(i)" :y="py(i) + 0.1" :size="6" />
       </template>
      </g>
+    </g>
+
+    <!-- 象棋吃子：被吃的子撞飛、火花 -->
+    <g v-if="hitFx" :key="`hit${hitFx.key}`" class="hitfx" :style="{ '--hx': `${px(hitFx.at)}px`, '--hy': `${py(hitFx.at)}px` }">
+      <circle :cx="px(hitFx.at)" :cy="py(hitFx.at)" r="5" class="shock" />
+      <g class="sparks">
+        <path v-for="k in 10" :key="k" :d="`M ${px(hitFx.at) + Math.cos((k * Math.PI) / 5) * 4.6} ${py(hitFx.at) + Math.sin((k * Math.PI) / 5) * 4.6} L ${px(hitFx.at) + Math.cos((k * Math.PI) / 5) * (k % 2 ? 8.2 : 10)} ${py(hitFx.at) + Math.sin((k * Math.PI) / 5) * (k % 2 ? 8.2 : 10)}`" :class="k % 3 ? 'sp' : 'sp red'" />
+      </g>
+      <g class="victim">
+        <circle :cx="px(hitFx.at)" :cy="py(hitFx.at)" r="4.4" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.6" />
+        <circle :cx="px(hitFx.at)" :cy="py(hitFx.at)" r="3.5" fill="none" :stroke="isUpper(hitFx.p) ? 'var(--color-red)' : 'var(--color-ink)'" stroke-width="0.35" />
+        <text v-if="pieceStyle === 'text'" :x="px(hitFx.at)" :y="py(hitFx.at) + 1.75" class="xq" :fill="isUpper(hitFx.p) ? 'var(--color-red)' : 'var(--color-ink)'">{{ xqName(hitFx.p) }}</text>
+        <PieceIcon v-else set="xiangqi" :kind="hitFx.p" :color="isUpper(hitFx.p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(hitFx.at)" :y="py(hitFx.at) + 0.1" :size="6" />
+      </g>
     </g>
 
     <!-- 滑鼠預覽：要走到的那一格出現一團淡淡的影子（不畫棋子本身） -->
@@ -483,6 +547,66 @@ useScene3D(() => {
 .piece {
   pointer-events: none;
 }
+/* 象棋吃子：攻方滑到一半時（約 0.3 秒）撞上，被吃的子往上彈開、翻轉、淡掉；黃色火花往外噴、一圈衝擊波擴散 */
+.hitfx {
+  pointer-events: none;
+}
+.hitfx .victim {
+  transform-box: view-box;
+  transform-origin: var(--hx) var(--hy);
+  animation: knock 720ms 260ms cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+@keyframes knock {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  12% {
+    transform: scale(1.18, 0.82);
+  }
+  100% {
+    transform: translate(9px, -16px) rotate(220deg) scale(0.55);
+    opacity: 0;
+  }
+}
+.hitfx .shock {
+  fill: none;
+  stroke: var(--color-yellow);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shock 560ms 300ms ease-out both;
+}
+@keyframes shock {
+  from {
+    transform: scale(0.6);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.hitfx .sp {
+  stroke: var(--color-yellow);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-dasharray: 6;
+  animation: spark 520ms 290ms ease-out both;
+}
+.hitfx .sp.red {
+  stroke: var(--color-red);
+}
+@keyframes spark {
+  from {
+    stroke-dashoffset: 6;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -6;
+    opacity: 0;
+  }
+}
 /* 拖著的棋子跟著手指走（稍微放大一點，看得出拿起來了） */
 /* 悔棋：被吃掉的子在原位冒回來（等棋子滑回去一點再出現） */
 .piece.revive {
@@ -539,6 +663,11 @@ useScene3D(() => {
   from {
     opacity: 0;
     transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hitfx {
+    display: none;
   }
 }
 </style>

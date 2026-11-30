@@ -25,7 +25,6 @@ const lowGpu = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(naviga
 const stage = ref<HTMLElement>()
 const layer = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
-const ctl = ref<HTMLElement>()
 
 const on = computed(() => !!settings.board3d)
 /** flat＝2D；to3d／to2d＝切換動畫中；d3＝3D */
@@ -49,8 +48,10 @@ const scene = computed(() => (active.value && sceneFn.value ? sceneFn.value() : 
 watch(scene, (s) => s && applyScene(s), { flush: 'post' })
 
 /** 棋盤座標 → 畫布 css px */
+/** 3D 畫布的位置（畫布鋪滿整個對局畫面；World 用的 css px 都是從畫布左上角算） */
+const cvRect = () => canvas.value!.getBoundingClientRect()
 function mapping(space: Element, units?: [number, number]) {
-  const sr = stage.value!.getBoundingClientRect()
+  const sr = cvRect()
   if (units) {
     // HTML 棋盤：內框（扣掉框線）分成 units 格
     const r = space.getBoundingClientRect()
@@ -69,7 +70,8 @@ function mapping(space: Element, units?: [number, number]) {
   return { toPx: (x: number, y: number): [number, number] => [r.left - sr.left + x, r.top - sr.top + y], k: 1 }
 }
 function applyScene(s: Scene3D) {
-  if (!world || !s.space || !stage.value) return
+  if (!world || !s.space || !stage.value || !canvas.value) return
+  syncSize()
   const m = mapping(s.space, s.units)
   world.apply(s, m.toPx, m.k)
 }
@@ -80,9 +82,9 @@ async function ensureWorld() {
   if (!canvas.value || !stage.value) return null
   world = new worldMod.World(canvas.value, { lowGpu })
   world.reduce = reducedMotion()
-  world.resize(stage.value.clientWidth, stage.value.clientHeight)
+  syncSize()
   setProjector((x, y) => {
-    const sr = stage.value!.getBoundingClientRect()
+    const sr = cvRect()
     const [sx, sy] = world!.screenOf(x - sr.left, y - sr.top)
     const [ax] = world!.screenOf(x - sr.left + 1, y - sr.top)
     const [, by] = world!.screenOf(x - sr.left, y - sr.top + 1)
@@ -96,6 +98,20 @@ function dropWorld() {
   world = null
   setProjector(null)
   patchCapture(false)
+}
+
+/** 畫布大小＝整個對局畫面；預設把棋盤放在原本棋盤那一格（focus） */
+function syncSize() {
+  if (!world || !canvas.value || !stage.value) return
+  const c = cvRect()
+  const st = stage.value.getBoundingClientRect()
+  if (Math.abs(c.width - world.W) > 0.5 || Math.abs(c.height - world.H) > 0.5) world.resize(c.width, c.height)
+  const f = { x: st.left - c.left, y: st.top - c.top, w: st.width, h: st.height }
+  const o = world.focus
+  if (!o || Math.abs(o.x - f.x) + Math.abs(o.y - f.y) + Math.abs(o.w - f.w) + Math.abs(o.h - f.h) > 0.5) {
+    world.focus = f
+    world.updateCamera()
+  }
 }
 
 // ── 視角補間 ──
@@ -144,7 +160,7 @@ async function turn(v: boolean) {
     mode.value = 'to3d'
     const w = await ensureWorld()
     if (!w || id !== turnId) return
-    w.resize(stage.value!.clientWidth, stage.value!.clientHeight)
+    syncSize()
     w.setView({ elev: 90, spin: 0, zoom: 1 })
     await nextTick()
     if (scene.value) applyScene(scene.value)
@@ -235,7 +251,7 @@ let hoverEl: Element | null = null
 let lastClick: { down: Element | null; up: Element | null; px: number; py: number; e: PointerEvent } | null = null
 
 function local(e: { clientX: number; clientY: number }) {
-  const r = stage.value!.getBoundingClientRect()
+  const r = cvRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top, r }
 }
 /** 平放的 2D 棋盤上這一點是哪個元素（3D 畫布先讓開一下） */
@@ -247,7 +263,7 @@ function hitAt(cx: number, cy: number): Element | null {
   return el && layer.value?.contains(el) ? el : null
 }
 function fire(type: string, src: PointerEvent | MouseEvent, px: number, py: number, target?: Element | null) {
-  const r = stage.value!.getBoundingClientRect()
+  const r = cvRect()
   const cx = r.left + px
   const cy = r.top + py
   const el = target ?? hitAt(cx, cy)
@@ -360,10 +376,22 @@ function onMove(e: PointerEvent) {
       g.py = hit.py
     }
     g.moved = Math.max(g.moved!, Math.hypot(x - g.x, y - g.y))
+    // 在棋盤上滑：沒有拿起棋子（2D 棋盤沒開始拖）就改成轉視角（放很大時整個畫面都是棋盤，也要能轉）
+    if (!g.dragging && g.moved > 10) {
+      const surf0 = surfaceAt(x, y) ?? p
+      fire('pointermove', e, surf0.px, surf0.py, g.down)
+      if (!dragShown()) {
+        fire('pointercancel', e, g.px!, g.py!, g.down)
+        if (g.piece) world.hold(g.piece, null)
+        g = { kind: 'orbit', id: g.id, x, y, vx: 0, vy: 0, t: performance.now() }
+        cancelAnimationFrame(raf)
+        return
+      }
+    }
     // 拖著棋子時打到的是那顆棋子自己：改用棋盤表面的位置
     const surf = g.piece && g.moved > 4 ? world.pick(x, y) : null
     const q = surf && surf.piece === g.piece ? surfaceAt(x, y) ?? p : p
-    const el = hitAt(stage.value!.getBoundingClientRect().left + q.px, stage.value!.getBoundingClientRect().top + q.py) ?? g.down
+    const el = hitAt(cvRect().left + q.px, cvRect().top + q.py) ?? g.down
     fire('pointermove', e, q.px, q.py, el)
     if (g.piece && dragShown()) {
       g.dragging = true
@@ -374,7 +402,7 @@ function onMove(e: PointerEvent) {
   // 沒按著：滑鼠移過去的預覽
   if (e.pointerType !== 'mouse') return
   if (hit && inStage(hit.px, hit.py) && world.onBoard(x, y)) {
-    const el = hitAt(stage.value!.getBoundingClientRect().left + hit.px, stage.value!.getBoundingClientRect().top + hit.py)
+    const el = hitAt(cvRect().left + hit.px, cvRect().top + hit.py)
     hover(el, e, hit.px, hit.py)
     if (el) fire('pointermove', e, hit.px, hit.py, el)
   } else hover(null, e, 0, 0)
@@ -420,7 +448,7 @@ function onUp(e: PointerEvent) {
   const hit = cur.dragging ? surfaceAt(x, y) : world.pick(x, y)
   const px = hit?.px ?? cur.px!
   const py = hit?.py ?? cur.py!
-  const r = stage.value!.getBoundingClientRect()
+  const r = cvRect()
   const upEl = hitAt(r.left + px, r.top + py) ?? cur.down
   fire(e.type === 'pointercancel' ? 'pointercancel' : 'pointerup', e, px, py, upEl)
   if (cur.piece && cur.dragging) world.hold(cur.piece, null)
@@ -452,84 +480,23 @@ function rotateBy(dx: number, dy: number) {
   syncDefault()
 }
 
-// ── 控制放哪裡（照順序試，不能擋到別的東西）：out＝棋盤右邊外面、above＝棋盤上面靠右、in＝棋盤右上角裡面（那角是空的才行）、left＝棋盤左上角外面 ──
-type Place = 'out' | 'above' | 'in' | 'left'
-const PLACES: Place[] = ['out', 'above', 'in', 'left']
-const place = ref<Place>('out')
-const placed = ref(false)
-function isContent(el: Element) {
-  const st = stage.value
-  if (!st || el.contains(st)) return false
-  if (st.contains(el)) {
-    if (el === layer.value || el === canvas.value) return false
-    if (el instanceof SVGSVGElement && !el.ownerSVGElement) return false
-    return true
-  }
-  // 只看同一個畫面裡的東西（彈窗、猜拳視窗不算：它們會關掉）
-  const root = st.closest('section') ?? document.body
-  if (!root.contains(el) || el.closest('[role="dialog"]')) return false
-  if (el instanceof SVGElement || /^(IMG|CANVAS|BUTTON|INPUT)$/.test(el.tagName)) return true
-  const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
-  return text || el.children.length === 0
-}
-function collides() {
-  const c = ctl.value
-  if (!c) return false
-  const r = c.getBoundingClientRect()
-  if (r.left < 2 || r.top < 2 || r.right > window.innerWidth - 2 || r.bottom > window.innerHeight - 2) return true
-  for (let i = 0; i <= 4; i++) {
-    for (let j = 0; j <= 2; j++) {
-      const x = r.left + 2 + ((r.width - 4) * i) / 4
-      const y = r.top + 2 + ((r.height - 4) * j) / 2
-      const hit = document.elementsFromPoint(x, y).find((el) => !c.contains(el) && el !== canvas.value)
-      if (hit && isContent(hit)) return true
-    }
-  }
-  return false
-}
-/** 同一個瞬間把控制搬到每個候選位置量一下再放回來（不會畫出來，不會閃） */
-let strikes = 0
-function choosePlace(again = false) {
-  const c = ctl.value
-  if (!c || g) return
-  let pick: Place = 'in'
-  // 已經放好了：現在的位置沒被擋到就不動；被擋到要連續兩次才換（頭像會跳，免得開關跟著跳來跳去）
-  const stay = placed.value && !collides()
-  if (stay) strikes = 0
-  else if (placed.value && again && ++strikes < 2) return
-  if (stay) pick = place.value
-  else {
-    strikes = 0
-    for (const cand of PLACES) {
-      c.classList.remove(...PLACES)
-      c.classList.add(cand)
-      if (!collides()) {
-        pick = cand
-        break
-      }
-    }
-    c.classList.remove(...PLACES)
-    c.classList.add(place.value)
-  }
-  place.value = pick
-  placed.value = true
-}
-let placeTimer = 0
-let placeTick = 0
+// ── 畫布鋪滿整個對局畫面：搬到對局畫面（最外層的 section）裡面 ──
+const host = shallowRef<HTMLElement | null>(null)
+watch(shown, (v) => host.value?.classList.toggle('b3-shown', v))
 
 let ro: ResizeObserver | null = null
 let enterTimer = 0
 onMounted(() => {
+  host.value = (stage.value?.closest('section') as HTMLElement | null) ?? null
+  host.value?.classList.add('b3-host')
   ro = new ResizeObserver(() => {
-    if (world && stage.value) {
-      world.resize(stage.value.clientWidth, stage.value.clientHeight)
+    if (world && stage.value && canvas.value) {
+      syncSize()
       if (scene.value) applyScene(scene.value)
     }
-    window.clearTimeout(placeTimer)
-    placeTimer = window.setTimeout(() => choosePlace(), placed.value ? 250 : 700)
   })
   if (stage.value) ro.observe(stage.value)
-  placeTick = window.setInterval(() => choosePlace(true), 1200)
+  if (host.value) ro.observe(host.value)
   // 上次是 3D：等棋盤浮上來再接成 3D、倒下去
   if (on.value) enterTimer = window.setTimeout(() => turn(true), 480)
 })
@@ -538,9 +505,8 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   window.clearTimeout(enterTimer)
   window.clearTimeout(hintTimer)
-  window.clearTimeout(placeTimer)
-  window.clearInterval(placeTick)
   ro?.disconnect()
+  host.value?.classList.remove('b3-host', 'b3-shown')
   dropWorld()
 })
 </script>
@@ -548,22 +514,26 @@ onBeforeUnmount(() => {
 <template>
   <div ref="stage" class="b3" :class="{ live: mode === 'd3', shown }">
     <div ref="layer" class="layer"><slot /></div>
-    <canvas
-      v-show="active"
-      ref="canvas"
-      class="gl"
-      @pointerdown="onDown"
-      @pointermove="onMove"
-      @pointerup="onUp"
-      @pointercancel="onUp"
-      @pointerleave="onLeave"
-      @click="onClick"
-      @wheel="onWheel"
-      @contextmenu.prevent
-    />
-    <!-- 右上角：2D｜3D 滑軌＋回到預設視角，三格一組 -->
-    <div ref="ctl" class="ctl" :class="[place, { placed }]">
-      <div class="seg" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
+    <!-- 3D 畫布：鋪滿整個對局畫面（搬到 section 裡），棋盤旁邊的空間也看得到 -->
+    <Teleport v-if="host" :to="host">
+      <canvas
+        v-show="active"
+        ref="canvas"
+        class="b3-gl"
+        :class="{ shown, live: mode === 'd3' }"
+        @pointerdown="onDown"
+        @pointermove="onMove"
+        @pointerup="onUp"
+        @pointercancel="onUp"
+        @pointerleave="onLeave"
+        @click="onClick"
+        @wheel="onWheel"
+        @contextmenu.prevent
+      />
+    </Teleport>
+    <!-- 左上角：跟選單按鈕併成一區的「2D｜3D」滑軌＋回到預設視角 -->
+    <Teleport to="body">
+      <div class="b3-ctl" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
         <span class="knob" aria-hidden="true" />
         <button class="opt" :class="{ cur: !on }" :aria-pressed="!on" @click="set(false)">{{ S.board3d.d2 }}</button>
         <button class="opt" :class="{ cur: on }" :aria-pressed="on" @click="set(true)">{{ S.board3d.d3 }}</button>
@@ -572,12 +542,152 @@ onBeforeUnmount(() => {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 9.5A7.3 7.3 0 1 1 4.8 14" /><path d="M4.4 4.6v5.2h5.2" /></svg>
         </button>
       </div>
-    </div>
+    </Teleport>
     <Transition name="ht">
       <p v-if="hint" class="hint">{{ S.board3d.hint }}</p>
     </Transition>
   </div>
 </template>
+
+<style>
+/* 3D 畫布鋪滿整個對局畫面（搬到 section 裡）；兩旁的欄位（名字、狀態、按鈕）疊在上面 */
+.b3-host > .b3-gl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 220ms ease;
+}
+.b3-host > .b3-gl.shown {
+  opacity: 1;
+}
+.b3-host > .b3-gl.live {
+  cursor: grab;
+}
+.b3-host > aside {
+  position: relative;
+  z-index: 2;
+}
+/* 3D 時棋盤可能轉到名字、提示字底下：兩旁墊一層往棋盤那邊漸漸透明的紙色，字才不會跟棋盤混在一起（右下角按鈕那段不墊） */
+.b3-host > aside::before {
+  content: '';
+  position: absolute;
+  inset: -0.7rem -1.4rem;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+.b3-host.b3-shown > aside::before {
+  opacity: 1;
+}
+.b3-host > aside:first-of-type::before {
+  background: linear-gradient(90deg, var(--color-paper) 0 58%, color-mix(in srgb, var(--color-paper) 0%, transparent));
+}
+.b3-host > aside:last-of-type::before {
+  background: linear-gradient(270deg, var(--color-paper) 0 58%, color-mix(in srgb, var(--color-paper) 0%, transparent));
+  mask-image: linear-gradient(180deg, #000 0 80%, transparent 92%);
+}
+
+/* 左上角：跟選單按鈕併成一區（固定在螢幕角落，選單按鈕的右邊） */
+.b3-ctl {
+  position: fixed;
+  top: 0.95rem;
+  left: 3.75rem;
+  z-index: 700;
+  display: grid;
+  height: 1.9rem;
+  grid-template-columns: 2.3rem 2.3rem 0.13rem 2rem;
+  align-items: stretch;
+  border: 0.13rem solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-card);
+  box-shadow: 0.16rem 0.16rem 0 var(--color-ink);
+  overflow: hidden;
+  animation: b3ctl-in 420ms var(--ease-back) both;
+}
+@keyframes b3ctl-in {
+  from {
+    opacity: 0;
+    translate: -0.6rem 0;
+  }
+}
+/* 黃色的滑塊：在 2D、3D 兩格之間滑 */
+.b3-ctl .knob {
+  position: absolute;
+  top: 0.14rem;
+  bottom: 0.14rem;
+  left: 0.14rem;
+  width: calc(2.3rem - 0.28rem);
+  border: 0.12rem solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-yellow);
+  box-shadow: 0.08rem 0.1rem 0 var(--color-ink);
+  transition: translate 380ms var(--ease-back);
+}
+.b3-ctl.on .knob {
+  translate: 2.3rem 0;
+}
+.b3-ctl .opt {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-slab);
+  font-size: 0.72rem;
+  color: var(--color-ink-3);
+  transition: color 220ms ease;
+}
+.b3-ctl .opt.cur {
+  color: var(--color-ink);
+}
+.b3-ctl .opt:active {
+  translate: 0.05rem 0.06rem;
+}
+.b3-ctl .bar {
+  background: var(--color-ink);
+}
+.b3-ctl .rst {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  transition: opacity 220ms ease;
+}
+.b3-ctl .rst svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 420ms var(--ease-back);
+}
+.b3-ctl .rst:not(.idle):active svg {
+  rotate: -60deg;
+}
+.b3-ctl .rst.idle {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.b3-ctl.busy .opt {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .b3-ctl,
+  .b3-ctl .knob,
+  .b3-host > .b3-gl {
+    animation: none;
+    transition: none;
+  }
+}
+</style>
 
 <style scoped>
 .b3 {
@@ -592,132 +702,6 @@ onBeforeUnmount(() => {
 }
 .b3.shown .layer {
   opacity: 0;
-}
-.gl {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  touch-action: none;
-  transition: opacity 220ms ease;
-}
-.b3.shown .gl {
-  opacity: 1;
-}
-.b3.live .gl {
-  cursor: grab;
-}
-
-/* ── 右上角的控制：一顆膠囊三格（2D｜3D 滑軌＋回到預設視角） ── */
-.ctl {
-  position: absolute;
-  z-index: 6;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 300ms ease;
-}
-.ctl.placed {
-  opacity: 1;
-}
-.ctl.placed > * {
-  pointer-events: auto;
-}
-.ctl.out {
-  top: 0;
-  left: 100%;
-  margin-left: 0.55rem;
-}
-.ctl.above {
-  right: 0;
-  bottom: 100%;
-  margin-bottom: 0.45rem;
-}
-.ctl.in {
-  top: 0.35rem;
-  right: 0.35rem;
-}
-.ctl.left {
-  top: 0;
-  right: 100%;
-  margin-right: 0.55rem;
-}
-.seg {
-  position: relative;
-  display: grid;
-  height: 1.9rem;
-  grid-template-columns: 2.3rem 2.3rem 0.13rem 2rem;
-  align-items: stretch;
-  border: 0.13rem solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-card);
-  box-shadow: 0.16rem 0.16rem 0 var(--color-ink);
-  overflow: hidden;
-}
-/* 黃色的滑塊：在 2D、3D 兩格之間滑 */
-.knob {
-  position: absolute;
-  top: 0.14rem;
-  bottom: 0.14rem;
-  left: 0.14rem;
-  width: calc(2.3rem - 0.28rem);
-  border: 0.12rem solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-yellow);
-  box-shadow: 0.08rem 0.1rem 0 var(--color-ink);
-  transition: translate 380ms var(--ease-back);
-}
-.seg.on .knob {
-  translate: 2.3rem 0;
-}
-.opt {
-  position: relative;
-  z-index: 1;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--font-slab);
-  font-size: 0.72rem;
-  color: var(--color-ink-3);
-  transition: color 220ms ease;
-}
-.opt.cur {
-  color: var(--color-ink);
-}
-.opt:active {
-  translate: 0.05rem 0.06rem;
-}
-.bar {
-  background: var(--color-ink);
-}
-.rst {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  transition: opacity 220ms ease;
-}
-.rst svg {
-  width: 1.05rem;
-  height: 1.05rem;
-  fill: none;
-  stroke: var(--color-ink);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: rotate 420ms var(--ease-back);
-}
-.rst:not(.idle):active svg {
-  rotate: -60deg;
-}
-.rst.idle {
-  opacity: 0.3;
-  pointer-events: none;
-}
-.seg.busy .opt {
-  pointer-events: none;
 }
 .hint {
   position: absolute;

@@ -66,7 +66,7 @@ export const MATCH_RULES: Record<string, Record<string, readonly (string | boole
   checkers: { difficulty: LEVEL4, forceCapture: B, timer: B },
   starcheckers: { difficulty: LEVEL4, longJump: B, timer: B },
   quoridor: { difficulty: LEVEL4, timer: B },
-  dots: { difficulty: LEVEL, timer: B },
+  dots: { timer: B },
   hex: { difficulty: LEVEL4, size: ['9', '11', '13'], swap: B, timer: B },
   morris: { difficulty: LEVEL4, flying: B, timer: B },
   junqi: { difficulty: LEVEL, timer: B },

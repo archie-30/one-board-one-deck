@@ -64,6 +64,7 @@ useScene3D(() => {
       round: 0.8,
       thick: 4,
       grain: 'wood' as const,
+      ridges: MILLS.map((m) => ({ x1: x(m[0]), y1: y(m[0]), x2: x(m[2]), y2: y(m[2]), w: 0.9, h: 0.45, color: 'var(--color-ink)' })),
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-card)')
         c.fillRect(-8, -8, 76, 76)
@@ -87,7 +88,7 @@ useScene3D(() => {
     pieces: [
       ...all
         .filter((p) => props.board[p] >= 0)
-        .map((p) => ({ id: `s${p}`, x: x(p), y: y(p), r: R, lift: props.selected === p || hset.value.has(p) ? 0.9 : 0, blink: rset.value.has(p), look: disc(props.board[p]) })),
+        .map((p) => ({ id: `s${p}`, x: x(p), y: y(p), r: R, from: props.last && props.last.to === p && props.last.from >= 0 ? `s${props.last.from}` : undefined, lift: props.selected === p || hset.value.has(p) ? 0.9 : 0, blink: rset.value.has(p), look: disc(props.board[p]) })),
       ...(props.preview && props.board[props.preview.p] < 0 ? [{ id: 'pv', x: x(props.preview.p), y: y(props.preview.p), r: R, ghost: true, look: disc(props.preview.side) }] : []),
     ],
     marks,

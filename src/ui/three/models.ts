@@ -276,6 +276,72 @@ function chessPiece(l: Extract<Look, { k: 'chess' }>) {
   return g
 }
 
+/** 亮面的小反光（左上方一點白，圓的東西看起來才是圓的、不是一張圓紙） */
+function shine(r: number, x: number, y: number, z: number) {
+  const m = new THREE.Mesh(
+    geo(`shine${r}`, () => new THREE.SphereGeometry(r, 12, 8).scale(1, 0.7, 1)),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }),
+  )
+  m.position.set(x, y, z)
+  return m
+}
+/** 西洋跳棋的一顆：邊緣一圈直刻紋（照角度讓半徑一凹一凸），頂面外圈凸起、中間一圈凹槽 */
+function checkerDisc(h: number) {
+  return geo(`checker${h}`, () => {
+    const g = lathe(
+      [
+        [0, 0],
+        [0.94, 0],
+        [1, 0.05],
+        [1, h - 0.06],
+        [0.96, h],
+        [0.84, h],
+        [0.8, h - 0.06],
+        [0.64, h - 0.06],
+        [0.6, h - 0.02],
+        [0.56, h - 0.06],
+        [0, h - 0.06],
+      ],
+      72,
+    )
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const z = pos.getZ(i)
+      const r = Math.hypot(x, z)
+      if (r > 0.97 && y > 0.04 && y < h - 0.05) {
+        const a = Math.atan2(z, x)
+        const k = 1 - 0.045 * (0.5 + 0.5 * Math.cos(a * 30))
+        pos.setX(i, x * k)
+        pos.setZ(i, z * k)
+      }
+    }
+    g.computeVertexNormals()
+    return g
+  })
+}
+/** 立體的小皇冠（王） */
+function crown() {
+  return geo('crown', () => {
+    const pts: [number, number][] = []
+    // 一圈五個尖角的冠：照角度讓上緣高低起伏
+    const g = new THREE.CylinderGeometry(0.5, 0.56, 0.5, 40, 4, true)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i)
+      if (y > 0.2) {
+        const a = Math.atan2(pos.getZ(i), pos.getX(i))
+        pos.setY(i, 0.12 + 0.22 * (0.5 + 0.5 * Math.cos(a * 5)) + 0.04)
+      }
+    }
+    g.translate(0, 0.25, 0)
+    g.computeVertexNormals()
+    void pts
+    return g
+  })
+}
+
 /** 做一顆棋子（半徑 1、底在 y=0）；回傳的 group 有 userData.height（頂端多高，記號、浮起來用） */
 export function makePiece(l: Look): THREE.Group {
   const g = new THREE.Group()
@@ -354,8 +420,84 @@ export function makePiece(l: Look): THREE.Group {
     case 'ball': {
       const b = solid(geo('ball', () => new THREE.SphereGeometry(1, 32, 20)), l.color, 'var(--color-ink)', 0.06)
       b.position.y = 1
-      g.add(b)
+      g.add(b, shine(0.26, -0.38, 1.55, -0.38))
       height = 2
+      break
+    }
+    case 'checker': {
+      const h = 0.34
+      const n = l.king ? 2 : 1
+      for (let i = 0; i < n; i++) {
+        const d = solid(checkerDisc(h), l.color, 'var(--color-ink)', 0.05)
+        ;(d.children[1] as THREE.Mesh).material = toon(l.color)
+        d.position.y = i * h
+        g.add(d)
+      }
+      height = n * h
+      if (l.king) {
+        const c = new THREE.Group()
+        const body = new THREE.Mesh(crown(), toon('var(--color-yellow)'))
+        ;(body.material as THREE.Material).side = THREE.DoubleSide
+        const hull = new THREE.Mesh(crown(), outlineMat('var(--color-ink)', 0.04))
+        c.add(hull, body)
+        c.position.y = height - 0.06
+        g.add(c)
+        height += 0.5
+      }
+      break
+    }
+    case 'starpeg': {
+      // 圓錐身體（底下一圈裙邊）＋脖子＋圓球頭
+      g.add(
+        solid(
+          geo('starbody', () =>
+            lathe([
+              [0, 0],
+              [0.86, 0],
+              [0.9, 0.08],
+              [0.78, 0.18],
+              [0.42, 0.95],
+              [0.3, 1.18],
+              [0.36, 1.26],
+              [0, 1.26],
+            ]),
+          ),
+          l.color,
+          'var(--color-ink)',
+          0.06,
+        ),
+      )
+      const head = solid(geo('starhead', () => new THREE.SphereGeometry(0.46, 28, 18)), l.color, 'var(--color-ink)', 0.06)
+      head.position.y = 1.6
+      g.add(head, shine(0.13, -0.16, 1.82, -0.16))
+      height = 2.06
+      break
+    }
+    case 'peg': {
+      // 插在孔裡的木頭棋釘：細脖子露一點，上面一顆圓圓的蘑菇頭
+      g.add(
+        solid(
+          geo('pegbody', () =>
+            lathe([
+              [0, 0],
+              [0.42, 0],
+              [0.42, 0.38],
+              [0.62, 0.48],
+              [0.92, 0.66],
+              [1, 0.86],
+              [0.94, 1.08],
+              [0.72, 1.3],
+              [0.4, 1.42],
+              [0, 1.45],
+            ]),
+          ),
+          l.color,
+          'var(--color-ink)',
+          0.06,
+        ),
+        shine(0.18, -0.3, 1.3, -0.3),
+      )
+      height = 1.45
       break
     }
     case 'pawn': {

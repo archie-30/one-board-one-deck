@@ -287,21 +287,21 @@ const quoridor: MatchDef<QuoridorState, QuoridorAct> = {
   resign: (s, side) => unwrap(applyQuoridor(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
-// ── 點格棋（難度＝棋盤大小：低 4、中 5、高 6 格；圍到格子同一個人再畫一條）──
+// ── 點格棋（不分難度：一律 6 × 6、最強的電腦；圍到格子同一個人再畫一條）──
 type DotsAct = Exclude<DotsAction, { type: 'resign' }> & { player: number }
 const dots: MatchDef<DotsState, DotsAct> = {
   ...board,
   undo: true,
-  deal: (_seed, o) => createDots(sizeOf(asCardLevel(o.difficulty))),
+  deal: () => createDots(sizeOf('high')),
   apply: (s, a) => unwrap(applyDots(s, a.type === 'line' ? { type: 'line', line: a.line } : { type: 'timeout' })),
   turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
   parse: (raw, side) => (isObj(raw) && raw.type === 'line' && isIdx(raw.line, lineCount(6)) ? { type: 'line', line: raw.line as number, player: side } : null),
-  bot(s, _id, o, rng) {
-    const [a, next] = chooseDotsAction(s, asCardLevel(o.difficulty), rng)
+  bot(s, _id, _o, rng) {
+    const [a, next] = chooseDotsAction(s, 'high', rng)
     return [a.type === 'line' ? { type: 'line', line: a.line, player: s.turn } : { type: 'timeout', player: s.turn }, next]
   },
   // 連吃時（剛圍到格子、同一個人再畫）快一點
-  think: (s, _id, o, r) => (s.last?.boxes.length && s.last.side === s.turn ? 380 + r * 220 : 700 + (asCardLevel(o.difficulty) === 'high' ? 300 : 0) + r * 500),
+  think: (s, _id, _o, r) => (s.last?.boxes.length && s.last.side === s.turn ? 380 + r * 220 : 1000 + r * 500),
   timeout: (side) => ({ type: 'timeout', player: side }),
   render: (_b, _a, a) => ({ pub: a }),
   start: (s) => s,

@@ -84,6 +84,8 @@ useScene3D(() => {
       side: 'var(--color-ink)',
       grain: 'paper' as const,
       key: String(props.flip),
+      // 一格一格凸起來的米白格子（牆就卡在格子之間的溝裡）
+      ridges: cells.map((i) => ({ x1: colOf(i) * S + 0.7, y1: rowOf(i) * S + S / 2, x2: (colOf(i) + 1) * S - 0.7, y2: rowOf(i) * S + S / 2, w: S - 1.4, h: 0.9, color: tone(i) })),
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-blue)')
         c.fillRect(-2, -2, N * S + 4, N * S + 4)

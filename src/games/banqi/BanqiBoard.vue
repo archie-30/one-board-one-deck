@@ -88,6 +88,10 @@ useScene3D(() => {
       rect: [-0.05, -0.05, COLS + 0.1, 4.1] as [number, number, number, number],
       thick: 0.42,
       grain: 'wood' as const,
+      ridges: [
+        ...Array.from({ length: COLS + 1 }, (_, x) => ({ x1: x, y1: 0, x2: x, y2: 4, w: 0.03, h: 0.025, color: 'var(--color-ink)' })),
+        ...Array.from({ length: 5 }, (_, y) => ({ x1: 0, y1: y, x2: COLS, y2: y, w: 0.03, h: 0.025, color: 'var(--color-ink)' })),
+      ],
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-yellow)')
         c.fillRect(-1, -1, COLS + 2, 6)
@@ -112,6 +116,7 @@ useScene3D(() => {
         x: cx(x.i),
         y: cy(x.i),
         r: 0.4,
+        from: props.lastMove && !props.lastMove.flip && props.lastMove.to === x.i ? `c${props.lastMove.from}` : undefined,
         look: x.up
           ? { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.42, ring: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)', text: nameOf(x.p!), textColor: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)' }
           : { k: 'disc' as const, top: 'var(--color-blue)', side: '#1c2f9e', h: 0.42, dash: 'var(--color-card)' },

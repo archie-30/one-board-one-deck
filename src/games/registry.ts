@@ -373,8 +373,8 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.dots.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./dots/DotsTutorial.vue')),
     component: defineAsyncComponent(() => import('./dots/DotsGame.vue')),
-    // 難度也決定棋盤大小：低 4 × 4、中 5 × 5、高 6 × 6
-    settings: [choice('difficulty', S.dots.settings.difficulty, 'mid'), timer()],
+    // 不分難度：一律 6 × 6、最強的電腦（使用者要的）
+    settings: [timer()],
   },
   {
     id: 'hex',
