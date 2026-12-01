@@ -22,10 +22,12 @@ import { chooseHexAction } from '../../../src/engine/hex/ai'
 import { applyHex, createHex, sizeOf as hexSize, type HexAction, type HexState } from '../../../src/engine/hex/rules'
 import { chooseJunqiAction } from '../../../src/engine/junqi/ai'
 import { applyJunqi, CELLS as JQ_CELLS, createJunqi, DEFAULT_LAYOUT, layoutProblem, publicInfo, viewFor as junqiView, type JunqiState, type MoveInfo, type Side as JunqiSide } from '../../../src/engine/junqi/rules'
+import { ABALONE_STYLE, chooseAbaloneAction } from '../../../src/engine/abalone/ai'
+import { applyAbalone, CELLS as AB_CELLS, createAbalone, type AbaloneState } from '../../../src/engine/abalone/rules'
 import { chooseMorrisAction } from '../../../src/engine/morris/ai'
 import { applyMorris, createMorris, POINTS, type MorrisAction, type MorrisState } from '../../../src/engine/morris/rules'
 import { chooseQuoridorAction } from '../../../src/engine/quoridor/ai'
-import { applyQuoridor, createQuoridor, W as QW, type QuoridorAction, type QuoridorState } from '../../../src/engine/quoridor/rules'
+import { applyQuoridor, createQuoridor, W as QW, type QuoridorAction, type QuoridorState, type Side as QSide } from '../../../src/engine/quoridor/rules'
 import { chooseStarMove } from '../../../src/engine/starcheckers/ai'
 import { applyStar, createStar, type StarAction, type StarState } from '../../../src/engine/starcheckers/rules'
 import { chooseXiangqiMove } from '../../../src/engine/xiangqi/ai'
@@ -263,10 +265,14 @@ const starcheckers: MatchDef<StarState, StarAct> = {
 
 // ── 步步為營 ──
 type QuoridorAct = Exclude<QuoridorAction, { type: 'resign' }> & { player: number }
+const four = (o: Options) => o.players === '4'
 const quoridor: MatchDef<QuoridorState, QuoridorAct> = {
   ...board,
+  // 4 人：4 個座位、不猜拳（0 號紅子先走）；悔棋要其他在場的真人都同意
+  seatsFor: (o) => (four(o) ? 4 : 2),
+  rpsFor: (o) => !four(o),
   undo: true,
-  deal: () => createQuoridor(),
+  deal: (_seed, o) => createQuoridor(four(o) ? 4 : 2),
   apply: (s, a) => unwrap(applyQuoridor(s, a)),
   turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
   parse(raw, side) {
@@ -284,24 +290,24 @@ const quoridor: MatchDef<QuoridorState, QuoridorAct> = {
   render: (_b, _a, a) => ({ pub: a }),
   start: (s) => s,
   reveal: (s) => s,
-  resign: (s, side) => unwrap(applyQuoridor(s, { type: 'resign', side: side as 0 | 1 })),
+  resign: (s, side) => unwrap(applyQuoridor(s, { type: 'resign', side: side as QSide })),
 }
 
-// ── 點格棋（難度＝棋盤大小：低 4、中 5、高 6 格；圍到格子同一個人再畫一條）──
+// ── 點格棋（不分難度：一律 6 × 6、最強的電腦；圍到格子同一個人再畫一條）──
 type DotsAct = Exclude<DotsAction, { type: 'resign' }> & { player: number }
 const dots: MatchDef<DotsState, DotsAct> = {
   ...board,
   undo: true,
-  deal: (_seed, o) => createDots(sizeOf(asCardLevel(o.difficulty))),
+  deal: () => createDots(sizeOf('high')),
   apply: (s, a) => unwrap(applyDots(s, a.type === 'line' ? { type: 'line', line: a.line } : { type: 'timeout' })),
   turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
   parse: (raw, side) => (isObj(raw) && raw.type === 'line' && isIdx(raw.line, lineCount(6)) ? { type: 'line', line: raw.line as number, player: side } : null),
-  bot(s, _id, o, rng) {
-    const [a, next] = chooseDotsAction(s, asCardLevel(o.difficulty), rng)
+  bot(s, _id, _o, rng) {
+    const [a, next] = chooseDotsAction(s, 'high', rng)
     return [a.type === 'line' ? { type: 'line', line: a.line, player: s.turn } : { type: 'timeout', player: s.turn }, next]
   },
   // 連吃時（剛圍到格子、同一個人再畫）快一點
-  think: (s, _id, o, r) => (s.last?.boxes.length && s.last.side === s.turn ? 380 + r * 220 : 700 + (asCardLevel(o.difficulty) === 'high' ? 300 : 0) + r * 500),
+  think: (s, _id, _o, r) => (s.last?.boxes.length && s.last.side === s.turn ? 380 + r * 220 : 1000 + r * 500),
   timeout: (side) => ({ type: 'timeout', player: side }),
   render: (_b, _a, a) => ({ pub: a }),
   start: (s) => s,
@@ -366,6 +372,32 @@ const morris: MatchDef<MorrisState, MorrisAct> = {
   resign: (s, side) => unwrap(applyMorris(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
+// ── 角力棋（動作：哪幾顆彈珠 cells、往哪個方向 dir；難度、開局擺法照房主）──
+type AbaloneAct = { type: 'move'; cells: number[]; dir: number; player: number } | { type: 'timeout'; player: number }
+const abalone: MatchDef<AbaloneState, AbaloneAct> = {
+  ...board,
+  undo: true,
+  deal: (_seed, o) => createAbalone(o.layout === 'belgian' ? 'belgian' : 'standard'),
+  apply: (s, a) => unwrap(applyAbalone(s, a.type === 'move' ? { type: 'move', cells: a.cells, dir: a.dir } : { type: 'timeout' })),
+  turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
+  parse(raw, side) {
+    if (!isObj(raw) || raw.type !== 'move' || !isIdx(raw.dir, 6)) return null
+    const cells = raw.cells
+    if (!Array.isArray(cells) || cells.length < 1 || cells.length > 3 || !cells.every((c) => isIdx(c, AB_CELLS))) return null
+    return { type: 'move', cells: cells as number[], dir: raw.dir as number, player: side }
+  },
+  bot(s, _id, o, rng) {
+    const [a, next] = chooseAbaloneAction(s, ABALONE_STYLE[asCardLevel(o.difficulty)], rng)
+    return [a && a.type === 'move' ? { ...a, player: s.turn } : { type: 'timeout', player: s.turn }, next]
+  },
+  think: (_s, _id, o, r) => 900 + (asCardLevel(o.difficulty) === 'high' ? 300 : 0) + r * 500,
+  timeout: (side) => ({ type: 'timeout', player: side }),
+  render: (_b, _a, a) => ({ pub: a }),
+  start: (s) => s,
+  reveal: (s) => s,
+  resign: (s, side) => unwrap(applyAbalone(s, { type: 'resign', side: side as 0 | 1 })),
+}
+
 // ── 軍棋（暗棋佈陣：每個人只知道自己的子；碰子的結果由伺服器算好送出去）──
 //   開局猜拳後先佈陣：先手先佈、後手再佈（都是「輪到」的那一方送；客戶端在等的時候就先擺好，輪到了馬上送）。
 //   佈陣大家只知道「佈好了」，陣形只有自己知道（own）。走子大家都看得到從哪到哪、結果（info），看不到是什麼子。
@@ -410,4 +442,4 @@ const junqi: MatchDef<JunqiState, JunqiAct> = {
   resign: (s, side) => unwrap(applyJunqi(s, { type: 'resign', side: side as JunqiSide })),
 }
 
-export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, junqi }
+export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, junqi, abalone }

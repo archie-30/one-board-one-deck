@@ -17,6 +17,12 @@ export type Look =
   | { k: 'chess'; kind: 'K' | 'Q' | 'R' | 'B' | 'N' | 'P'; light: boolean; face: 1 | -1 }
   /** 彈珠／圓珠 */
   | { k: 'ball'; color: string }
+  /** 西洋跳棋：邊緣有一圈刻紋、頂面一圈圈凸起的圓餅；王是兩顆疊起來、頂上一頂立體的皇冠 */
+  | { k: 'checker'; color: string; side: string; king?: boolean }
+  /** 星形跳棋（跳棋）：圓錐身體＋圓球頭的棋子 */
+  | { k: 'starpeg'; color: string }
+  /** 孔明棋：插在孔裡的木頭棋釘（細脖子＋圓圓的蘑菇頭） */
+  | { k: 'peg'; color: string }
   /** 步步為營的棋子：底座＋圓柱＋圓頭 */
   | { k: 'pawn'; color: string }
   /** 軍棋：方塊，頂面寫字或一顆星 */
@@ -42,6 +48,10 @@ export interface Piece {
   delay?: number
   /** 被吃掉時要怎麼消失：up 往上飄（預設）、sink 往下沉 */
   gone?: 'up' | 'sink'
+  /** 這顆棋子是從哪一顆（id）走過來的（上一步的起點）；沒給就照距離猜最近的同樣棋子 */
+  from?: string
+  /** 吃子特效：這顆棋子走過來時，這一步被吃掉的棋子被撞飛＋火花（象棋、西洋棋） */
+  hit?: boolean
 }
 
 /** 立在棋盤上的長條：點格棋畫好的線、步步為營的牆 */
@@ -107,6 +117,13 @@ export interface BoardLook {
   key?: string
   /** 表面的材質：木頭紋路 wood、紙 paper（預設 paper） */
   grain?: 'wood' | 'paper' | 'none'
+  /**
+   * 棋盤表面微微凸起的東西（細緻的高低起伏）：線、邊框、凸起的格子、立體的邊牆。
+   * 一段從 (x1, y1) 到 (x2, y2)、寬 w、高 h 的長條（棋盤座標）；edge＝加墨黑外框（像牆）
+   */
+  ridges?: { x1: number; y1: number; x2: number; y2: number; w: number; h: number; color: string; edge?: boolean }[]
+  /** 微微凸起的多邊形（棋盤座標的頂點、高 h）：例如步步為營四人時角落那格斜切一半兩種顏色 */
+  prisms?: { pts: [number, number][]; h: number; color: string }[]
 }
 
 export interface Scene3D {

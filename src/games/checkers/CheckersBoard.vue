@@ -90,6 +90,13 @@ useScene3D(() => {
       rect: [-0.05, -0.05, 8.1, 8.1] as [number, number, number, number],
       thick: 0.42,
       grain: 'paper' as const,
+      // 一圈凸起的邊框
+      ridges: [
+        { x1: -0.03, y1: -0.03, x2: 8.03, y2: -0.03, w: 0.07, h: 0.06, color: 'var(--color-ink)' },
+        { x1: -0.03, y1: 8.03, x2: 8.03, y2: 8.03, w: 0.07, h: 0.06, color: 'var(--color-ink)' },
+        { x1: -0.03, y1: -0.03, x2: -0.03, y2: 8.03, w: 0.07, h: 0.06, color: 'var(--color-ink)' },
+        { x1: 8.03, y1: -0.03, x2: 8.03, y2: 8.03, w: 0.07, h: 0.06, color: 'var(--color-ink)' },
+      ],
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-card)')
         c.fillRect(-1, -1, 10, 10)
@@ -107,7 +114,8 @@ useScene3D(() => {
           x: cx(i),
           y: cy(i),
           r: 0.4,
-          look: { k: 'disc' as const, top: red ? 'var(--color-red)' : '#2a2724', side: red ? '#b8340f' : '#141414', h: 0.36, ring: 'rgba(251,248,241,0.6)', crown: isKing(v), stack: isKing(v) ? 2 : 1 },
+          from: props.last && props.last.path[props.last.path.length - 1] === i ? `c${props.last.path[0]}` : undefined,
+          look: { k: 'checker' as const, color: red ? 'var(--color-red)' : '#2a2724', side: red ? '#b8340f' : '#141414', king: isKing(v) },
         }
       }),
     marks,

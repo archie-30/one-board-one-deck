@@ -28,6 +28,7 @@ import QuoridorCover from './covers/QuoridorCover.vue'
 import DotsCover from './covers/DotsCover.vue'
 import HexCover from './covers/HexCover.vue'
 import MorrisCover from './covers/MorrisCover.vue'
+import AbaloneCover from './covers/AbaloneCover.vue'
 import JunqiCover from './covers/JunqiCover.vue'
 import PegsCover from './covers/PegsCover.vue'
 import NinetyNineCover from './covers/NinetyNineCover.vue'
@@ -360,7 +361,7 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.quoridor.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./quoridor/QuoridorTutorial.vue')),
     component: defineAsyncComponent(() => import('./quoridor/QuoridorGame.vue')),
-    settings: [level(), toggle('doubleTap', S.quoridor.settings.doubleTap, false, { group: 'other', live: true }), timer()],
+    settings: [level(), choice('players', S.quoridor.settings.players, '2'), toggle('doubleTap', S.quoridor.settings.doubleTap, false, { group: 'other', live: true }), timer()],
   },
   {
     id: 'dots',
@@ -373,8 +374,8 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.dots.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./dots/DotsTutorial.vue')),
     component: defineAsyncComponent(() => import('./dots/DotsGame.vue')),
-    // 難度也決定棋盤大小：低 4 × 4、中 5 × 5、高 6 × 6
-    settings: [choice('difficulty', S.dots.settings.difficulty, 'mid'), timer()],
+    // 不分難度：一律 6 × 6、最強的電腦（使用者要的）
+    settings: [timer()],
   },
   {
     id: 'hex',
@@ -431,7 +432,19 @@ export const GAMES: GameDef[] = [
     component: defineAsyncComponent(() => import('./pegs/PegsGame.vue')),
     settings: [],
   },
-
+  {
+    id: 'abalone',
+    category: 'board',
+    name: S.abalone.name,
+    summary: S.abalone.summary,
+    players: S.abalone.players,
+    cover: AbaloneCover,
+    tags: S.abalone.tags,
+    rulesIntro: withTimer(S.abalone.rules, [...TR.board]),
+    tutorial: defineAsyncComponent(() => import('./abalone/AbaloneTutorial.vue')),
+    component: defineAsyncComponent(() => import('./abalone/AbaloneGame.vue')),
+    settings: [choice('difficulty', S.abalone.settings.difficulty, 'mid'), choice('layout', S.abalone.settings.layout, 'standard'), timer()],
+  },
 ]
 
 export const getGame = (id: string): GameDef => GAMES.find((g) => g.id === id) ?? GAMES[0]
@@ -439,5 +452,7 @@ export const gamesIn = (category: GameCategory): GameDef[] => GAMES.filter((g) =
 
 /** 這個玩法幾個人玩（連線房間的座位數） */
 export const seatsOf = (g: GameDef): number => g.seats ?? (g.category === 'cards' ? 4 : 2)
+/** 照規則設定的人數（步步為營可以選 4 人；跟伺服器 games.ts 的 seatsFor 一致） */
+export const seatsWith = (g: GameDef, options?: Record<string, string | boolean> | null): number => (g.id === 'quoridor' && options?.players === '4' ? 4 : seatsOf(g))
 /** 可以連線對戰的玩法（單人的接龍不行） */
 export const onlineGames = (category: GameCategory): GameDef[] => gamesIn(category).filter((g) => seatsOf(g) > 1)

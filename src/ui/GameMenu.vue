@@ -7,6 +7,7 @@ import { S } from '@/data/strings'
 import type { GameDef } from '@/games/types'
 import Btn from './Btn.vue'
 import Dialog from './Dialog.vue'
+import MenuPage from './MenuPage.vue'
 import RulesBody from './RulesBody.vue'
 import RuleOptions from './RuleOptions.vue'
 import AppSettings from '@/screens/AppSettings.vue'
@@ -109,18 +110,11 @@ const label = computed(() => {
   const choice = def.choices?.find((c) => c.value === value)
   return choice ? S.common.gameLevel(props.game.name, choice.label) : props.game.name
 })
-const view = computed(() => (showRules.value ? 'rules' : showOptions.value ? 'options' : 'menu'))
 </script>
 
 <template>
-  <Dialog :open="open" :title="showRules ? S.rules.title : showOptions ? S.gameSettings.title : S.common.paused" :label="label" wide cover @close="emit('close')">
-    <Transition name="view" mode="out-in">
-    <RulesBody v-if="view === 'rules'" key="rules" :game="game" :options="options" />
-    <div v-else-if="view === 'options'" key="options">
-      <p class="mb-[0.3rem] text-[0.78rem] text-ink-2">{{ S.gameSettings.liveNote }}</p>
-      <RuleOptions :game="game" :values="options" lock-unsafe @set="setOption" />
-    </div>
-    <div v-else key="menu" class="menu pt-[0.3rem]">
+  <Dialog :open="open" :title="S.common.paused" :label="label" wide cover @close="emit('close')">
+    <div class="menu pt-[0.3rem]">
       <Btn class="wide-row" tone="red" icon="play" block arrow @click="emit('close')">{{ S.common.resume }}</Btn>
       <Btn icon="book" block arrow @click="showRules = true">{{ S.lobby.rules }}</Btn>
       <Btn v-if="hasOptions" class="" icon="pencil" block arrow @click="showOptions = true">{{ S.lobby.settings }}</Btn>
@@ -131,11 +125,15 @@ const view = computed(() => (showRules.value ? 'rules' : showOptions.value ? 'op
       <!-- 連線對戰不能保存進度 -->
       <Btn v-if="canSave && !online.room" tone="yellow" icon="check" block arrow @click="emit('saveExit')">{{ S.common.saveExit }}</Btn>
     </div>
-    </Transition>
-    <template v-if="showRules || showOptions" #actions>
-      <Btn icon="back" size="sm" @click="(showRules = false), (showOptions = false)">{{ showOptions && optChanged ? S.common.saveBack : S.common.back }}</Btn>
-    </template>
   </Dialog>
+  <!-- 規則說明、規則設定：整個畫面的一頁（使用者要的），關掉回到暫停選單 -->
+  <MenuPage :open="open && showRules" :title="S.rules.title" :label="game.name" :back="S.common.back" @close="showRules = false">
+    <RulesBody :game="game" :options="options" />
+  </MenuPage>
+  <MenuPage :open="open && showOptions" :title="S.gameSettings.title" :label="game.name" :back="optChanged ? S.common.saveBack : S.common.back" @close="showOptions = false">
+    <p class="mb-[0.3rem] text-[0.78rem] text-ink-2">{{ S.gameSettings.liveNote }}</p>
+    <div class="max-w-[46rem]"><RuleOptions :game="game" :values="options" lock-unsafe @set="setOption" /></div>
+  </MenuPage>
   <AppSettings :open="settingsOpen" @close="settingsOpen = false" />
 </template>
 

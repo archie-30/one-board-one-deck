@@ -89,7 +89,7 @@ useScene3D(() => {
         }
       },
     },
-    pieces: HOLES.filter((at) => props.pegs[at]).map((at) => ({ id: `p${at}`, x: x(at), y: y(at), r: R * 0.92, lift: props.selected === at ? 0.8 : 0, look: { k: 'ball' as const, color: 'var(--color-red)' } })),
+    pieces: HOLES.filter((at) => props.pegs[at]).map((at) => ({ id: `p${at}`, x: x(at), y: y(at), r: R * 0.92, from: props.fx && !props.fx.back && props.fx.to === at ? `p${props.fx.from}` : props.fx?.back && props.fx.from === at ? `p${props.fx.to}` : undefined, lift: props.selected === at ? 0.8 : 0, look: { k: 'peg' as const, color: 'var(--color-red)' } })),
     marks,
   }
 })

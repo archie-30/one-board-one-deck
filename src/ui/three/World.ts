@@ -3,6 +3,7 @@
 // 相機：繞著棋盤中心轉（傾斜 tilt、旋轉 spin、遠近 zoom）；「平放」＝正上方往下看、大小剛好跟 2D 棋盤一樣（切換時接得起來）。
 import * as THREE from 'three'
 import { flatMat, lookKey, makeBar, makePiece, markGeo, toon } from './models'
+import { cssColor } from './useScene'
 import type { Bar, BoardLook, Mark, Piece, Scene3D } from './types'
 
 export interface View {
@@ -38,6 +39,8 @@ interface Anim {
   arc: number
   done?: () => void
   sink?: boolean
+  /** 被吃子撞飛（翻滾著飛出去） */
+  knock?: boolean
 }
 
 const easeOut = (x: number) => 1 - (1 - x) ** 3
@@ -69,6 +72,8 @@ export class World {
   private bars = new Map<string, { obj: THREE.Group; key: string; born: number }>()
   private marks: { mesh: THREE.Mesh; pulse: boolean; base: number; alpha: number }[] = []
   private dying: Live[] = []
+  /** 吃子的火花（還沒開始的 obj 是 null） */
+  private sparks: { t0: number; pos: THREE.Vector3; scale: number; obj: THREE.Group | null; parts?: { m: THREE.Mesh; v: THREE.Vector3; r: THREE.Vector3 }[]; ring?: THREE.Mesh }[] = []
   /** 棋盤座標 → 畫布 css px（每次換場景時算） */
   toPx: (x: number, y: number) => [number, number] = (x, y) => [x, y]
   /** 棋盤座標的 1 單位＝幾個 css px */
@@ -196,47 +201,59 @@ export class World {
     this.camera.rotation.set(-e, s, 0, 'YXZ')
     this.camera.updateMatrixWorld()
   }
-  /** 這個角度下，棋盤（加上棋子的高度）剛好放得下、置中的距離與中心 */
+  /** 預設要把棋盤放進畫布的哪一塊（畫布 css px）；沒給就是整張畫布。畫布鋪滿整個對局畫面，棋盤預設照原本棋盤那一格的大小擺 */
+  focus: { x: number; y: number; w: number; h: number } | null = null
+  /** 這個角度下，棋盤（加上棋子的高度）剛好放得進 focus、置中的距離與中心 */
   private fitFor(elev: number, spin: number) {
     const b = this.boardBox
     if (b.isEmpty()) return { d: this.flatDist(), c: new THREE.Vector3(0, this.top, 0) }
+    const f = this.focus ?? { x: 0, y: 0, w: this.W, h: this.H }
+    // focus 在 NDC（-1～1）裡的範圍
+    const fx0 = (f.x / this.W) * 2 - 1
+    const fx1 = ((f.x + f.w) / this.W) * 2 - 1
+    const fy0 = 1 - ((f.y + f.h) / this.H) * 2
+    const fy1 = 1 - (f.y / this.H) * 2
+    const fw = (fx1 - fx0) * 0.95
+    const fh = (fy1 - fy0) * 0.93
     const pts: THREE.Vector3[] = []
     const hy = this.top + (b.max.x - b.min.x) * 0.09
     for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) for (const y of [0, hy]) pts.push(new THREE.Vector3(x, y, z))
-    let c = new THREE.Vector3(0, this.top, 0)
-    let lo = 0.5
-    let hi = 200
-    for (let pass = 0; pass < 2; pass++) {
-      lo = 0.5
-      hi = 200
-      for (let i = 0; i < 26; i++) {
-        const mid = (lo + hi) / 2
-        this.place(elev, spin, mid, c)
-        const ok = pts.every((p) => {
-          const q = p.clone().project(this.camera)
-          return Math.abs(q.x) <= 0.96 && Math.abs(q.y) <= 0.94 && q.z < 1
-        })
-        if (ok) hi = mid
-        else lo = mid
-      }
-      // 置中：看到的上下左右多出來的一半往回移
-      this.place(elev, spin, hi, c)
-      let x0 = 1
-      let x1 = -1
-      let y0 = 1
-      let y1 = -1
+    const bounds = () => {
+      let x0 = Infinity
+      let x1 = -Infinity
+      let y0 = Infinity
+      let y1 = -Infinity
+      let behind = false
       for (const p of pts) {
         const q = p.clone().project(this.camera)
+        if (q.z >= 1) behind = true
         x0 = Math.min(x0, q.x)
         x1 = Math.max(x1, q.x)
         y0 = Math.min(y0, q.y)
         y1 = Math.max(y1, q.y)
       }
+      return { x0, x1, y0, y1, behind }
+    }
+    let c = new THREE.Vector3(0, this.top, 0)
+    let hi = 200
+    for (let pass = 0; pass < 3; pass++) {
+      let lo = 0.5
+      hi = 200
+      for (let i = 0; i < 26; i++) {
+        const mid = (lo + hi) / 2
+        this.place(elev, spin, mid, c)
+        const q = bounds()
+        if (!q.behind && q.x1 - q.x0 <= fw && q.y1 - q.y0 <= fh) hi = mid
+        else lo = mid
+      }
+      // 置中到 focus 的中心
+      this.place(elev, spin, hi, c)
+      const q = bounds()
       const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
       const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
       const halfH = hi * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
       const halfW = halfH * this.camera.aspect
-      c = c.clone().add(right.multiplyScalar(((x0 + x1) / 2) * halfW)).add(up.multiplyScalar(((y0 + y1) / 2) * halfH))
+      c = c.clone().add(right.multiplyScalar(((q.x0 + q.x1) / 2 - (fx0 + fx1) / 2) * halfW)).add(up.multiplyScalar(((q.y0 + q.y1) / 2 - (fy0 + fy1) / 2) * halfH))
     }
     return { d: hi, c }
   }
@@ -247,7 +264,7 @@ export class World {
     this.dirty = true
     this.toPx = toPx
     this.pxPerUnit = pxPerUnit
-    const bk = `${s.board.key ?? ''}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
+    const bk = `${s.board.key ?? ''}|${s.board.ridges?.length ?? 0}|${s.board.prisms?.length ?? 0}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
     if (bk !== this.boardKey) {
       this.boardKey = bk
       this.buildBoard(s.board)
@@ -332,6 +349,8 @@ export class World {
     board.castShadow = true
     board.receiveShadow = true
     this.boardGroup.add(board)
+    this.buildRidges(b)
+    this.buildPrisms(b)
     // 墊在底下、往右下偏的墨黑底座（2D 的實心偏移陰影做成實體）
     const slab = new THREE.Mesh(make(this.top * 0.55), toon('var(--color-ink)'))
     const off = this.u(1) * 0 + (maxX - minX) * 0.012
@@ -352,6 +371,61 @@ export class World {
     cam.far = R * 4
     cam.updateProjectionMatrix()
     this.catcher.position.y = 0
+  }
+
+  /** 棋盤表面微微凸起的線、邊框、格子、邊牆：同顏色的合成一個 InstancedMesh（幾百段也不慢） */
+  private buildRidges(b: BoardLook) {
+    const list = b.ridges ?? []
+    if (!list.length) return
+    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
+    const groups = new Map<string, typeof list>()
+    for (const r of list) {
+      const k = `${r.color}|${r.edge ? 1 : 0}`
+      if (!groups.has(k)) groups.set(k, [])
+      groups.get(k)!.push(r)
+    }
+    const m4 = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const outline = new THREE.MeshBasicMaterial({ color: new THREE.Color().setStyle(cssColor('var(--color-ink)'), THREE.SRGBColorSpace), side: THREE.BackSide })
+    const up = new THREE.Vector3(0, 1, 0)
+    for (const [k, rs] of groups) {
+      const edge = k.endsWith('|1')
+      // 有外框的（牆）：另外放一個稍微大一圈、只畫背面的墨黑方塊當外框（不能用推法線的外框：長條拉長後框會變粗）
+      const passes: [THREE.Material, number][] = [[toon(rs[0].color), 0]]
+      if (edge) passes.unshift([outline, Math.max(0.025, this.u(0.35))])
+      for (const [mat, d] of passes) {
+        const inst = new THREE.InstancedMesh(box, mat, rs.length)
+        rs.forEach((r, i) => {
+          const a = this.at(r.x1, r.y1)
+          const c = this.at(r.x2, r.y2)
+          const len = Math.max(a.distanceTo(c), 1e-4) + (edge ? this.u(r.w) : 0)
+          q.setFromAxisAngle(up, -Math.atan2(c.z - a.z, c.x - a.x))
+          m4.compose(a.clone().add(c).multiplyScalar(0.5).setY(this.top - 0.002 - d), q, new THREE.Vector3(len + 2 * d, this.u(r.h) + 2 * d, this.u(r.w) + 2 * d))
+          inst.setMatrixAt(i, m4)
+        })
+        inst.castShadow = edge && !d
+        inst.receiveShadow = true
+        this.boardGroup.add(inst)
+      }
+    }
+  }
+
+  /** 微微凸起的多邊形：外形擠出高度（只有幾塊，不用合成） */
+  private buildPrisms(b: BoardLook) {
+    for (const pr of b.prisms ?? []) {
+      const shape = new THREE.Shape()
+      pr.pts.forEach(([x, y], i) => {
+        const w = this.at(x, y)
+        // 擠出方向是 z；轉 -90 度後 (x, y, z) → (x, z, -y)：形狀的 y 放 -z
+        if (i) shape.lineTo(w.x, -w.z)
+        else shape.moveTo(w.x, -w.z)
+      })
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: this.u(pr.h), bevelEnabled: false }).rotateX(-Math.PI / 2)
+      const mesh = new THREE.Mesh(geo, toon(pr.color))
+      mesh.position.y = this.top - 0.002
+      mesh.receiveShadow = true
+      this.boardGroup.add(mesh)
+    }
   }
 
   /** 把棋盤表面畫到一張圖上：遊戲自己的畫法＋紋路（木頭的細紋或紙的顆粒） */
@@ -420,6 +494,7 @@ export class World {
     const gone: Live[] = []
     for (const [id, l] of this.live) if (!next.has(id)) gone.push(l)
     const added: Piece[] = []
+    const changed: [Live, Piece, string][] = []
     for (const p of list) {
       const l = this.live.get(p.id)
       if (!l) {
@@ -427,37 +502,70 @@ export class World {
         continue
       }
       const key = lookKey(p.look)
-      if (key !== l.look) {
-        // 同一格換了樣子：黑白棋翻面、暗棋翻開、升王
-        this.turnOver(l, p, key)
-      } else this.moveTo(l, p)
+      if (key !== l.look) changed.push([l, p, key])
+      else this.moveTo(l, p)
     }
-    // 不見的、新出現的：一樣的棋子配對成「移動」（照距離挑最近的）
-    for (const p of [...added]) {
-      const key = lookKey(p.look)
-      let best = -1
-      let bd = Infinity
-      const to = this.at(p.x, p.y)
-      gone.forEach((l, i) => {
-        if (l.look !== key) return
-        const d = l.pos.distanceTo(to)
-        if (d < bd) {
-          bd = d
-          best = i
-        }
-      })
-      if (best >= 0) {
-        const l = gone.splice(best, 1)[0]
-        this.live.delete(l.piece.id)
-        l.obj.userData.id = p.id
-        this.live.set(p.id, l)
-        this.moveTo(l, p)
-        added.splice(added.indexOf(p), 1)
+    /** 從不見的棋子裡找這顆是從哪來的：有給 from 就照 from，不然挑最近的同樣棋子 */
+    const source = (p: Piece, key: string) => {
+      let best = p.from ? gone.findIndex((l) => l.piece.id === p.from && l.look === key) : -1
+      if (best < 0) {
+        let bd = Infinity
+        const to = this.at(p.x, p.y)
+        gone.forEach((l, i) => {
+          if (l.look !== key) return
+          const d = l.pos.distanceTo(to)
+          if (d < bd) {
+            bd = d
+            best = i
+          }
+        })
       }
+      return best >= 0 ? gone.splice(best, 1)[0] : null
     }
-    for (const l of gone) this.remove(l)
+    const take = (src: Live, p: Piece) => {
+      this.live.delete(src.piece.id)
+      src.obj.userData.id = p.id
+      this.live.set(p.id, src)
+      this.moveTo(src, p)
+    }
+    // 走過來的棋子（照 from 先配，免得孔明棋跳過的那顆被當成走過去的）
+    let mover: Live | null = null
+    const byFrom = [...added].sort((a, b) => Number(!a.from) - Number(!b.from))
+    for (const p of byFrom) {
+      const src = source(p, lookKey(p.look))
+      if (!src) continue
+      take(src, p)
+      added.splice(added.indexOf(p), 1)
+      if (p.hit) mover = src
+    }
+    // 同一格換了樣子：有同樣子的棋子不見了＝吃子（那顆走過來、原本的被吃掉）；不然是翻面、翻開、升王
+    const captured: Live[] = []
+    for (const [l, p, key] of changed) {
+      const src = gone.length ? source(p, key) : null
+      if (src) {
+        this.live.delete(l.piece.id)
+        captured.push(l)
+        take(src, p)
+        if (p.hit) mover = src
+      } else this.turnOver(l, p, key)
+    }
+    captured.push(...gone)
+    for (const l of captured) {
+      if (mover && mover.anim?.kind === 'move' && !this.reduce) this.knock(l, mover.anim.t0 + mover.anim.ms * 0.86)
+      else this.remove(l)
+    }
     for (const p of added) this.add(p)
   }
+  /** 吃子特效：棋子被撞飛（往外翻滾著飛起來、淡掉）＋火花＋地上一圈衝擊波 */
+  private knock(l: Live, at: number) {
+    this.live.delete(l.piece.id)
+    const from = l.obj.position.clone()
+    const dir = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize()
+    l.anim = { kind: 'gone', t0: at, ms: 620, from, to: from.clone().add(dir.multiplyScalar(l.scale * 3.2)), arc: l.scale * 3, knock: true }
+    this.dying.push(l)
+    this.sparks.push({ t0: at, pos: from.clone(), scale: l.scale, obj: null })
+  }
+
   private add(p: Piece) {
     const obj = makePiece(p.look)
     obj.userData.id = p.id
@@ -620,6 +728,7 @@ export class World {
       const c = this.at(b.x2, b.y2)
       const len = a.distanceTo(c) + this.u(b.w)
       e.obj.position.copy(a.clone().add(c).multiplyScalar(0.5))
+      e.obj.userData.baseY = e.obj.position.y
       e.obj.rotation.y = -Math.atan2(c.z - a.z, c.x - a.x)
       e.obj.userData.size = new THREE.Vector3(len, this.u(b.h), this.u(b.w))
       e.obj.scale.copy(e.obj.userData.size)
@@ -687,13 +796,24 @@ export class World {
       this.step(l, t)
     }
     if (this.marks.some((m) => m.pulse)) moving = true
-    for (const e of this.bars.values()) if (e.born && t - e.born < 400) moving = true
+    for (const e of this.bars.values()) if (e.born && t - e.born < 560) moving = true
     this.dying = this.dying.filter((l) => {
       const a = l.anim!
       const x = Math.min(1, Math.max(0, (t - a.t0) / a.ms))
       const e = easeOut(x)
-      l.obj.position.copy(a.from).add(new THREE.Vector3(0, (a.sink ? -0.6 : 1.4) * l.scale * e, 0))
-      l.obj.scale.setScalar(l.scale * (1 - 0.5 * e))
+      if (a.knock) {
+        // 被撞飛：先被壓一下，再往外翻滾著拋起來、落下時淡掉
+        if (t < a.t0) return true
+        const squash = x < 0.12 ? Math.sin((x / 0.12) * Math.PI) * 0.35 : 0
+        l.obj.position.lerpVectors(a.from, a.to, x)
+        l.obj.position.y += Math.sin(Math.PI * Math.min(1, x * 1.15)) * a.arc
+        l.obj.rotation.set(x * 7, 0, x * 5)
+        l.obj.scale.set(l.scale * (1 + squash), l.scale * (1 - squash) * (1 - 0.35 * x), l.scale * (1 + squash))
+      } else {
+        l.obj.position.copy(a.from).add(new THREE.Vector3(0, (a.sink ? -0.6 : 1.4) * l.scale * e, 0))
+        l.obj.scale.setScalar(l.scale * (1 - 0.5 * e))
+      }
+      const fade = a.knock ? Math.max(0, (x - 0.55) / 0.45) : e
       l.obj.traverse((o) => {
         const m = o as THREE.Mesh
         if (m.isMesh) {
@@ -703,7 +823,7 @@ export class World {
             m.material = mm
             m.userData.fadeMat = true
           }
-          ;(m.material as THREE.Material).opacity = 1 - e
+          ;(m.material as THREE.Material).opacity = 1 - fade
         }
       })
       if (x >= 1) {
@@ -712,6 +832,8 @@ export class World {
       }
       return true
     })
+    if (this.sparks.length) moving = true
+    this.sparks = this.sparks.filter((sp) => this.stepSpark(sp, t))
     const pulse = 1 + Math.sin(t / 190) * 0.08
     for (const m of this.marks) {
       if (!m.pulse) continue
@@ -720,10 +842,12 @@ export class World {
     }
     for (const e of this.bars.values()) {
       if (!e.born) continue
-      const x = Math.min(1, (t - e.born) / 360)
+      // 從地板（棋盤裡面）浮上來：整道牆從棋盤表面底下升起，到頂稍微衝過頭再落定
+      const x = Math.min(1, (t - e.born) / 520)
       const s = e.obj.userData.size as THREE.Vector3
-      const k = x < 1 ? 1 + 0.35 * (1 - easeOut(x)) : 1
-      e.obj.scale.set(s.x * k, s.y * (x < 1 ? easeOut(x) : 1), s.z * k)
+      const rise = x < 1 ? 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2 : 1
+      e.obj.scale.copy(s)
+      e.obj.position.y = (e.obj.userData.baseY as number) - s.y * (1 - rise)
     }
     return moving
   }
@@ -796,6 +920,51 @@ export class World {
       l.obj.rotation.x = 0
       a.done?.()
     }
+  }
+
+  /** 一次吃子的火花：一圈黃色、朱紅、墨黑的小碎片往外噴、受重力掉下來；地上一圈衝擊波往外擴散淡掉 */
+  private stepSpark(sp: (typeof this.sparks)[number], t: number): boolean {
+    if (t < sp.t0) return true
+    const k = (t - sp.t0) / 700
+    if (!sp.obj) {
+      const g = new THREE.Group()
+      const parts: { m: THREE.Mesh; v: THREE.Vector3; r: THREE.Vector3 }[] = []
+      const colors = ['var(--color-yellow)', 'var(--color-yellow)', 'var(--color-red)', 'var(--color-ink)']
+      const geo = new THREE.BoxGeometry(1, 1, 1)
+      for (let i = 0; i < 16; i++) {
+        const m = new THREE.Mesh(geo, flatMat(colors[i % colors.length]))
+        const s = sp.scale * (0.14 + Math.random() * 0.16)
+        m.scale.set(s, s * 0.5, s)
+        const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3
+        const sp0 = sp.scale * (4 + Math.random() * 3)
+        parts.push({ m, v: new THREE.Vector3(Math.cos(a) * sp0, sp.scale * (5 + Math.random() * 4), Math.sin(a) * sp0), r: new THREE.Vector3(Math.random() * 9, Math.random() * 9, 0) })
+        g.add(m)
+      }
+      const ring = new THREE.Mesh(markGeo('ring'), flatMat('var(--color-yellow)', 0.9))
+      ring.rotation.x = -Math.PI / 2
+      ring.position.y = 0.01
+      g.add(ring)
+      g.position.copy(sp.pos)
+      this.scene.add(g)
+      sp.obj = g
+      sp.parts = parts
+      sp.ring = ring
+    }
+    const tt = Math.min(1, k) * 0.7
+    for (const p of sp.parts!) {
+      p.m.position.set(p.v.x * tt, Math.max(0, p.v.y * tt - sp.scale * 18 * tt * tt), p.v.z * tt)
+      p.m.rotation.set(p.r.x * tt, p.r.y * tt, 0)
+      ;(p.m.material as THREE.MeshBasicMaterial).opacity = 1 - k
+    }
+    const r = sp.scale * (1 + 2.6 * easeOut(Math.min(1, k * 1.4)))
+    sp.ring!.scale.set(r, r, 1)
+    ;(sp.ring!.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.max(0, 1 - k * 1.4)
+    if (k >= 1) {
+      this.scene.remove(sp.obj!)
+      sp.obj!.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose?.())
+      return false
+    }
+    return true
   }
 
   /** 棋盤座標的點現在在畫布上的哪裡（css px，棋盤表面上；h＝離表面多高） */

@@ -80,6 +80,10 @@ useScene3D(() => ({
     round: 0.6,
     thick: 6,
     grain: 'paper',
+    ridges: Array.from({ length: N + 1 }, (_, i) => [
+      { x1: PAD, y1: PAD + i * CELL, x2: total - PAD, y2: PAD + i * CELL, w: 0.55, h: 0.4, color: 'var(--color-ink)' },
+      { x1: PAD + i * CELL, y1: PAD, x2: PAD + i * CELL, y2: total - PAD, w: 0.55, h: 0.4, color: 'var(--color-ink)' },
+    ]).flat(),
     paint: (c) => {
       c.fillStyle = '#2e8b57'
       c.fillRect(0, 0, total, total)

@@ -1,6 +1,8 @@
-// 步步為營（Quoridor，雙人）：9 × 9 棋盤，每人一顆棋子、10 道牆。
+// 步步為營（Quoridor）：9 × 9 棋盤，每人一顆棋子；雙人每人 10 道牆，四人（正式的四人玩法）每人 5 道牆。
 // 規則（正式規則）：
 //   - 0 號從下面中間（第 8 列第 4 行）出發，要走到最上面一列；1 號從上面中間出發，要走到最下面一列。先到的人贏。
+//   - 四人：2 號從左邊中間出發、要走到最右邊一行；3 號從右邊中間出發、要走到最左邊一行。
+//     輪流順序是順時針（下 0 → 左 2 → 上 1 → 右 3）。跳過棋子時後面又是棋子（或牆、邊界）就改斜跳；一次只能跳過一顆。先到的人贏，遊戲結束。
 //   - 每一步二選一：走棋子（上下左右一格，不能穿牆），或放一道牆（長兩格，擋在格子之間）。
 //   - 兩顆棋子面對面（中間沒有牆）時，可以跳過對方落在他後面；後面有牆或是邊界就改成斜跳到對方的左邊或右邊（那一邊也不能有牆）。
 //   - 牆不能跟別的牆重疊或交叉（十字），也不能把任何一方完全堵死：放完之後兩個人都還要有路走到終點。
@@ -17,20 +19,27 @@ export const CELLS = N * N
 /** 牆的交叉點：一邊 8 個 */
 export const W = N - 1
 export const WALLS_EACH = 10
+/** 四人時每人幾道牆（正式規則） */
+export const WALLS_EACH_4 = 5
 /** 雙方合計走滿這麼多步還沒人到：和棋 */
 export const MAX_PLIES = 200
 
-export type Side = 0 | 1
+export type Side = 0 | 1 | 2 | 3
 export type Orient = 'h' | 'v'
 
 export interface QuoridorState {
-  /** 兩顆棋子在哪一格（列 × 9 + 行） */
-  pawns: [number, number]
+  /** 幾個人（2 或 4；舊存檔沒有＝2） */
+  players?: 2 | 4
+  /** 每顆棋子在哪一格（列 × 9 + 行），照座位編號 */
+  pawns: number[]
   /** 橫牆、直牆：交叉點（列 × 8 + 行）有沒有牆 */
   h: boolean[]
   v: boolean[]
+  /** 每道牆是誰放的（-1＝沒有；畫面照放的人上色；舊存檔沒有） */
+  hBy?: number[]
+  vBy?: number[]
   /** 每個人還剩幾道牆 */
-  wallsLeft: [number, number]
+  wallsLeft: number[]
   turn: Side
   status: 'playing' | 'goal' | 'resigned' | 'limit'
   winner: Side | null
@@ -49,15 +58,35 @@ export type QuoridorError = 'over' | 'illegal' | 'noWalls' | 'overlap' | 'blocks
 export const rowOf = (i: number) => Math.floor(i / N)
 export const colOf = (i: number) => i % N
 export const cellAt = (r: number, c: number) => r * N + c
+/** 雙人用：終點那一列（2、3 號是終點那一行，見 isGoal） */
 export const goalRow = (s: Side) => (s === 0 ? 0 : N - 1)
+/** side 的終點：0 號最上面一列、1 號最下面一列、2 號最右邊一行、3 號最左邊一行 */
+export const isGoal = (side: Side, cell: number) =>
+  side === 0 ? rowOf(cell) === 0 : side === 1 ? rowOf(cell) === N - 1 : side === 2 ? colOf(cell) === N - 1 : colOf(cell) === 0
+/** side 終點的 9 格 */
+export const goalCells = (side: Side) => Array.from({ length: N }, (_, k) => (side === 0 ? cellAt(0, k) : side === 1 ? cellAt(N - 1, k) : side === 2 ? cellAt(k, N - 1) : cellAt(k, 0)))
+export const playersOf = (s: Pick<QuoridorState, 'players'>) => s.players ?? 2
+/** 座位：雙人 0、1；四人照順時針 0（下）→ 2（左）→ 1（上）→ 3（右） */
+export const sidesOf = (s: Pick<QuoridorState, 'players'>): Side[] => (playersOf(s) === 4 ? [0, 2, 1, 3] : [0, 1])
+/** 下一個輪到誰 */
+export function nextSide(s: Pick<QuoridorState, 'players'>, side: Side): Side {
+  const order = sidesOf(s)
+  return order[(order.indexOf(side) + 1) % order.length]
+}
+/** 對手們 */
+export const opponents = (s: Pick<QuoridorState, 'players'>, side: Side) => sidesOf(s).filter((x) => x !== side)
 const other = (s: Side): Side => (s === 0 ? 1 : 0)
 
-export function createQuoridor(): QuoridorState {
+export function createQuoridor(players: 2 | 4 = 2): QuoridorState {
+  const four = players === 4
   return {
-    pawns: [cellAt(N - 1, 4), cellAt(0, 4)],
+    players,
+    pawns: four ? [cellAt(N - 1, 4), cellAt(0, 4), cellAt(4, 0), cellAt(4, N - 1)] : [cellAt(N - 1, 4), cellAt(0, 4)],
     h: Array(W * W).fill(false),
     v: Array(W * W).fill(false),
-    wallsLeft: [WALLS_EACH, WALLS_EACH],
+    hBy: Array(W * W).fill(-1),
+    vBy: Array(W * W).fill(-1),
+    wallsLeft: four ? [WALLS_EACH_4, WALLS_EACH_4, WALLS_EACH_4, WALLS_EACH_4] : [WALLS_EACH, WALLS_EACH],
     turn: 0,
     status: 'playing',
     winner: null,
@@ -110,8 +139,7 @@ export function openNeighbors(w: Walls, i: number): number[] {
 export function distMap(w: Walls, side: Side): number[] {
   const d = Array(CELLS).fill(Infinity)
   const q: number[] = []
-  for (let c = 0; c < N; c++) {
-    const g = cellAt(goalRow(side), c)
+  for (const g of goalCells(side)) {
     d[g] = 0
     q.push(g)
   }
@@ -128,12 +156,11 @@ export function distMap(w: Walls, side: Side): number[] {
 }
 /** 從終點往回找，找到 cell 就停：cell 到 side 的終點最少幾步（只看牆）；走不到是 Infinity */
 export function distTo(w: Walls, side: Side, cell: number): number {
-  if (rowOf(cell) === goalRow(side)) return 0
+  if (isGoal(side, cell)) return 0
   const d = new Int16Array(CELLS).fill(-1)
   const q = new Int16Array(CELLS)
   let tail = 0
-  for (let c = 0; c < N; c++) {
-    const g = cellAt(goalRow(side), c)
+  for (const g of goalCells(side)) {
     d[g] = 0
     q[tail++] = g
   }
@@ -171,24 +198,24 @@ export const distance = (s: Pick<QuoridorState, 'h' | 'v' | 'pawns'>, side: Side
 /** 輪到的人棋子能走到哪些格（含跳過對方、斜跳） */
 export function pawnMoves(s: QuoridorState, side: Side = s.turn): number[] {
   const me = s.pawns[side]
-  const op = s.pawns[other(side)]
+  const others = new Set(opponents(s, side).map((x) => s.pawns[x]))
   const out: number[] = []
   for (const [dr, dc] of DIRS) {
     const n = stepTo(me, dr, dc)
     if (n < 0 || blocked(s, me, n)) continue
-    if (n !== op) {
+    if (!others.has(n)) {
       out.push(n)
       continue
     }
-    // 對方擋在前面：直跳過去；後面有牆或是邊界就斜跳
+    // 別人擋在前面：直跳過去；後面有牆、邊界或又是一顆棋子就斜跳（一次只能跳過一顆）
     const jump = stepTo(n, dr, dc)
-    if (jump >= 0 && !blocked(s, n, jump)) {
+    if (jump >= 0 && !blocked(s, n, jump) && !others.has(jump)) {
       out.push(jump)
       continue
     }
     for (const [pr, pc] of dr === 0 ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) {
       const d = stepTo(n, pr, pc)
-      if (d >= 0 && d !== me && !blocked(s, n, d)) out.push(d)
+      if (d >= 0 && d !== me && !blocked(s, n, d) && !others.has(d) && !out.includes(d)) out.push(d)
     }
   }
   return out
@@ -221,7 +248,7 @@ export function wallProblem(s: QuoridorState, at: number, o: Orient): QuoridorEr
   if (wallOverlaps(s, at, o)) return 'overlap'
   const w = withWall(s, at, o)
   const p = { ...w, pawns: s.pawns }
-  if (distance(p, 0) === Infinity || distance(p, 1) === Infinity) return 'blocks'
+  if (sidesOf(s).some((x) => distance(p, x) === Infinity)) return 'blocks'
   return null
 }
 
@@ -235,20 +262,25 @@ export function legalWalls(s: QuoridorState): { at: number; o: Orient }[] {
 
 export function applyQuoridor(s: QuoridorState, a: QuoridorAction): Result<QuoridorState, QuoridorError> {
   if (s.status !== 'playing') return { ok: false, reason: 'over' }
-  if (a.type === 'resign') return { ok: true, state: { ...s, status: 'resigned', winner: other(a.side) } }
-  if (a.type === 'timeout') return { ok: true, state: limit({ ...s, turn: other(s.turn), plies: s.plies + 1 }) }
+  // 認輸：雙人＝對方贏；四人照目前離終點最近的人贏（不讓三個人繼續下，跟「先到的人贏、遊戲結束」一樣只有一個贏家）
+  if (a.type === 'resign') {
+    if (playersOf(s) === 2) return { ok: true, state: { ...s, status: 'resigned', winner: other(a.side) } }
+    const rest = opponents(s, a.side).sort((x, y) => distance(s, x) - distance(s, y))
+    return { ok: true, state: { ...s, status: 'resigned', winner: rest[0] } }
+  }
+  if (a.type === 'timeout') return { ok: true, state: limit({ ...s, turn: nextSide(s, s.turn), plies: s.plies + 1 }) }
   if (a.type === 'move') {
     if (!pawnMoves(s).includes(a.to)) return { ok: false, reason: 'illegal' }
-    const pawns: [number, number] = [...s.pawns]
+    const pawns = [...s.pawns]
     const from = pawns[s.turn]
     pawns[s.turn] = a.to
-    const won = rowOf(a.to) === goalRow(s.turn)
+    const won = isGoal(s.turn, a.to)
     return {
       ok: true,
       state: limit({
         ...s,
         pawns,
-        turn: other(s.turn),
+        turn: nextSide(s, s.turn),
         plies: s.plies + 1,
         status: won ? 'goal' : 'playing',
         winner: won ? s.turn : null,
@@ -260,13 +292,17 @@ export function applyQuoridor(s: QuoridorState, a: QuoridorAction): Result<Quori
   const bad = wallProblem(s, a.at, a.o)
   if (bad) return { ok: false, reason: bad }
   const w = withWall(s, a.at, a.o)
-  const wallsLeft: [number, number] = [...s.wallsLeft]
+  const wallsLeft = [...s.wallsLeft]
   wallsLeft[s.turn]--
-  return { ok: true, state: limit({ ...s, ...w, wallsLeft, turn: other(s.turn), plies: s.plies + 1, last: { type: 'wall', side: s.turn, at: a.at, o: a.o } }) }
+  // 記下這道牆是誰放的（畫面照放的人上色）
+  const by = (a.o === 'h' ? s.hBy : s.vBy)?.slice() ?? Array(W * W).fill(-1)
+  by[a.at] = s.turn
+  const owner = a.o === 'h' ? { hBy: by } : { vBy: by }
+  return { ok: true, state: limit({ ...s, ...w, ...owner, wallsLeft, turn: nextSide(s, s.turn), plies: s.plies + 1, last: { type: 'wall', side: s.turn, at: a.at, o: a.o } }) }
 }
 
-/** 走滿 MAX_PLIES 步還沒人到：和棋 */
-const limit = (s: QuoridorState): QuoridorState => (s.status === 'playing' && s.plies >= MAX_PLIES ? { ...s, status: 'limit', winner: null } : s)
+/** 走滿 MAX_PLIES 步還沒人到：和棋（四人多給一倍） */
+const limit = (s: QuoridorState): QuoridorState => (s.status === 'playing' && s.plies >= MAX_PLIES * (playersOf(s) / 2) ? { ...s, status: 'limit', winner: null } : s)
 
 /** 牆在畫面上的兩端：橫牆從 (r+1 線, c 行) 蓋兩格；給畫面用 */
 export const wallRC = (at: number) => ({ r: Math.floor(at / W), c: at % W })

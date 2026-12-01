@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 步步為營對局：你在左、對手在右，中間一張 9 × 9 棋盤。開局猜拳，贏的人拿紅子先走；自己永遠在棋盤下面、往上走。
+// 四人（規則設定「人數」4 人）：不猜拳，紅子先走、順時針輪流；右邊一欄列出三位對手。
 // 操作：「走棋」時能走的格子出現圓點，點一下就走；「放牆」時點格子之間的溝出現牆的預覽，再點一次同一個地方（或按「放這裡」）才放下。
 // 悔棋每局一次：棋子滑回去、牆收起來（連線時要對方同意）。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
-import { watchSeats } from '@/core/onlineMatch'
-import { opponentById, pickOpponents } from '@/core/opponents'
+import { matchPlayers, watchSeats } from '@/core/onlineMatch'
+import { opponentById, pickOpponents, type Opponent } from '@/core/opponents'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -15,7 +16,7 @@ import { TURN_SECONDS } from '@/data/timer'
 import { asLevel, extraThink, quoridorAt } from '@/engine/common/difficulty'
 import { seedRng, type RngState } from '@/engine/common/rng'
 import { chooseQuoridorAction } from '@/engine/quoridor/ai'
-import { applyQuoridor, createQuoridor, distance, pawnMoves, wallProblem, WALLS_EACH, type Orient, type QuoridorAction, type QuoridorState, type Side } from '@/engine/quoridor/rules'
+import { applyQuoridor, createQuoridor, distance, opponents, pawnMoves, playersOf, sidesOf, wallProblem, WALLS_EACH, WALLS_EACH_4, type Orient, type QuoridorAction, type QuoridorState, type Side } from '@/engine/quoridor/rules'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
 import type { Mood } from '@/ui/art/look'
@@ -43,7 +44,7 @@ const bn = props.resume
       apply: (ev) => netApply(ev),
       undo: (by) => netUndo(by),
       resign: (player) => netResign(player),
-    })
+    }, { noRps: (m) => m.opts.players === '4' })
 /** 觀戰：只能看，畫面左邊是 0 號座位那位玩家 */
 const watching = !!bn?.watching
 const meName = bn?.watching ? bn.left.name : S.common.you
@@ -58,23 +59,49 @@ interface Saved {
   state: QuoridorState
   human: Side
   opponent: number
+  /** 四人：每個座位的電腦（自己的座位放 -1） */
+  opponents?: number[]
   rng: number
   undoUsed?: boolean
 }
 const saved = (props.resume ?? null) as Saved | null
 
-const state = shallowRef<QuoridorState>(saved ? saved.state : createQuoridor())
-const human = ref<Side>(saved ? saved.human : 0)
+/** 幾個人（存檔照存檔的；連線照房主的；單人照規則設定） */
+const four = saved ? playersOf(saved.state) === 4 : rules.players === '4'
+const newGame = () => createQuoridor(four ? 4 : 2)
+const wallsEach = four ? WALLS_EACH_4 : WALLS_EACH
+const state = shallowRef<QuoridorState>(saved ? saved.state : newGame())
+const human = ref<Side>(saved ? saved.human : bn?.noRps ? (bn.mySide.value as Side) : 0)
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
 const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+/** 四人：每個座位（引擎的編號）是誰（自己的座位不用） */
+const seatOpps = ref<(Opponent | null)[]>([])
+function fourOpps(): (Opponent | null)[] {
+  if (bn) {
+    // 連線：座位就是引擎的編號；matchPlayers 是自己的視角（0＝自己、1＝下一個座位…）
+    const ps = matchPlayers(bn.net)
+    return [0, 1, 2, 3].map((side) => (side === human.value ? null : ps[(side - human.value + 4) % 4]))
+  }
+  const ids = saved?.opponents
+  const pick = ids ? null : pickOpponents(3)
+  let k = 0
+  return [0, 1, 2, 3].map((side) => (side === human.value ? null : ids ? opponentById(ids[side]) : pick![k++]))
+}
+if (four) seatOpps.value = fourOpps()
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
-if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
-const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
+if (bn) watchSeats(bn.net, (ps) => (four ? (seatOpps.value = fourOpps()) : (opponent.value = ps[1])))
+/** side 這個座位的對手（雙人就是唯一那位） */
+const oppOf = (side: Side): Opponent => (four ? seatOpps.value[side] ?? opponent.value : opponent.value)
+const nameOf = (side: Side) => (side === human.value ? meName : oppOf(side).name)
+/** 四人時右邊一欄照輪流順序列出三位對手 */
+const others = computed(() => (four ? sidesOf(state.value).filter((x) => x !== human.value) : []))
+const phase = ref<'rps' | 'playing' | 'over'>(saved || four ? 'playing' : 'rps')
 const message = ref('')
 const menuOpen = ref(false)
 const resultOpen = ref(false)
 const thinking = ref(false)
-const moods = ref<[Mood, Mood]>(['idle', 'idle'])
+/** 每個座位的表情（引擎的編號） */
+const moods = ref<Mood[]>(['idle', 'idle', 'idle', 'idle'])
 let rng: RngState = saved ? saved.rng : seedRng(Date.now())
 const undoUsed = ref(saved?.undoUsed ?? false)
 /** 放牆模式、牆的預覽（點一下預覽、再點同一個地方才放） */
@@ -101,15 +128,22 @@ onBeforeUnmount(() => {
 const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && state.value.turn === human.value)
 const targets = computed(() => (myTurn.value && !wallMode.value ? pawnMoves(state.value) : []))
 const opSide = computed<Side>(() => (human.value === 0 ? 1 : 0))
+/** 雙人時右邊那位的座位；四人時「輪到的人不是自己」就算右邊 */
+const mood = (side: Side) => moods.value[side]
 const canWall = computed(() => myTurn.value && state.value.wallsLeft[human.value] > 0)
 /** 畫面上的預覽：點過的優先，沒有就是滑鼠停的位置 */
 const shownPreview = computed(() => {
   const w = preview.value ?? (wallMode.value ? hoverWall.value : null)
   return w ? { ...w, ok: !wallProblem(state.value, w.at, w.o) } : null
 })
-const seatName = (side: Side) => (side === 0 ? T.red : T.blue)
+const seatName = (side: Side) => T.colors[side]
 const winner = computed(() => state.value.winner)
-const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => {
+  const w = winner.value
+  if (w === null) return T.draw
+  if (watching) return S.online.watchWin(nameOf(w))
+  return w === human.value ? T.win : T.lose(nameOf(w))
+})
 const status = computed(() => {
   const t = statusText()
   return watching ? S.online.watchingNow + (t ? '・' + t : '') : t
@@ -119,7 +153,7 @@ function statusText() {
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
   if (state.value.turn === human.value) return watching ? T.cpuTurn(meName) : T.yourTurn
-  return T.cpuTurn(opponent.value.name)
+  return T.cpuTurn(nameOf(state.value.turn))
 }
 const toGo = (side: Side) => distance(state.value, side)
 const lastShown = computed(() => {
@@ -130,7 +164,7 @@ const lastShown = computed(() => {
 // ── 流程 ──
 function startAfterRps(playerWins: boolean) {
   human.value = playerWins ? 0 : 1
-  state.value = createQuoridor()
+  state.value = newGame()
   hist.length = 0
   undoUsed.value = false
   phase.value = 'playing'
@@ -144,35 +178,40 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   opponent.value = pickOpponents(1)[0]
-  state.value = createQuoridor()
+  state.value = newGame()
   hist.length = 0
   message.value = ''
   thinking.value = false
   wallMode.value = false
   preview.value = null
-  moods.value = ['idle', 'idle']
+  moods.value = ['idle', 'idle', 'idle', 'idle']
   undoUsed.value = false
   acted.value = false
-  phase.value = 'rps'
+  // 四人不猜拳：你拿紅子先走
+  if (four) {
+    human.value = 0
+    seatOpps.value = fourOpps()
+    phase.value = 'playing'
+  } else phase.value = 'rps'
 }
 
-function flash(who: 0 | 1, mood: Mood) {
-  const next: [Mood, Mood] = [...moods.value]
-  next[who] = mood
+function setMood(side: Side, m: Mood) {
+  const next = [...moods.value]
+  next[side] = m
   moods.value = next
+}
+function flash(side: Side, m: Mood) {
+  setMood(side, m)
   later(() => {
-    if (moods.value[who] === mood && phase.value === 'playing') {
-      const back: [Mood, Mood] = [...moods.value]
-      back[who] = 'idle'
-      moods.value = back
-    }
+    if (moods.value[side] === m && phase.value === 'playing') setMood(side, 'idle')
   }, 1200)
 }
 
-/** 做一步（who：0 = 左邊的你、1 = 右邊的對手） */
-function commit(a: QuoridorAction, who: 0 | 1): boolean {
-  if (who === 0) acted.value = true
+/** 做一步（輪到的那一位） */
+function commit(a: QuoridorAction): boolean {
   const before = state.value
+  const who = before.turn
+  if (who === human.value) acted.value = true
   const r = applyQuoridor(before, a)
   if (!r.ok) {
     message.value = T.errors[r.reason] ?? ''
@@ -186,12 +225,16 @@ function commit(a: QuoridorAction, who: 0 | 1): boolean {
   wallMode.value = false
   if (a.type === 'wall') {
     playSound('xqPiece')
-    // 這道牆讓對方多繞好幾步：放的人得意、被擋的人嚇一跳
-    const victim: Side = before.turn === 0 ? 1 : 0
-    const gain = distance(r.state, victim) - distance(before, victim)
+    // 這道牆讓某個對手多繞好幾步：放的人得意、被擋的人嚇一跳
+    let victim: Side = who
+    let gain = 0
+    for (const o of opponents(before, who)) {
+      const g = distance(r.state, o) - distance(before, o)
+      if (g > gain) [victim, gain] = [o, g]
+    }
     if (gain >= 3) {
       flash(who, 'smug')
-      flash(who === 0 ? 1 : 0, 'shock')
+      flash(victim, 'shock')
     }
   } else playSound('piece')
   if (state.value.status !== 'playing') finish()
@@ -201,15 +244,16 @@ function commit(a: QuoridorAction, who: 0 | 1): boolean {
 
 function scheduleCpu() {
   thinking.value = true
-  moods.value = [moods.value[0], 'think']
-  const st = quoridorAt(opponent.value.persona.chess, level)
+  const side = state.value.turn
+  setMood(side, 'think')
+  const st = quoridorAt(oppOf(side).persona.chess, level)
   later(
     () => {
       let a: QuoridorAction | null
       ;[a, rng] = chooseQuoridorAction(state.value, st, rng)
       thinking.value = false
-      moods.value = [moods.value[0], 'idle']
-      if (a) commit(a, 1)
+      setMood(side, 'idle')
+      if (a) commit(a)
     },
     700 + st.depth * 150 + extraThink(level) + Math.random() * 500,
   )
@@ -239,9 +283,9 @@ function finish(wait = 900) {
   else if (w === human.value) record.wins++
   else record.losses++
   // 表現：贏的話對方離終點越遠越好；輸的話自己越接近越好
-  const far = Math.min(8, distance(state.value, w === human.value ? opSide.value : human.value))
+  const far = Math.min(8, w === human.value ? Math.min(...opponents(state.value, human.value).map((o) => distance(state.value, o))) : distance(state.value, human.value))
   if (!watching) recordResult('quoridor', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 0.3 + far / 12 : 1 - far / 8)
-  moods.value = w === null ? ['shock', 'shock'] : w === human.value ? ['happy', 'sad'] : ['sad', 'happy']
+  moods.value = [0, 1, 2, 3].map((x) => (w === null ? 'shock' : x === w ? 'happy' : 'sad'))
   later(() => {
     playSound(w === human.value ? 'win' : w === null ? 'draw' : 'lose')
     resultOpen.value = true
@@ -333,7 +377,7 @@ function placeWall() {
 }
 /** 自己做一步：連線時送給伺服器（等它送回來才真的做），單人時直接做 */
 function mine(a: QuoridorAction) {
-  if (!bn) return void commit(a, 0)
+  if (!bn) return void commit(a)
   if (!applyQuoridor(state.value, a).ok) return
   acted.value = true
   preview.value = null
@@ -355,7 +399,7 @@ function revertTo(k: number) {
   message.value = ''
   preview.value = null
   wallMode.value = false
-  moods.value = ['idle', 'idle']
+  moods.value = ['idle', 'idle', 'idle', 'idle']
   playSound('piecePick')
 }
 function undo() {
@@ -372,13 +416,13 @@ function netUndo(by: number) {
   if (k >= 0) revertTo(k)
   later(() => bn!.next(), 420)
 }
-if (bn) watch(bn.undoRefused, () => (message.value = S.common.undoRefused(opponent.value.name)))
+if (bn) watch(bn.undoRefused, () => (message.value = four ? T.undoNo : S.common.undoRefused(opponent.value.name)))
 
 // ── 連線對局：伺服器送來的每一步 ──
 function netApply(ev: { type: string; player: number; to?: unknown; at?: unknown; o?: unknown }) {
   const who = ev.player === human.value ? 0 : 1
-  if (ev.type === 'move') commit({ type: 'move', to: ev.to as number }, who)
-  else if (ev.type === 'wall') commit({ type: 'wall', at: ev.at as number, o: ev.o as Orient }, who)
+  if (ev.type === 'move') commit({ type: 'move', to: ev.to as number })
+  else if (ev.type === 'wall') commit({ type: 'wall', at: ev.at as number, o: ev.o as Orient })
   else {
     const r = applyQuoridor(state.value, { type: 'timeout' })
     if (r.ok) {
@@ -404,7 +448,7 @@ const acted = ref(!!saved)
 const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
-  return { state: state.value, human: human.value, opponent: opponent.value.id, rng, undoUsed: undoUsed.value }
+  return { state: state.value, human: human.value, opponent: opponent.value.id, ...(four ? { opponents: seatOpps.value.map((o) => o?.id ?? -1) } : {}), rng, undoUsed: undoUsed.value }
 }
 function saveAndExit() {
   const data = snapshot()
@@ -423,11 +467,11 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 
     <aside class="side left">
       <div class="stock">
-        <span v-for="k in WALLS_EACH" :key="k" class="bar" :class="{ used: k > state.wallsLeft[human] }" />
+        <span v-for="k in wallsEach" :key="k" class="bar" :class="{ used: k > state.wallsLeft[human] }" />
       </div>
       <p class="t-label wl">{{ T.wallsLeft(state.wallsLeft[human]) }}</p>
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><Avatar :look="meLook()" :mood="moods[0]" /></span>
+        <span class="av"><Avatar :look="meLook()" :mood="mood(human)" /></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${human}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
@@ -440,7 +484,9 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
           :pawns="state.pawns"
           :h="state.h"
           :v="state.v"
-          :flip="human === 1"
+          :h-by="state.hBy"
+          :v-by="state.vBy"
+          :view="human"
           :targets="targets"
           :wall-mode="wallMode"
           :preview="shownPreview"
@@ -455,15 +501,30 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </div>
 
     <aside class="side right">
+      <!-- 四人：三位對手一人一排（頭像、名字、還差幾步、剩幾道牆） -->
+      <div v-if="four" class="opps">
+        <div v-for="(sd, k) in others" :key="sd" class="opp rise" :style="{ '--i': k }" :class="{ active: phase === 'playing' && state.turn === sd }">
+          <span class="oav"><Avatar :look="oppOf(sd).look" :mood="mood(sd)" flip talk /></span>
+          <span class="oinfo">
+            <span class="onm t-black"><span class="dotc" :class="`c${sd}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === sd }" />{{ oppOf(sd).name }}</span>
+            <span class="orow">
+              <span class="togo"><span class="t-label">{{ T.toGoLabel }}</span><b class="t-slab">{{ toGo(sd) }}</b><span class="t-label">{{ T.steps }}</span></span>
+              <span class="stock xs"><span v-for="n in wallsEach" :key="n" class="bar" :class="{ used: n > state.wallsLeft[sd] }" /></span>
+            </span>
+          </span>
+        </div>
+      </div>
+      <template v-else>
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-        <span class="av"><Avatar :look="opponent.look" :mood="moods[1]" flip talk /></span>
+        <span class="av"><Avatar :look="opponent.look" :mood="mood(opSide)" flip talk /></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${opSide}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(opSide) }}</template></p>
       <p v-if="phase !== 'rps'" class="togo"><span class="t-label">{{ T.toGoLabel }}</span><b class="t-slab">{{ toGo(opSide) }}</b><span class="t-label">{{ T.steps }}</span></p>
       <div class="stock sm">
-        <span v-for="k in WALLS_EACH" :key="k" class="bar" :class="{ used: k > state.wallsLeft[opSide] }" />
+        <span v-for="k in wallsEach" :key="k" class="bar" :class="{ used: k > state.wallsLeft[opSide] }" />
       </div>
+      </template>
       <div class="status-box">
         <p class="status" :class="{ mine: myTurn && !message, warn: !!message }">{{ status }}</p>
       </div>
@@ -586,6 +647,72 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 }
 .dotc.c1 {
   background: var(--color-blue);
+}
+.dotc.c2 {
+  background: var(--color-yellow);
+}
+.dotc.c3 {
+  background: var(--color-green);
+}
+/* 四人：右邊三位對手一人一排 */
+.opps {
+  display: flex;
+  width: 100%;
+  max-width: 13rem;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.opp {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  transition: transform 300ms var(--ease-back);
+}
+.opp.active {
+  transform: translateX(-0.3rem);
+}
+.oav {
+  width: 2.7rem;
+  height: 2.7rem;
+  flex-shrink: 0;
+}
+.oav :deep(svg) {
+  width: 100%;
+  height: 100%;
+}
+.oinfo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.onm {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.2rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.orow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.orow .togo {
+  margin-top: 0;
+}
+.orow .togo b {
+  font-size: 1rem;
+}
+.stock.xs {
+  margin: 0;
+  gap: 0.12rem;
+}
+.stock.xs .bar {
+  width: 0.28rem;
+  height: 0.8rem;
 }
 .hl {
   position: absolute;

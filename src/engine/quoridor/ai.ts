@@ -15,6 +15,9 @@ import {
   W,
   wallOverlaps,
   distTo,
+  opponents,
+  playersOf,
+  wallProblem,
   type Orient,
   type QuoridorAction,
   type QuoridorState,
@@ -185,9 +188,93 @@ function scoreAll(s: QuoridorState, depth: number, st: QuoridorStyle, budget: { 
   })
 }
 
+// ── 四人 ──
+// 四個人一起下，往後算很難（每個人都有自己的打算），所以只看「自己這一步」＋「下一個人會怎麼回」：
+//   局面分數＝（對手裡離終點最近那個人的步數 − 自己的步數）× 10，加上一點其他對手的步數和剩下的牆。
+//   要試的牆：擋在「領先的人」最短路上的牆（誰快到了就擋誰）。難度照雙人的打法（亂挑、隨手走、愛放牆）。
+function eval4(s: QuoridorState, me: Side, st: QuoridorStyle): number {
+  if (s.status !== 'playing') return s.winner === me ? WIN - s.plies : s.winner === null ? 0 : -WIN + s.plies
+  const dMe = distTo(s, me, s.pawns[me])
+  const ops = opponents(s, me).map((x) => distTo(s, x, s.pawns[x]))
+  const lead = Math.min(...ops)
+  const wallW = st.wallValue ?? (0.6 - st.walls * 0.3) * 10
+  return (lead - dMe) * 10 + ops.reduce((a, b) => a + b, 0) * 1.5 + s.wallsLeft[me] * wallW * 0.6 - dMe * 2
+}
+/** 四人時要試的步：走棋＋擋「領先的對手」最短路的牆 */
+function candidates4(s: QuoridorState, maxWalls: number): QuoridorAction[] {
+  const me = s.turn
+  const myDist = distMap(s, me)
+  const out: QuoridorAction[] = pawnMoves(s).map((to) => ({ type: 'move', to }))
+  if (s.wallsLeft[me] > 0) {
+    const ops = opponents(s, me).sort((a, b) => distTo(s, a, s.pawns[a]) - distTo(s, b, s.pawns[b]))
+    const target = ops[0]
+    const before = distTo(s, target, s.pawns[target])
+    const walls: { a: QuoridorAction; k: number }[] = []
+    for (const w of blockingWalls(s, target)) {
+      if (wallProblem(s, w.at, w.o)) continue
+      const t = { h: w.o === 'h' ? withFlag(s.h, w.at) : s.h, v: w.o === 'v' ? withFlag(s.v, w.at) : s.v }
+      const gain = distTo(t, target, s.pawns[target]) - before
+      const hurt = distTo(t, me, s.pawns[me]) - myDist[s.pawns[me]]
+      if (gain - hurt <= 0) continue
+      if (before >= 5 && gain - hurt < 2) continue
+      walls.push({ a: { type: 'wall', at: w.at, o: w.o }, k: gain - hurt })
+    }
+    walls.sort((x, y) => y.k - x.k)
+    out.push(...walls.slice(0, maxWalls).map((x) => x.a))
+  }
+  return out
+}
+/** 下一個人大概會怎麼走（他自己的最好一步，只看一層） */
+function replyOf(s: QuoridorState, st: QuoridorStyle): QuoridorState {
+  if (s.status !== 'playing') return s
+  const who = s.turn
+  let best: QuoridorState | null = null
+  let bv = -Infinity
+  for (const a of candidates4(s, 4)) {
+    const r = applyQuoridor(s, a)
+    if (!r.ok) continue
+    const v = eval4(r.state, who, st)
+    if (v > bv) {
+      bv = v
+      best = r.state
+    }
+  }
+  return best ?? s
+}
+function chooseFour(s: QuoridorState, st: QuoridorStyle, rng: RngState): [QuoridorAction | null, RngState] {
+  const me = s.turn
+  const dMe = distMap(s, me)
+  const moves = pawnMoves(s)
+  if (!moves.length) return [{ type: 'timeout' }, rng]
+  const finish = moves.find((m) => dMe[m] === 0)
+  if (finish !== undefined) return [{ type: 'move', to: finish }, rng]
+  let r: number
+  ;[r, rng] = nextRandom(rng)
+  if (s.wallsLeft[me] === 0 || r < st.blunder) return [{ type: 'move', to: shortestStep(s, dMe) }, rng]
+  ;[r, rng] = nextRandom(rng)
+  const wallsOk = r < (st.wallRate ?? 1)
+  const scored: { a: QuoridorAction; v: number }[] = []
+  for (const a of candidates4(s, wallsOk ? (st.width ?? 6) : 0)) {
+    const res = applyQuoridor(s, a)
+    if (!res.ok) continue
+    // 高難度以上多看下一個人怎麼回
+    const after = st.depth >= 3 ? replyOf(res.state, st) : res.state
+    let v = eval4(after, me, st)
+    if (a.type === 'move' && dMe[a.to] >= dMe[s.pawns[me]]) v -= SIDEWAYS_COST
+    scored.push({ a, v })
+  }
+  if (!scored.length) return [{ type: 'move', to: shortestStep(s, dMe) }, rng]
+  scored.sort((x, y) => y.v - x.v)
+  const floor = scored[0].v - Math.max(0.5, st.noise * 12)
+  const pool = st.noise === 0 ? [scored[0]] : scored.filter((x) => x.v >= floor)
+  ;[r, rng] = nextRandom(rng)
+  return [pool[Math.floor(r * pool.length)].a, rng]
+}
+
 /** 選一步。回傳 [這一步, 新的亂數狀態]；遊戲結束回傳 null */
 export function chooseQuoridorAction(s: QuoridorState, st: QuoridorStyle, rng: RngState): [QuoridorAction | null, RngState] {
   if (s.status !== 'playing') return [null, rng]
+  if (playersOf(s) === 4) return chooseFour(s, st, rng)
   const me = s.turn
   // 牆用完了：只能走，就照最短的路走（不會來回晃，低難度也一樣）
   if (s.wallsLeft[me] === 0) return [{ type: 'move', to: shortestStep(s, distMap(s, me)) }, rng]

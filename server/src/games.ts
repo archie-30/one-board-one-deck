@@ -20,6 +20,13 @@ export const GAME_SEATS: Record<string, number> = {
   hex: 2,
   morris: 2,
   junqi: 2,
+  abalone: 2,
+}
+
+/** 照房主的規則設定算人數（步步為營可以選 4 人；跟前端 registry.ts 的 seatsWith 一致） */
+export function seatsFor(gameId: string, options?: Record<string, string | boolean> | null): number {
+  if (gameId === 'quoridor' && options?.players === '4') return 4
+  return GAME_SEATS[gameId] ?? 0
 }
 
 /** 電腦對手一共幾位（跟 src/data/names.ts 的 OPPONENTS 一樣多） */
@@ -65,11 +72,12 @@ export const MATCH_RULES: Record<string, Record<string, readonly (string | boole
   banqi: { difficulty: LEVEL, rookSlide: B, chain: B, darkEat: B, timer: B },
   checkers: { difficulty: LEVEL4, forceCapture: B, timer: B },
   starcheckers: { difficulty: LEVEL4, longJump: B, timer: B },
-  quoridor: { difficulty: LEVEL4, timer: B },
-  dots: { difficulty: LEVEL, timer: B },
+  quoridor: { difficulty: LEVEL4, players: ['2', '4'], timer: B },
+  dots: { timer: B },
   hex: { difficulty: LEVEL4, size: ['9', '11', '13'], swap: B, timer: B },
   morris: { difficulty: LEVEL4, flying: B, timer: B },
   junqi: { difficulty: LEVEL, timer: B },
+  abalone: { difficulty: LEVEL, layout: ['standard', 'belgian'], timer: B },
 }
 
 /** 檢查房主送來的規則設定：不認得的鍵、不合法的值整份不收 */

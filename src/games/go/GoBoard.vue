@@ -89,6 +89,10 @@ useScene3D(() => ({
     round: 0.6,
     thick: 6,
     grain: 'wood',
+    ridges: Array.from({ length: props.size }, (_, i) => [
+      { x1: PAD, y1: PAD + i * CELL, x2: total.value - PAD, y2: PAD + i * CELL, w: 0.5, h: 0.35, color: 'var(--color-ink)' },
+      { x1: PAD + i * CELL, y1: PAD, x2: PAD + i * CELL, y2: total.value - PAD, w: 0.5, h: 0.35, color: 'var(--color-ink)' },
+    ]).flat(),
     paint: (c) => {
       const t = total.value
       c.fillStyle = cssColor('var(--color-yellow)')

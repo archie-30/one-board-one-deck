@@ -80,6 +80,22 @@ const hull = computed(() => {
   }
   return [...lower.slice(0, -1), ...upper.slice(0, -1)]
 })
+function hexWalls() {
+  const out: { x1: number; y1: number; x2: number; y2: number; w: number; h: number; color: string; edge: boolean }[] = []
+  const add = (list: string, color: string) => {
+    const pts = list.split(' ').map((p) => p.split(',').map(Number))
+    for (let k = 1; k < pts.length; k++) {
+      const [x1, y1] = pts[k - 1]
+      const [x2, y2] = pts[k]
+      if (Math.hypot(x2 - x1, y2 - y1) > 0.01) out.push({ x1, y1, x2, y2, w: 3, h: 3.4, color, edge: true })
+    }
+  }
+  add(edges.value.top, 'var(--color-red)')
+  add(edges.value.bottom, 'var(--color-red)')
+  add(edges.value.left, 'var(--color-blue)')
+  add(edges.value.right, 'var(--color-blue)')
+  return out
+}
 useScene3D(() => {
   const marks = []
   for (const i of props.hints ?? []) marks.push({ x: cx(i), y: cy(i), r: R * 0.8, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.55, pulse: true })
@@ -112,6 +128,8 @@ useScene3D(() => {
       thick: 5,
       grain: 'paper' as const,
       key: String(props.n),
+      // 四面立體的邊牆：上下紅、左右藍
+      ridges: hexWalls(),
       paint: (c: CanvasRenderingContext2D) => {
         const b = box.value
         c.fillStyle = cssColor('var(--color-paper-2)')

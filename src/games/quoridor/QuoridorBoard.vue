@@ -1,19 +1,22 @@
 <script setup lang="ts">
-// 步步為營棋盤：9 × 9 米白格子，格子之間留溝放牆（亮黃色、長兩格）。兩顆棋子：先手朱紅、後手鈷藍。
-// 自己那一方永遠在下面（後手時整盤轉 180 度）；最上面一列淡淡塗上自己的顏色（終點），最下面一列塗對方的。
+// 步步為營棋盤：9 × 9 米白格子，格子之間留溝放牆（長兩格，顏色照放的人）。棋子：0 號朱紅、1 號鈷藍、2 號亮黃、3 號綠（四人）。
+// 自己那一方永遠在下面（view：照自己的座位整盤轉 0／90／180／270 度）；每個人的終點那一排淡淡塗上那個人的顏色。
 // 走棋：能走的格子出現圓點，點一下就走（棋子滑過去）。放牆模式：點格子之間的溝，出現牆的預覽；再點同一個地方（或按「放這裡」）才放下去。
 // 純畫面：點了什麼往外丟，規則由外面決定。
 import { flatCTM, toFlat } from '@/core/board3d'
 import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
-import { colOf, N, rowOf, W, type Orient } from '@/engine/quoridor/rules'
+import { cellAt, colOf, isGoal, N, rowOf, W, type Orient, type Side } from '@/engine/quoridor/rules'
 
 const props = defineProps<{
-  pawns: [number, number]
+  pawns: readonly number[]
   h: boolean[]
   v: boolean[]
-  /** 後手：整盤轉 180 度 */
-  flip?: boolean
+  /** 每道牆是誰放的（-1／沒給＝亮黃） */
+  hBy?: readonly number[]
+  vBy?: readonly number[]
+  /** 從誰的角度看（這個座位在下面）；沒給＝0 號 */
+  view?: Side
   /** 能走的格子 */
   targets?: readonly number[]
   /** 放牆模式（點溝就預覽牆） */
@@ -22,7 +25,7 @@ const props = defineProps<{
   preview?: { at: number; o: Orient; ok: boolean } | null
   interactive?: boolean
   /** 選好要走到哪、還沒確定：那一格畫一顆淡淡的棋子 */
-  ghost?: { cell: number; side: 0 | 1 } | null
+  ghost?: { cell: number; side: number } | null
   /** 教學：要亮起來的格子、要亮起來的牆 */
   hints?: readonly number[]
   hintWall?: { at: number; o: Orient } | null
@@ -33,25 +36,89 @@ const emit = defineEmits<{ pick: [cell: number]; wall: [at: number, o: Orient]; 
 
 const S = 10
 const svg = ref<SVGSVGElement>()
-/** 引擎的格子／牆 → 畫面上的位置（後手轉 180 度） */
-const cv = (i: number) => (props.flip ? N * N - 1 - i : i)
-const wv = (at: number) => (props.flip ? W * W - 1 - at : at)
+/** 每個座位的顏色 */
+const SIDE_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']
+const colorOf = (side: number) => SIDE_COLORS[side] ?? 'var(--color-yellow)'
+/** 整盤順時針轉幾個 90 度（自己的座位轉到下面：1 號在上面轉半圈、2 號在左邊逆轉 90 度＝順轉 3 次、3 號在右邊順轉 1 次） */
+const quarter = computed(() => [0, 2, 3, 1][props.view ?? 0])
+/** 格子順時針轉一次：(列, 行) → (行, 8 − 列) */
+const rotCell = (i: number, q: number) => {
+  let r = rowOf(i)
+  let c = colOf(i)
+  for (let k = 0; k < q; k++) [r, c] = [c, N - 1 - r]
+  return cellAt(r, c)
+}
+/** 牆（交叉點）順時針轉一次：(r, c) → (c, 7 − r)，方向橫直互換 */
+const rotWall = (at: number, o: Orient, q: number): { at: number; o: Orient } => {
+  let r = Math.floor(at / W)
+  let c = at % W
+  let oo = o
+  for (let k = 0; k < q; k++) {
+    ;[r, c] = [c, W - 1 - r]
+    oo = oo === 'h' ? 'v' : 'h'
+  }
+  return { at: r * W + c, o: oo }
+}
+/** 引擎的格子 → 畫面上的格子；畫面上的格子 → 引擎的 */
+const cv = (i: number) => rotCell(i, quarter.value)
+const ce = (i: number) => rotCell(i, (4 - quarter.value) % 4)
 const cx = (i: number) => colOf(cv(i)) * S + S / 2
 const cy = (i: number) => rowOf(cv(i)) * S + S / 2
 const cells = Array.from({ length: N * N }, (_, i) => i)
+/** 畫面上這一格是誰的終點（-1＝都不是；角落算先找到的那位） */
+const goalOf = (i: number) => {
+  const e = ce(i)
+  for (let s = 0; s < props.pawns.length; s++) if (isGoal(s as Side, e)) return s
+  return -1
+}
+const TONES = ['#ffd4c7', '#c9d0f5', '#fff1b8', '#c5ebd4']
+/**
+ * 四人時角落那格是兩個人的終點：沿對角線切一半，貼著上下邊的那一半塗那條橫的終點的顏色、貼著左右邊的那一半塗直的。
+ * 回傳兩個三角形（畫面座標）；不是角落就 null
+ */
+function corner(i: number): { h: number; v: number; hp: [number, number][]; vp: [number, number][] } | null {
+  const r = rowOf(i)
+  const c = colOf(i)
+  if ((r !== 0 && r !== N - 1) || (c !== 0 && c !== N - 1)) return null
+  const e = ce(i)
+  // 同一列旁邊那格也是終點＝這條終點是橫的
+  const side = (dc: number) => ce(cellAt(r, c + dc))
+  const near = c === 0 ? side(1) : side(-1)
+  let h = -1
+  let v = -1
+  for (let s = 0; s < props.pawns.length; s++) {
+    if (!isGoal(s as Side, e)) continue
+    if (isGoal(s as Side, near)) h = s
+    else v = s
+  }
+  if (h < 0 || v < 0) return null
+  const x0 = c * S + 0.7
+  const x1 = (c + 1) * S - 0.7
+  const y0 = r * S + 0.7
+  const y1 = (r + 1) * S - 0.7
+  const yh = r === 0 ? y0 : y1
+  const yo = r === 0 ? y1 : y0
+  const xv = c === 0 ? x0 : x1
+  const xo = c === 0 ? x1 : x0
+  return { h, v, hp: [[x0, yh], [x1, yh], [xo, yo]], vp: [[xv, y0], [xv, y1], [xo, yo]] }
+}
+const corners = computed(() => {
+  void quarter.value
+  return cells.map((i) => ({ i, k: corner(i) })).filter((x) => x.k) as { i: number; k: NonNullable<ReturnType<typeof corner>> }[]
+})
 
 /** 一道牆在畫面上的矩形 */
-function wallRect(at: number, o: Orient) {
-  const d = wv(at)
+function wallRect(at: number, eo: Orient) {
+  const { at: d, o } = rotWall(at, eo, quarter.value)
   const r = Math.floor(d / W)
   const c = d % W
   if (o === 'h') return { x: c * S + 0.6, y: (r + 1) * S - 0.85, w: 2 * S - 1.2, h: 1.7 }
   return { x: (c + 1) * S - 0.85, y: r * S + 0.6, w: 1.7, h: 2 * S - 1.2 }
 }
 const walls = computed(() => {
-  const out: { key: string; at: number; o: Orient }[] = []
-  props.h.forEach((on, at) => on && out.push({ key: `h${at}`, at, o: 'h' }))
-  props.v.forEach((on, at) => on && out.push({ key: `v${at}`, at, o: 'v' }))
+  const out: { key: string; at: number; o: Orient; color: string }[] = []
+  props.h.forEach((on, at) => on && out.push({ key: `h${at}`, at, o: 'h', color: colorOf(props.hBy?.[at] ?? -1) }))
+  props.v.forEach((on, at) => on && out.push({ key: `v${at}`, at, o: 'v', color: colorOf(props.vBy?.[at] ?? -1) }))
   return out
 })
 // ── 3D 視角：鈷藍底板上一塊塊米白格子，牆是立起來的黃色長方塊，棋子是高高的圓柱＋圓頭 ──
@@ -63,16 +130,14 @@ function wallBar(at: number, o: Orient, id: string, color: string, extra: { ghos
 }
 useScene3D(() => {
   const tone = (i: number) => {
-    const row = rowOf(i)
-    if ((row === 0 && !props.flip) || (row === N - 1 && props.flip)) return '#ffd4c7'
-    if ((row === 0 && props.flip) || (row === N - 1 && !props.flip)) return '#c9d0f5'
-    return cssColor('var(--color-card)')
+    const g = goalOf(i)
+    return g >= 0 ? TONES[g] : cssColor('var(--color-card)')
   }
   const marks = []
   if (props.last?.type === 'move') marks.push({ x: cx(props.last.from), y: cy(props.last.from), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.4 })
   for (const h of props.hints ?? []) marks.push({ x: cx(h), y: cy(h), r: 4.3, w: S - 1.4, h: S - 1.4, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.6, pulse: true })
   for (const t of props.targets ?? []) marks.push({ x: cx(t), y: cy(t), r: 1.6, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.55, pulse: true })
-  const bars = walls.value.map((w) => wallBar(w.at, w.o, w.key, 'var(--color-yellow)'))
+  const bars = walls.value.map((w) => wallBar(w.at, w.o, w.key, w.color))
   if (props.hintWall) bars.push(wallBar(props.hintWall.at, props.hintWall.o, 'hint', 'var(--color-yellow)', { ghost: true }))
   if (props.preview && !walls.value.some((w) => w.at === props.preview!.at && w.o === props.preview!.o)) bars.push(wallBar(props.preview.at, props.preview.o, 'pv', 'var(--color-yellow)', { ghost: true, bad: !props.preview.ok }))
   return {
@@ -83,7 +148,14 @@ useScene3D(() => {
       thick: 5,
       side: 'var(--color-ink)',
       grain: 'paper' as const,
-      key: String(props.flip),
+      key: `${quarter.value}/${props.pawns.length}`,
+      // 一格一格凸起來的米白格子（牆就卡在格子之間的溝裡）
+      ridges: cells.filter((i) => !corners.value.some((x) => x.i === i)).map((i) => ({ x1: colOf(i) * S + 0.7, y1: rowOf(i) * S + S / 2, x2: (colOf(i) + 1) * S - 0.7, y2: rowOf(i) * S + S / 2, w: S - 1.4, h: 0.9, color: tone(i) })),
+      // 四人時的角落：兩個三角形各自凸起
+      prisms: corners.value.flatMap(({ k }) => [
+        { pts: k.hp, h: 0.9, color: TONES[k.h] },
+        { pts: k.vp, h: 0.9, color: TONES[k.v] },
+      ]),
       paint: (c: CanvasRenderingContext2D) => {
         c.fillStyle = cssColor('var(--color-blue)')
         c.fillRect(-2, -2, N * S + 4, N * S + 4)
@@ -95,11 +167,19 @@ useScene3D(() => {
           c.roundRect(x, y, S - 1.4, S - 1.4, 0.8)
           c.fill()
         }
+        for (const { k } of corners.value) {
+          for (const [pts, s] of [[k.hp, k.h], [k.vp, k.v]] as const) {
+            c.fillStyle = TONES[s]
+            c.beginPath()
+            pts.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y)))
+            c.fill()
+          }
+        }
       },
     },
     pieces: [
-      ...props.pawns.map((p, side) => ({ id: `p${side}`, x: cx(p), y: cy(p), r: 3, look: { k: 'pawn' as const, color: side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } })),
-      ...(props.ghost ? [{ id: 'gh', x: cx(props.ghost.cell), y: cy(props.ghost.cell), r: 3, ghost: true, look: { k: 'pawn' as const, color: props.ghost.side === 0 ? 'var(--color-red)' : 'var(--color-blue)' } }] : []),
+      ...props.pawns.map((p, side) => ({ id: `p${side}`, x: cx(p), y: cy(p), r: 3, look: { k: 'pawn' as const, color: colorOf(side) } })),
+      ...(props.ghost ? [{ id: 'gh', x: cx(props.ghost.cell), y: cy(props.ghost.cell), r: 3, ghost: true, look: { k: 'pawn' as const, color: colorOf(props.ghost.side) } }] : []),
     ],
     bars,
     marks,
@@ -133,7 +213,8 @@ function wallAtPoint(e: PointerEvent | MouseEvent): { at: number; o: Orient } | 
     o = 'v'
     d = clamp(Math.round(y) - 1) * W + (gx - 1)
   }
-  return { at: wv(d), o }
+  // 畫面上的牆 → 引擎的牆（轉回去）
+  return rotWall(d, o, (4 - quarter.value) % 4)
 }
 function onClick(e: MouseEvent) {
   if (!props.interactive || !props.wallMode) return
@@ -164,16 +245,20 @@ function pickCell(i: number) {
       rx="0.8"
       class="cell"
       :class="{
-        g0: (rowOf(i) === 0 && !flip) || (rowOf(i) === N - 1 && flip),
-        g1: (rowOf(i) === 0 && flip) || (rowOf(i) === N - 1 && !flip),
-        hint: hints?.includes(cv(i)),
+        [`g${goalOf(i)}`]: goalOf(i) >= 0,
+        hint: hints?.includes(ce(i)),
         from: last?.type === 'move' && cv(last.from) === i,
       }"
-      @click="pickCell(cv(i))"
+      @click="pickCell(ce(i))"
     />
+    <!-- 四人時角落那格：沿對角線切一半（兩個人的終點） -->
+    <g v-for="{ i, k } in corners" :key="`k${i}`" class="split">
+      <polygon :points="k.hp.map((p) => p.join(',')).join(' ')" :class="`g${k.h}`" />
+      <polygon :points="k.vp.map((p) => p.join(',')).join(' ')" :class="`g${k.v}`" />
+    </g>
     <!-- 牆 -->
     <TransitionGroup name="wall" tag="g">
-      <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :class="{ fresh: isLastWall(w.at, w.o) }" />
+      <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :style="{ fill: w.color }" :class="{ fresh: isLastWall(w.at, w.o) }" />
     </TransitionGroup>
     <!-- 教學要放的牆 -->
     <rect v-if="hintWall" v-bind="{ x: wallRect(hintWall.at, hintWall.o).x, y: wallRect(hintWall.at, hintWall.o).y, width: wallRect(hintWall.at, hintWall.o).w, height: wallRect(hintWall.at, hintWall.o).h }" rx="0.5" class="wall-hint" />
@@ -187,14 +272,14 @@ function pickCell(i: number) {
     />
     <!-- 選好要走到的那一格：淡淡的棋子（再點一次才走） -->
     <g v-if="ghost" class="ghost" :style="{ transform: `translate(${cx(ghost.cell)}px, ${cy(ghost.cell)}px)` }">
-      <circle r="3.2" :class="ghost.side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
+      <circle r="3.2" :style="{ fill: colorOf(ghost.side) }" stroke="var(--color-ink)" stroke-width="0.8" />
     </g>
     <!-- 能走的格子 -->
     <circle v-for="t in targets ?? []" :key="`t${t}`" :cx="cx(t)" :cy="cy(t)" r="1.6" class="dot" @click.stop="pickCell(t)" />
     <!-- 棋子 -->
     <g v-for="(p, side) in pawns" :key="`p${side}`" class="pawn" :style="{ transform: `translate(${cx(p)}px, ${cy(p)}px)` }">
       <circle cx="0.5" cy="0.7" r="3.2" fill="var(--color-ink)" />
-      <circle r="3.2" :class="side === 0 ? 'p0' : 'p1'" stroke="var(--color-ink)" stroke-width="0.8" />
+      <circle r="3.2" :style="{ fill: colorOf(side) }" stroke="var(--color-ink)" stroke-width="0.8" />
       <circle cx="-1" cy="-1.1" r="0.8" fill="var(--color-card)" opacity="0.7" />
     </g>
   </svg>
@@ -221,11 +306,35 @@ function pickCell(i: number) {
   cursor: crosshair;
 }
 /* 終點那一列：塗上要走到那裡的人的顏色（先手朱紅、後手鈷藍） */
+.split {
+  pointer-events: none;
+}
+.split polygon {
+  stroke: none;
+}
+.split .g0 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-red));
+}
+.split .g1 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-blue));
+}
+.split .g2 {
+  fill: color-mix(in srgb, var(--color-card) 72%, var(--color-yellow));
+}
+.split .g3 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-green));
+}
 .cell.g0 {
   fill: color-mix(in srgb, var(--color-card) 80%, var(--color-red));
 }
 .cell.g1 {
   fill: color-mix(in srgb, var(--color-card) 80%, var(--color-blue));
+}
+.cell.g2 {
+  fill: color-mix(in srgb, var(--color-card) 72%, var(--color-yellow));
+}
+.cell.g3 {
+  fill: color-mix(in srgb, var(--color-card) 80%, var(--color-green));
 }
 .cell.from {
   fill: color-mix(in srgb, var(--color-card) 70%, var(--color-yellow));
