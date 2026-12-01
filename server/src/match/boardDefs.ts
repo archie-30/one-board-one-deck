@@ -20,6 +20,8 @@ import { chooseDotsAction } from '../../../src/engine/dots/ai'
 import { applyDots, createDots, lineCount, sizeOf, type DotsAction, type DotsState } from '../../../src/engine/dots/rules'
 import { chooseHexAction } from '../../../src/engine/hex/ai'
 import { applyHex, createHex, sizeOf as hexSize, type HexAction, type HexState } from '../../../src/engine/hex/rules'
+import { chooseShogiMove } from '../../../src/engine/shogi/ai'
+import { applyShogi, createShogi, HANDS as SHOGI_HANDS, type Hand, type ShogiAction, type ShogiState } from '../../../src/engine/shogi/rules'
 import { ABALONE_STYLE, chooseAbaloneAction } from '../../../src/engine/abalone/ai'
 import { applyAbalone, CELLS as AB_CELLS, createAbalone, type AbaloneState } from '../../../src/engine/abalone/rules'
 import { chooseMorrisAction } from '../../../src/engine/morris/ai'
@@ -396,4 +398,36 @@ const abalone: MatchDef<AbaloneState, AbaloneAct> = {
   resign: (s, side) => unwrap(applyAbalone(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
-export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone }
+// ── 將棋 ──
+type ShogiAct = ShogiAction & { player: number }
+const shogi: MatchDef<ShogiState, ShogiAct> = {
+  ...board,
+  undo: true,
+  deal: () => createShogi(),
+  apply: (s, a) => unwrap(applyShogi(s, a)),
+  turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
+  parse(raw, side) {
+    if (!isObj(raw) || raw.type !== 'move' || !isObj(raw.move)) return null
+    const m = raw.move
+    if (!isIdx(m.to, 81) || (m.promo !== undefined && typeof m.promo !== 'boolean')) return null
+    if (m.drop !== undefined) {
+      if (m.from !== -1 || !SHOGI_HANDS.includes(m.drop as Hand)) return null
+      return { type: 'move', move: { from: -1, to: m.to as number, drop: m.drop as Hand }, player: side }
+    }
+    if (!isIdx(m.from, 81)) return null
+    return { type: 'move', move: { from: m.from as number, to: m.to as number, ...(m.promo ? { promo: true } : {}) }, player: side }
+  },
+  bot(s, id, o, rng) {
+    const side = s.turn
+    const [m, next] = chooseShogiMove(s, chessAt(PERSONAS[id].chess, level(o), id), rng)
+    return [m ? { type: 'move', move: m, player: side } : { type: 'timeout', player: side }, next]
+  },
+  think: (_s, id, o, r) => 450 + chessAt(PERSONAS[id].chess, level(o), id).depth * 250 + extraThink(level(o)) + r * 400,
+  timeout: (side) => ({ type: 'timeout', player: side }),
+  render: (_b, _a, a) => ({ pub: a }),
+  start: (s) => s,
+  reveal: (s) => s,
+  resign: (s, side) => unwrap(applyShogi(s, { type: 'resign', side: side as 0 | 1 })),
+}
+
+export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone, shogi }

@@ -20,6 +20,7 @@ export const GAME_SEATS: Record<string, number> = {
   hex: 2,
   morris: 2,
   abalone: 2,
+  shogi: 2,
 }
 
 /** 照房主的規則設定算人數（步步為營可以選 4 人；跟前端 registry.ts 的 seatsWith 一致） */
@@ -76,6 +77,7 @@ export const MATCH_RULES: Record<string, Record<string, readonly (string | boole
   hex: { difficulty: LEVEL4, size: ['9', '11', '13'], swap: B, timer: B },
   morris: { difficulty: LEVEL4, flying: B, timer: B },
   abalone: { difficulty: LEVEL, layout: ['standard', 'belgian'], timer: B },
+  shogi: { difficulty: LEVEL4, timer: B },
 }
 
 /** 檢查房主送來的規則設定：不認得的鍵、不合法的值整份不收 */

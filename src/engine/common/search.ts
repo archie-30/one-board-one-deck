@@ -14,6 +14,8 @@ export interface SearchGame<S, M> {
   captureValue(s: S, m: M): number
   /** 沒有步可走時的分數（從輪到的一方來看） */
   noMoves(s: S): number
+  /** 只列出吃子（升變）的步：吃子延伸用；沒給就從 moves 裡挑（將棋的打入很多，全部列出來太慢） */
+  captures?(s: S): M[]
 }
 
 export const MATE = 100000
@@ -39,8 +41,7 @@ function quiesce<S, M>(ctx: Ctx<S, M>, s: S, alpha: number, beta: number, depth:
   if (stand >= beta) return stand
   if (stand > alpha) alpha = stand
   if (depth <= 0 || ctx.nodes > ctx.limit) return stand
-  const caps = ctx.g
-    .moves(s)
+  const caps = (ctx.g.captures ? ctx.g.captures(s) : ctx.g.moves(s))
     .map((m) => ({ m, v: ctx.g.captureValue(s, m) }))
     .filter((x) => x.v > 0)
     .sort((a, b) => b.v - a.v)
