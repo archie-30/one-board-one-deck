@@ -15,6 +15,8 @@ export type Look =
   | { k: 'disc'; top: string; side: string; h?: number; ring?: string; text?: string; textColor?: string; crown?: boolean; dash?: string; stack?: number }
   /** 西洋棋：立起來的棋子（車馬象后王兵）；face 1＝馬頭朝畫面上方、-1＝朝下方 */
   | { k: 'chess'; kind: 'K' | 'Q' | 'R' | 'B' | 'N' | 'P'; light: boolean; face: 1 | -1 }
+  /** 將棋的駒：五角形的木片，頂面寫字；face 1＝尖端朝畫面上方、-1＝朝下方；size＝大小（玉 1、步 0.84） */
+  | { k: 'koma'; text: string; color: string; face: 1 | -1; size?: number }
   /** 彈珠／圓珠 */
   | { k: 'ball'; color: string }
   /** 西洋跳棋：邊緣有一圈刻紋、頂面一圈圈凸起的圓餅；王是兩顆疊起來、頂上一頂立體的皇冠 */

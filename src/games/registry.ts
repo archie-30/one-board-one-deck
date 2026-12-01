@@ -29,6 +29,7 @@ import DotsCover from './covers/DotsCover.vue'
 import HexCover from './covers/HexCover.vue'
 import MorrisCover from './covers/MorrisCover.vue'
 import AbaloneCover from './covers/AbaloneCover.vue'
+import ShogiCover from './covers/ShogiCover.vue'
 import PegsCover from './covers/PegsCover.vue'
 import NinetyNineCover from './covers/NinetyNineCover.vue'
 import type { GameCategory, GameDef, RuleSection, SettingDef, SettingGroup } from './types'
@@ -430,6 +431,19 @@ export const GAMES: GameDef[] = [
     tutorial: defineAsyncComponent(() => import('./abalone/AbaloneTutorial.vue')),
     component: defineAsyncComponent(() => import('./abalone/AbaloneGame.vue')),
     settings: [choice('difficulty', S.abalone.settings.difficulty, 'mid'), choice('layout', S.abalone.settings.layout, 'standard'), timer()],
+  },
+  {
+    id: 'shogi',
+    category: 'board',
+    name: S.shogi.name,
+    summary: S.shogi.summary,
+    players: S.shogi.players,
+    cover: ShogiCover,
+    tags: S.shogi.tags,
+    rulesIntro: withTimer(S.shogi.rules, [...TR.board, TR.check]),
+    tutorial: defineAsyncComponent(() => import('./shogi/ShogiTutorial.vue')),
+    component: defineAsyncComponent(() => import('./shogi/ShogiGame.vue')),
+    settings: [level(), timer()],
   },
 ]
 

@@ -165,6 +165,51 @@ function cap(texture: THREE.Texture, y: number, shape: 'circle' | { w: number; d
   return m
 }
 
+// ── 將棋的駒：五角形（尖端朝前）、有點厚度的木片，頂面寫字 ──
+const KOMA: [number, number][] = [[0, 1], [0.7, 0.62], [0.86, -0.95], [-0.86, -0.95], [-0.7, 0.62]]
+const KOMA_H = 0.36
+function komaShape(k = 1) {
+  const sh = new THREE.Shape()
+  KOMA.forEach(([x, y], i) => (i ? sh.lineTo(x * k, y * k) : sh.moveTo(x * k, y * k)))
+  sh.closePath()
+  return sh
+}
+function komaBody() {
+  return geo('koma', () => {
+    const g = new THREE.ExtrudeGeometry(komaShape(0.94), { depth: KOMA_H - 0.08, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.05, bevelSegments: 2, steps: 1 })
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, 0.04, 0)
+    g.computeVertexNormals()
+    return g
+  })
+}
+function komaCap(l: Extract<Look, { k: 'koma' }>) {
+  const g = geo('komacap', () => {
+    const sg = new THREE.ShapeGeometry(komaShape(0.97))
+    const pos = sg.attributes.position
+    const uv = sg.attributes.uv
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 1) / 2, (pos.getY(i) + 1) / 2)
+    sg.rotateX(-Math.PI / 2)
+    return sg
+  })
+  const t = faceTexture(`koma|${l.text}|${l.color}`, (c, n) => {
+    c.fillStyle = cssColor('#f1d49a')
+    c.fillRect(0, 0, n, n)
+    c.fillStyle = cssColor(l.color)
+    c.font = `900 ${n * (l.text.length > 1 ? 0.34 : 0.56)}px ${FONT}`
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    if (l.text.length > 1) {
+      c.fillText(l.text[0], n / 2, n * 0.42)
+      c.fillText(l.text[1], n / 2, n * 0.74)
+    } else c.fillText(l.text, n / 2, n * 0.56)
+  })
+  const m = new THREE.Mesh(g, new THREE.MeshToonMaterial({ map: t, gradientMap: toonGradient() }))
+  m.position.y = KOMA_H + 0.012
+  m.receiveShadow = true
+  return m
+}
+
 // ── 西洋棋：照 Staunton 標準棋子（比賽用的那種）的剪影車出來 ──
 // 高度照標準比例（以國王為準）：后 0.88、象 0.82、馬 0.78、車 0.65、兵 0.5；每顆都是底座（圓邊＋一圈珠）→ 內凹的身體 → 領圈 → 頭。
 /** 一段平滑的曲線（Catmull-Rom 通過每個點），取 n 個點 */
@@ -485,6 +530,15 @@ export function makePiece(l: Look): THREE.Group {
     case 'chess': {
       g.add(chessPiece(l))
       height = { K: 2.77, Q: 2.38, B: 2.15, R: 1.84, N: 2.14, P: 1.39 }[l.kind]
+      break
+    }
+    case 'koma': {
+      const inner = new THREE.Group()
+      inner.add(solid(komaBody(), '#e2b86f', 'var(--color-ink)', 0.05), komaCap(l))
+      inner.scale.setScalar(l.size ?? 1)
+      if (l.face === -1) inner.rotation.y = Math.PI
+      g.add(inner)
+      height = KOMA_H * (l.size ?? 1)
       break
     }
     case 'ball': {
