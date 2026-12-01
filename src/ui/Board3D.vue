@@ -644,7 +644,8 @@ onBeforeUnmount(() => {
   grid-template-columns: 2.55rem 0.13rem 2.45rem 2.45rem 0.13rem 2.3rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
-  border-radius: 999px;
+  /* 圓角長方形（使用者要的） */
+  border-radius: 0.7rem;
   background: var(--color-card);
   box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
   overflow: hidden;
@@ -686,7 +687,7 @@ onBeforeUnmount(() => {
   left: calc(2.55rem + 0.13rem + 0.14rem);
   width: calc(2.45rem - 0.28rem);
   border: 0.12rem solid var(--color-ink);
-  border-radius: 999px;
+  border-radius: 0.45rem;
   background: var(--color-yellow);
   box-shadow: 0.08rem 0.1rem 0 var(--color-ink);
   transition: translate 380ms var(--ease-back);
