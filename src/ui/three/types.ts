@@ -25,8 +25,6 @@ export type Look =
   | { k: 'peg'; color: string }
   /** 步步為營的棋子：底座＋圓柱＋圓頭 */
   | { k: 'pawn'; color: string }
-  /** 軍棋：方塊，頂面寫字或一顆星 */
-  | { k: 'tile'; color: string; text?: string; star?: boolean; w: number; d: number }
   /** 點格棋的點：小柱子 */
   | { k: 'post' }
 
@@ -76,7 +74,7 @@ export interface Mark {
   x: number
   y: number
   r: number
-  kind: 'dot' | 'ring' | 'square' | 'fill' | 'cell'
+  kind: 'dot' | 'ring' | 'square' | 'fill' | 'cell' | 'arrow'
   color: string
   /** 輕輕放大縮小（呼吸） */
   pulse?: boolean
@@ -87,6 +85,12 @@ export interface Mark {
   h?: number
   /** 離棋盤表面多高（棋盤座標單位；放在棋子頂上的記號，例如上一手） */
   up?: number
+  /** 箭頭指向（度，棋盤座標：0＝往右、90＝往下） */
+  angle?: number
+  /** 加一圈墨黑外框，而且畫在所有東西上面（不會被棋子擋住） */
+  outline?: boolean
+  /** 點得到：3D 時點這個記號＝點 2D 棋盤上 (x, y) 那一點（浮起來的箭頭不會點偏） */
+  hit?: boolean
 }
 
 /** 貼在棋盤表面的線（五子棋的連五、九子棋剛成三） */
@@ -126,6 +130,18 @@ export interface BoardLook {
   prisms?: { pts: [number, number][]; h: number; color: string }[]
 }
 
+/**
+ * 上一步動了什麼（3D 一定看得到）：落點的棋子頂上浮一個朱紅倒三角＋地上一圈黃圈，從哪來的地方地上淡淡一圈。
+ * r＝那顆棋子的半徑；h＝沒有棋子時（線、牆）倒三角浮在多高（棋盤座標單位）
+ */
+export interface LastMove {
+  x: number
+  y: number
+  r: number
+  h?: number
+  from?: [number, number][]
+}
+
 export interface Scene3D {
   /** 棋盤元件的最外層元素（座標換算用） */
   space: Element | null | undefined
@@ -136,4 +152,6 @@ export interface Scene3D {
   bars?: Bar[]
   marks?: Mark[]
   lines?: Line[]
+  /** 上一步（可以好幾處：角力棋一次動好幾顆） */
+  last?: LastMove[]
 }

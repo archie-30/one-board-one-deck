@@ -90,6 +90,8 @@ useScene3D(() => {
       },
     },
     pieces: HOLES.filter((at) => props.pegs[at]).map((at) => ({ id: `p${at}`, x: x(at), y: y(at), r: R * 0.92, from: props.fx && !props.fx.back && props.fx.to === at ? `p${props.fx.from}` : props.fx?.back && props.fx.from === at ? `p${props.fx.to}` : undefined, lift: props.selected === at ? 0.8 : 0, look: { k: 'peg' as const, color: 'var(--color-red)' } })),
+    // 上一步：3D 一定看得到（跳過去的那顆頂上一個黃色倒三角、起點地上一圈）
+    last: props.fx && !props.fx.back && props.pegs[props.fx.to] ? [{ x: x(props.fx.to), y: y(props.fx.to), r: R * 0.92, from: [[x(props.fx.from), y(props.fx.from)] as [number, number]] }] : [],
     marks,
   }
 })

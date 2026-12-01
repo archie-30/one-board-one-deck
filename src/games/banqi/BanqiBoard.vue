@@ -121,6 +121,8 @@ useScene3D(() => {
           ? { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.42, ring: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)', text: nameOf(x.p!), textColor: colorOf(x.p!) === 'r' ? 'var(--color-red)' : 'var(--color-ink)' }
           : { k: 'disc' as const, top: 'var(--color-blue)', side: '#1c2f9e', h: 0.42, dash: 'var(--color-card)' },
       })),
+    // 上一步：3D 一定看得到（翻開的或走過去的棋子頂上一個黃色倒三角）
+    last: props.lastMove ? [{ x: cx(props.lastMove.to), y: cy(props.lastMove.to), r: 0.4, from: props.lastMove.flip ? [] : [[cx(props.lastMove.from), cy(props.lastMove.from)] as [number, number]] }] : [],
     marks,
   }
 })

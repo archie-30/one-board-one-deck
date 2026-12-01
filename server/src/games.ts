@@ -19,7 +19,6 @@ export const GAME_SEATS: Record<string, number> = {
   dots: 2,
   hex: 2,
   morris: 2,
-  junqi: 2,
   abalone: 2,
 }
 
@@ -76,7 +75,6 @@ export const MATCH_RULES: Record<string, Record<string, readonly (string | boole
   dots: { timer: B },
   hex: { difficulty: LEVEL4, size: ['9', '11', '13'], swap: B, timer: B },
   morris: { difficulty: LEVEL4, flying: B, timer: B },
-  junqi: { difficulty: LEVEL, timer: B },
   abalone: { difficulty: LEVEL, layout: ['standard', 'belgian'], timer: B },
 }
 

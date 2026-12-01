@@ -110,15 +110,6 @@ function crownPath(c: CanvasRenderingContext2D, n: number) {
   c.lineTo(27.5 * s, 24 * s)
   c.closePath()
 }
-function starPath(c: CanvasRenderingContext2D, cx: number, cy: number, R: number) {
-  c.beginPath()
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5
-    const r = i % 2 ? R * 0.45 : R
-    c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
-  }
-  c.closePath()
-}
 
 /** 圓餅頂面：底色＋一圈線＋字／皇冠／虛線圈 */
 function discFace(l: Extract<Look, { k: 'disc' }>) {
@@ -162,31 +153,6 @@ function discFace(l: Extract<Look, { k: 'disc' }>) {
       c.fillText(l.text, m, m + n * 0.03)
     }
   })
-}
-
-/** 軍棋方塊頂面：底色＋字（或一顆星） */
-function tileFace(l: Extract<Look, { k: 'tile' }>) {
-  const key = `t|${l.color}|${l.text}|${l.star}|${l.w}|${l.d}`
-  return faceTexture(
-    key,
-    (c, n) => {
-      const h = Math.round((n * l.d) / l.w)
-      c.canvas.height = h
-      c.fillStyle = cssColor(l.color)
-      c.fillRect(0, 0, n, h)
-      c.fillStyle = cssColor('var(--color-card)')
-      if (l.text) {
-        c.font = `900 ${h * 0.66}px ${FONT}`
-        c.textAlign = 'center'
-        c.textBaseline = 'middle'
-        c.fillText(l.text, n / 2, h / 2 + h * 0.04)
-      } else if (l.star) {
-        starPath(c, n / 2, h / 2, h * 0.26)
-        c.fill()
-      }
-    },
-    256,
-  )
 }
 
 /** 頂面貼圖用的平面（圓或方） */
@@ -625,34 +591,6 @@ export function makePiece(l: Look): THREE.Group {
       height = 2.45
       break
     }
-    case 'tile': {
-      // 軍棋：圓角方塊（寬 w、深 d，半徑 1 當作 1 單位），頂面寫字
-      const shape = new THREE.Shape()
-      const w = l.w / 2
-      const d = l.d / 2
-      const r = Math.min(w, d) * 0.22
-      shape.moveTo(-w + r, -d)
-      shape.lineTo(w - r, -d)
-      shape.quadraticCurveTo(w, -d, w, -d + r)
-      shape.lineTo(w, d - r)
-      shape.quadraticCurveTo(w, d, w - r, d)
-      shape.lineTo(-w + r, d)
-      shape.quadraticCurveTo(-w, d, -w, d - r)
-      shape.lineTo(-w, -d + r)
-      shape.quadraticCurveTo(-w, -d, -w + r, -d)
-      const th = Math.min(l.w, l.d) * 0.36
-      const eg = geo(`tile${l.w}${l.d}`, () => {
-        const e = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: false, curveSegments: 6 })
-        e.rotateX(-Math.PI / 2)
-        e.computeVertexNormals()
-        return e
-      })
-      g.add(solid(eg, l.color, 'var(--color-ink)', 0.05))
-      const c = cap(tileFace(l), th + 0.06, { w: l.w * 0.86, d: l.d * 0.82 })
-      g.add(c)
-      height = th
-      break
-    }
     case 'post': {
       g.add(solid(geo('post', () => lathe([[0, 0], [1, 0], [1, 1.5], [0.7, 1.75], [0, 1.75]], 20)), 'var(--color-ink)', 'var(--color-ink)', 0.04))
       height = 1.75
@@ -672,10 +610,28 @@ export function makeBar(color: string) {
 }
 
 /** 貼在棋盤上的記號 */
+/** 上一步的記號：一個倒過來的朱紅四角錐（像地圖上的定位點），墨黑外框；半徑 1、尖端在 y=0 */
+export function makeBeacon(): THREE.Group {
+  const g = new THREE.Group()
+  const cone = geo('beacon', () => new THREE.ConeGeometry(0.62, 1.15, 4).rotateX(Math.PI).rotateY(Math.PI / 4).translate(0, 0.575, 0))
+  const body = new THREE.Mesh(cone, toon('var(--color-red)'))
+  body.castShadow = true
+  g.add(new THREE.Mesh(cone, outlineMat('var(--color-ink)', 0.09)), body)
+  return g
+}
 export function markGeo(kind: string): THREE.BufferGeometry {
   switch (kind) {
     case 'ring':
       return geo('mring', () => new THREE.RingGeometry(0.8, 1, 48))
+    case 'arrow':
+      // 往 +x 指的箭頭（長 2、寬 1.5）：三角形頭＋粗短的尾巴
+      return geo('marrow', () => {
+        const a = new THREE.Shape()
+        const pts: [number, number][] = [[1, 0], [0.05, 0.78], [0.05, 0.34], [-0.9, 0.34], [-0.9, -0.34], [0.05, -0.34], [0.05, -0.78]]
+        pts.forEach(([x, y], i) => (i ? a.lineTo(x, y) : a.moveTo(x, y)))
+        a.closePath()
+        return new THREE.ShapeGeometry(a)
+      })
     case 'square':
     case 'cell':
       return geo('msq', () => new THREE.PlaneGeometry(2, 2))

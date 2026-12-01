@@ -128,6 +128,14 @@ function wallBar(at: number, o: Orient, id: string, color: string, extra: { ghos
   const ends = o === 'h' ? { x1: r.x + t / 2, y1: r.y + r.h / 2, x2: r.x + r.w - t / 2, y2: r.y + r.h / 2 } : { x1: r.x + r.w / 2, y1: r.y + t / 2, x2: r.x + r.w / 2, y2: r.y + r.h - t / 2 }
   return { id, ...ends, w: t, h: 4.2, color, ...extra }
 }
+/** 3D 的上一步：走棋＝棋子頂上；放牆＝牆的正中間上面 */
+function lastShown3d() {
+  const l = props.last
+  if (!l) return []
+  if (l.type === 'move') return [{ x: cx(l.to), y: cy(l.to), r: 3, from: [[cx(l.from), cy(l.from)] as [number, number]] }]
+  const w = wallRect(l.at, l.o)
+  return [{ x: w.x + w.w / 2, y: w.y + w.h / 2, r: 1.6, h: 4.2 }]
+}
 useScene3D(() => {
   const tone = (i: number) => {
     const g = goalOf(i)
@@ -182,6 +190,8 @@ useScene3D(() => {
       ...(props.ghost ? [{ id: 'gh', x: cx(props.ghost.cell), y: cy(props.ghost.cell), r: 3, ghost: true, look: { k: 'pawn' as const, color: colorOf(props.ghost.side) } }] : []),
     ],
     bars,
+    // 上一步：3D 一定看得到（走過去的棋子或剛放的牆頂上一個黃色倒三角）
+    last: lastShown3d(),
     marks,
   }
 })

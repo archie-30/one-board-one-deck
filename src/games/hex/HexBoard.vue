@@ -160,6 +160,8 @@ useScene3D(() => {
         })),
       ...(props.preview && props.cells[props.preview.cell] < 0 ? [{ id: 'pv', x: cx(props.preview.cell), y: cy(props.preview.cell), r: R * 0.62, ghost: true, look: { k: 'disc' as const, top: props.preview.side === 0 ? 'var(--color-red)' : 'var(--color-blue)', side: props.preview.side === 0 ? '#b8340f' : '#1c2f9e', h: 0.34 } }] : []),
     ],
+    // 上一步：3D 一定看得到（棋子頂上一個黃色倒三角；交換時原本那格地上一圈）
+    last: props.last && props.last.cell >= 0 && props.cells[props.last.cell] >= 0 ? [{ x: cx(props.last.cell), y: cy(props.last.cell), r: R * 0.62, from: props.last.from !== undefined && props.last.from >= 0 ? [[cx(props.last.from), cy(props.last.from)] as [number, number]] : [] }] : [],
     marks,
   }
 })

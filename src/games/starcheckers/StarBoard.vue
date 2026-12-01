@@ -103,6 +103,8 @@ useScene3D(() => {
       },
     },
     pieces: props.board.map((v, i) => ({ v, i })).filter((x) => x.v).map(({ v, i }) => ({ id: `m${i}`, ...at(i), from: props.last && props.last[props.last.length - 1] === i ? `m${props.last[0]}` : undefined, r: 6.2, look: { k: 'starpeg' as const, color: COLORS[v - 1] } })),
+    // 上一步：3D 一定看得到（跳到的那顆頂上一個黃色倒三角、起點地上一圈）
+    last: props.last && props.last.length ? [{ ...at(props.last[props.last.length - 1]), r: 6.2, from: [[at(props.last[0]).x, at(props.last[0]).y] as [number, number]] }] : [],
     marks,
   }
 })
