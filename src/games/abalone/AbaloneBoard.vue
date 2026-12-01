@@ -2,9 +2,7 @@
 // 角力棋棋盤：米白的六角形板子，61 個淺淺的凹洞，外面一圈溝（被推出去的彈珠滾到溝裡，排在自己那一側）。
 // 彈珠：0 號黑、1 號白（黑框＋左上一點反光）。每顆彈珠有自己的編號，移動時滑過去、被推出去時滑進溝裡。
 // 選起來的彈珠浮起來＋朱紅框；能走的方向在選起來的那組旁邊出現藍色箭頭，點箭頭（或點旁邊的格子）就走。
-// 按住一顆自己的彈珠往某個方向拖放開＝往那個方向走（拖的是選起來的那組裡的一顆就整組走）。
 // view＝自己的座位（在下面）；1 號整盤轉半圈。純畫面：點了什麼往外丟，規則由外面決定。
-import { flatRect, toFlat } from '@/core/board3d'
 import { cssColor, useScene3D } from '@/ui/three/useScene'
 import { computed, ref } from 'vue'
 import { CELLS, DIRS, MARBLES, ownerOf, QR } from '@/engine/abalone/rules'
@@ -24,10 +22,8 @@ const props = defineProps<{
   last?: readonly [number, number, number][] | null
   /** 教學：要亮起來的格子 */
   hints?: readonly number[]
-  /** 能不能拖這一格的彈珠 */
-  canDrag?: ((c: number) => boolean) | null
 }>()
-const emit = defineEmits<{ pick: [c: number]; dir: [d: number]; swipe: [c: number, d: number] }>()
+const emit = defineEmits<{ pick: [c: number]; dir: [d: number] }>()
 
 const D = 10
 const H = (D * Math.sqrt(3)) / 2
@@ -180,69 +176,17 @@ useScene3D(() => ({
   ],
 }))
 
-// ── 拖曳：按住自己的彈珠往某個方向拖放開（移動 6px 以上才算拖，不然照樣是點） ──
 const root = ref<SVGSVGElement>()
-const drag = ref<{ cell: number; id: number; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null>(null)
-let swallow = false
-const unit = () => {
-  const r = root.value ? flatRect(root.value) : undefined
-  return r && r.width ? (OUT * 2 + 2) / r.width : 1
-}
-function down(c: number, e: PointerEvent) {
-  if (!props.interactive || !props.canDrag?.(c) || (e.pointerType === 'mouse' && e.button !== 0)) return
-  const f = toFlat(e.clientX, e.clientY, root.value)
-  drag.value = { cell: c, id: e.pointerId, x0: f.x, y0: f.y, dx: 0, dy: 0, moved: false }
-}
-function move(e: PointerEvent) {
-  const d = drag.value
-  if (!d || e.pointerId !== d.id) return
-  const f = toFlat(e.clientX, e.clientY, root.value)
-  const dx = f.x - d.x0
-  const dy = f.y - d.y0
-  if (!d.moved && Math.hypot(dx, dy) < 6) return
-  if (!d.moved) root.value?.setPointerCapture(e.pointerId)
-  const u = unit()
-  drag.value = { ...d, dx: dx * u, dy: dy * u, moved: true }
-}
-function up(e: PointerEvent) {
-  const d = drag.value
-  if (!d || e.pointerId !== d.id) return
-  drag.value = null
-  if (!d.moved) return
-  swallow = true
-  window.setTimeout(() => (swallow = false), 0)
-  if (Math.hypot(d.dx, d.dy) < D * 0.35) return
-  // 拖的方向最接近哪一個
-  let best = 0
-  let bestDot = -Infinity
-  for (let k = 0; k < 6; k++) {
-    const [vx, vy] = dv(k)
-    const dot = (vx * d.dx + vy * d.dy) / D
-    if (dot > bestDot) {
-      bestDot = dot
-      best = k
-    }
-  }
-  emit('swipe', d.cell, best)
-}
-/** 拖著的那顆（跟著手指走一點點，最多一格） */
-function dragOffset(cell: number) {
-  const d = drag.value
-  if (!d?.moved || d.cell !== cell) return undefined
-  const len = Math.hypot(d.dx, d.dy)
-  const k = len > D ? D / len : 1
-  return { x: d.dx * k, y: d.dy * k }
-}
 function pick(c: number) {
-  if (props.interactive && !swallow) emit('pick', c)
+  if (props.interactive) emit('pick', c)
 }
 function pickDir(d: number) {
-  if (props.interactive && !swallow) emit('dir', d)
+  if (props.interactive) emit('dir', d)
 }
 </script>
 
 <template>
-  <svg ref="root" :viewBox="`${-OUT - 1} ${-OUT * 0.88 - 1} ${OUT * 2 + 2} ${OUT * 1.76 + 2}`" class="ab" :class="{ live: interactive }" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
+  <svg ref="root" :viewBox="`${-OUT - 1} ${-OUT * 0.88 - 1} ${OUT * 2 + 2} ${OUT * 1.76 + 2}`" class="ab" :class="{ live: interactive }">
     <!-- 板子（右下實心陰影）、溝、裡面 -->
     <polygon :points="pts(OUT)" transform="translate(1 1.3)" fill="var(--color-ink)" />
     <polygon :points="pts(OUT)" class="plate" />
@@ -255,10 +199,9 @@ function pickDir(d: number) {
       v-for="m in marbles"
       :key="m.id"
       class="mb"
-      :class="{ off: m.off, sel: sel.has(m.cell), hint: hset.has(m.cell), dragging: !!dragOffset(m.cell) }"
-      :style="{ transform: `translate(${m.x + (dragOffset(m.cell)?.x ?? 0)}px, ${m.y + (dragOffset(m.cell)?.y ?? 0)}px) scale(${m.off ? 0.78 : 1})` }"
+      :class="{ off: m.off, sel: sel.has(m.cell), hint: hset.has(m.cell) }"
+      :style="{ transform: `translate(${m.x}px, ${m.y}px) scale(${m.off ? 0.78 : 1})` }"
       @click="m.cell >= 0 && pick(m.cell)"
-      @pointerdown="m.cell >= 0 && down(m.cell, $event)"
     >
       <circle cx="0.7" cy="0.9" :r="MR" class="shadow" />
       <g class="body">
@@ -281,9 +224,6 @@ function pickDir(d: number) {
   width: 100%;
   height: 100%;
   overflow: visible;
-}
-.ab.live {
-  touch-action: none;
 }
 .plate {
   fill: var(--color-card);
@@ -316,9 +256,6 @@ function pickDir(d: number) {
 }
 .live .mb:not(.off) {
   cursor: pointer;
-}
-.mb.dragging {
-  transition: none;
 }
 .mb.off {
   transition: transform 620ms var(--ease-out);

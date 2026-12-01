@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 角力棋對局：你在左、對手在右，中間是六角形棋盤。開局猜拳，贏的人拿黑子先走；自己永遠在棋盤下面。
 // 選彈珠：點自己的一顆；再點同一條線上的（隔一格也行，中間那顆會一起選）最多三顆。
-// 走：點藍色箭頭，或點選起來那組旁邊的格子；也可以按住一顆彈珠往某個方向拖。
+// 走：點藍色箭頭，或點選起來那組旁邊的格子。
 // 悔棋每局一次（連線時要對方同意）。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -292,16 +292,6 @@ function go(cells: number[], dir: number) {
 function pickDir(d: number) {
   if (myTurn.value && sel.value.length) go(sel.value, d)
 }
-/** 拖：拖的是選起來的那組裡的一顆就整組走，不然只走那一顆 */
-function swipe(c: number, d: number) {
-  if (!myTurn.value) return
-  if (sel.value.includes(c) && dirs.value.includes(d)) return go(sel.value, d)
-  if (moves.value.some((m) => sameSet(m.cells, [c]) && m.dir === d)) return go([c], d)
-  sel.value = [c]
-  message.value = T.errors.blocked
-  playSound('error')
-}
-const canDrag = (c: number) => myTurn.value && own(c)
 
 // 認輸並結算：要按兩次
 const resignArmed = ref(false)
@@ -433,10 +423,8 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
           :selected="sel"
           :dirs="dirs"
           :last="lastMoves"
-          :can-drag="watching ? null : canDrag"
           @pick="pick"
           @dir="pickDir"
-          @swipe="swipe"
         />
       </Board3D>
     </div>

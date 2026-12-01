@@ -131,6 +131,8 @@ export interface BoardLook {
    * 轉角不會像一段段方塊那樣互相穿模（海克斯的四邊）
    */
   walls?: { pts: [number, number][]; w: number; h: number; color: string }[]
+  /** 棋子、記號站的高度（棋盤座標單位）：格子凸起來的棋盤（步步為營）棋子要站在格子上，不然會陷進去 */
+  floor?: number
   /** 微微凸起的多邊形（棋盤座標的頂點、高 h）：例如步步為營四人時角落那格斜切一半兩種顏色 */
   prisms?: { pts: [number, number][]; h: number; color: string }[]
 }

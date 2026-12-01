@@ -200,6 +200,11 @@ function set(v: boolean) {
   playSound('tap')
 }
 watch(on, (v) => turn(v))
+/** 膠囊的第一格＝對局原本的選單按鈕（藏起來了，按它） */
+function openMenu() {
+  const b = host.value?.querySelector(':scope > .corner button') as HTMLButtonElement | null
+  b?.click()
+}
 function reset() {
   if (mode.value !== 'd3' || atDefault.value) return
   playSound('slide')
@@ -541,10 +546,13 @@ onBeforeUnmount(() => {
         @contextmenu.prevent
       />
     </Teleport>
-    <!-- 左上角：跟選單按鈕（☰）併成一顆膠囊：選單按鈕是膠囊的左端，後面接「2D｜3D」滑軌＋回到預設視角。
-         放在對局畫面同一層（選單按鈕 z-index 700 疊在膠囊 699 上面，膠囊的左端藏在按鈕底下） -->
+    <!-- 左上角：選單（☰）跟「2D｜3D」滑軌、回到預設視角做成同一顆膠囊（第一格就是選單；原本的圓形選單按鈕藏起來，按這格＝按它） -->
     <Teleport v-if="host" :to="host">
       <div class="b3-ctl" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
+        <button class="menu" :aria-label="S.common.menu" @click="openMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12" /></svg>
+        </button>
+        <span class="bar" aria-hidden="true" />
         <span class="knob" aria-hidden="true" />
         <button class="opt" :class="{ cur: !on }" :aria-pressed="!on" @click="set(false)">{{ S.board3d.d2 }}</button>
         <button class="opt" :class="{ cur: on }" :aria-pressed="on" @click="set(true)">{{ S.board3d.d3 }}</button>
@@ -618,43 +626,64 @@ onBeforeUnmount(() => {
   background: linear-gradient(270deg, var(--color-paper) 0 58%, color-mix(in srgb, var(--color-paper) 0%, transparent));
   mask-image: linear-gradient(180deg, #000 0 80%, transparent 92%);
 }
+/* 輪到誰的淡黃漸層（TurnGlow）平常墊在最底下；3D 時兩旁墊了紙色會把它蓋掉：改疊在上面、用相乘的方式染色（字還是看得清楚、點擊照樣穿過去） */
+.b3-host.b3-shown > .turn-glow {
+  z-index: 3;
+  mix-blend-mode: multiply;
+}
 
 /* 左上角：跟選單按鈕併成一區（固定在螢幕角落，選單按鈕的右邊） */
 .b3-ctl {
-  /* 跟選單按鈕（.corner：左 0.9rem、上 0.7rem、2.4rem 的圓）同高、同一條中線；
-     左端從按鈕正中間開始（藏在按鈕底下），內容從按鈕右邊開始排 */
+  /* 選單＋2D｜3D＋回到預設視角：一顆膠囊，放在原本選單按鈕的位置（左 0.9rem、上 0.7rem、跟它一樣 2.4rem 高） */
   position: fixed;
   top: 0.7rem;
-  left: 2.1rem;
-  z-index: 699;
+  left: 0.9rem;
+  z-index: 700;
   display: grid;
   height: 2.4rem;
-  padding-left: 1.45rem;
-  grid-template-columns: 2.45rem 2.45rem 0.13rem 2.3rem;
+  grid-template-columns: 2.55rem 0.13rem 2.45rem 2.45rem 0.13rem 2.3rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
   border-radius: 999px;
   background: var(--color-card);
   box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
   overflow: hidden;
-  /* 從選單按鈕後面滑出來 */
-  animation: b3ctl-in 460ms var(--ease-back) both;
+  animation: b3ctl-in 420ms var(--ease-back) both;
 }
 @keyframes b3ctl-in {
   from {
-    clip-path: inset(0 100% 0 0 round 999px);
-    translate: -0.8rem 0;
+    opacity: 0;
+    translate: 0 -0.5rem;
   }
-  to {
-    clip-path: inset(0 0 0 0 round 999px);
-  }
+}
+/* 3D 棋類：原本的圓形選單按鈕藏起來（選單在膠囊第一格） */
+.b3-host > .corner {
+  visibility: hidden;
+}
+.b3-ctl .menu {
+  display: grid;
+  place-items: center;
+  padding: 0 0 0 0.15rem;
+  border: 0;
+  background: none;
+}
+.b3-ctl .menu svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.b3-ctl .menu:active svg {
+  translate: 0.05rem 0.06rem;
 }
 /* 黃色的滑塊：在 2D、3D 兩格之間滑 */
 .b3-ctl .knob {
   position: absolute;
   top: 0.2rem;
   bottom: 0.2rem;
-  left: calc(1.45rem + 0.14rem);
+  left: calc(2.55rem + 0.13rem + 0.14rem);
   width: calc(2.45rem - 0.28rem);
   border: 0.12rem solid var(--color-ink);
   border-radius: 999px;

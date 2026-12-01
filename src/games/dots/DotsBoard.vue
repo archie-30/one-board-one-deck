@@ -74,7 +74,7 @@ useScene3D(() => {
     pieces: dots.value.map((d) => ({ id: `d${d}`, x: px(d), y: py(d), r: 1.1, look: { k: 'post' as const } })),
     bars,
     // 上一步：3D 一定看得到（剛畫的那條線上面一個黃色倒三角）
-    last: props.last !== undefined && props.last >= 0 && props.lines[props.last] ? [{ x: (seg(props.last).x1 + seg(props.last).x2) / 2, y: (seg(props.last).y1 + seg(props.last).y2) / 2, r: 1.6, h: 1.6 }] : [],
+    last: props.last !== undefined && props.last >= 0 && props.lines[props.last] ? [{ x: (seg(props.last).x1 + seg(props.last).x2) / 2, y: (seg(props.last).y1 + seg(props.last).y2) / 2, r: 3, h: 1.6 }] : [],
     marks,
     lines: (props.hints ?? []).map((l) => ({ ...seg(l), w: 2.2, color: 'var(--color-yellow)' })),
   }

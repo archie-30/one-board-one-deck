@@ -45,6 +45,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       </header>
       <div class="rule wipe" style="--i: 2" />
       <p class="lead rise" style="--i: 2">{{ T.newsLead(games.length) }}</p>
+      <p v-if="NEWS.extra" class="extra rise" style="--i: 2"><b class="tag t-slab">{{ T.newsExtra[NEWS.extra].tag }}</b>{{ T.newsExtra[NEWS.extra].text }}</p>
       <div class="tiles" :class="{ many: games.length >= 3, crowd: games.length >= 4 }">
         <button v-for="(g, i) in games" :key="g.id" class="tile rise" :class="g.category" :style="{ '--i': i + 3 }" @click="open(g.id)">
           <span class="cv halftone"><component :is="g.cover" active /></span>
@@ -103,6 +104,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 .lead {
   font-size: 0.95rem;
   color: var(--color-ink-2);
+}
+/* 多一行的消息（例如所有棋類都有 3D）：黃底小標＋一句話 */
+.extra {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+  font-size: 0.88rem;
+  font-weight: 900;
+  line-height: 1.35;
+}
+.extra .tag {
+  flex-shrink: 0;
+  padding: 0.05rem 0.45rem;
+  border: 0.12rem solid var(--color-ink);
+  background: var(--color-yellow);
+  box-shadow: 0.12rem 0.12rem 0 var(--color-ink);
+  font-size: 0.8rem;
 }
 /* 中間：每個玩法一大格，平分剩下的高度、寬度（不會超出畫面、不用捲） */
 .tiles {

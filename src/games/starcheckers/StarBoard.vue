@@ -64,7 +64,6 @@ useScene3D(() => {
     outline.push([Math.cos(ang) * r, Math.sin(ang) * r])
   }
   const marks = []
-  for (const i of props.last ?? []) marks.push({ ...at(i), r: 3.2, kind: 'dot' as const, color: 'var(--color-red)', alpha: 0.6 })
   for (const i of props.hints ?? []) marks.push({ ...at(i), r: 8, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.55, pulse: true })
   if (props.selected !== undefined && props.selected >= 0) marks.push({ ...at(props.selected), r: 9.4, kind: 'ring' as const, color: 'var(--color-red)', pulse: true })
   for (const t of props.targets ?? []) marks.push({ ...at(t), r: 3.6, kind: 'dot' as const, color: 'var(--color-ink)', alpha: 0.6, pulse: true })
@@ -89,16 +88,12 @@ useScene3D(() => {
             c.fill()
             c.globalAlpha = 1
           }
+          // 每一格只畫一圈很淡的細框（3D 不畫中間的灰點：使用者說跟「能走到哪」的點太像）
           c.strokeStyle = 'rgba(20,20,20,0.18)'
           c.lineWidth = 0.8
           c.beginPath()
           c.arc(p.x, p.y, 8.6, 0, Math.PI * 2)
           c.stroke()
-          // 洞：深一點的圓（像真的挖下去）
-          c.fillStyle = 'rgba(20,20,20,0.35)'
-          c.beginPath()
-          c.arc(p.x, p.y, 3.6, 0, Math.PI * 2)
-          c.fill()
         })
       },
     },
