@@ -117,6 +117,13 @@ function lineAlong(d: number) {
 
 // ── 3D 視角：木頭色的六角形板子，61 個凹洞、外圈一道溝；彈珠是會反光的圓珠 ──
 const ballColor = (side: number) => (side === 0 ? 'var(--color-ink)' : 'var(--color-card)')
+/** 3D 的上一步：走的那一方動過的彈珠（被推的不標） */
+function lastShown3d() {
+  const m = props.last ?? []
+  if (!m.length) return []
+  const mover = ownerOf(m[m.length - 1][0])
+  return m.filter(([id, , to]) => to >= 0 && ownerOf(id) === mover).map(([, from, to]) => ({ x: cx(to), y: cy(to), r: MR, from: [[cx(from), cy(from)] as [number, number]] }))
+}
 useScene3D(() => ({
   space: root.value,
   board: {
@@ -162,8 +169,13 @@ useScene3D(() => ({
     lift: sel.value.has(m.cell) || hset.value.has(m.cell) ? 0.5 : 0,
     look: { k: 'ball' as const, color: ballColor(m.side) },
   })),
+  // 上一步：3D 一定看得到（走的那一方動過的彈珠頂上各一個黃色倒三角、起點地上一圈）
+  last: lastShown3d(),
   marks: [
-    ...arrows.value.map((a) => ({ x: a.x, y: a.y, r: 2.2, kind: 'dot' as const, color: 'var(--color-blue)', alpha: 0.85, pulse: true })),
+    // 選起來的彈珠地上一圈朱紅
+    ...(props.selected ?? []).map((c) => ({ x: cx(c), y: cy(c), r: MR + 1, kind: 'ring' as const, color: 'var(--color-red)' })),
+    // 能走的方向：大大的藍色箭頭浮在彈珠上面（墨黑外框、不會被彈珠擋住），點箭頭就走
+    ...arrows.value.map((a) => ({ x: a.x, y: a.y, r: 4.8, kind: 'arrow' as const, angle: a.a, up: MR * 2.3, color: 'var(--color-blue)', outline: true, hit: true, pulse: true })),
     ...(props.hints ?? []).filter((c) => props.board[c] < 0).map((c) => ({ x: cx(c), y: cy(c), r: MR + 0.6, kind: 'fill' as const, color: 'var(--color-yellow)', alpha: 0.7, pulse: true })),
   ],
 }))

@@ -330,6 +330,8 @@ useScene3D(() => {
             look: { k: 'disc' as const, top: 'var(--color-card)', side: '#d9c4a0', h: 0.4, ring: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)', text: xqName(p), textColor: isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)' },
           },
     ),
+    // 上一步：3D 一定看得到（走過去的棋子頂上一個黃色倒三角、起點和落點地上各一圈）
+    last: props.lastMove ? [{ x: px(props.lastMove.to), y: py(props.lastMove.to), r: 3.5, from: [[px(props.lastMove.from), py(props.lastMove.from)] as [number, number]] }] : [],
     marks,
   }
 })

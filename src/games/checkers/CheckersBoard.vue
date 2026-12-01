@@ -118,6 +118,8 @@ useScene3D(() => {
           look: { k: 'checker' as const, color: red ? 'var(--color-red)' : '#2a2724', side: red ? '#b8340f' : '#141414', king: isKing(v) },
         }
       }),
+    // 上一步：3D 一定看得到（走到的那顆頂上一個黃色倒三角、起點地上一圈）
+    last: props.last && props.last.path.length ? [{ x: cx(props.last.path[props.last.path.length - 1]), y: cy(props.last.path[props.last.path.length - 1]), r: 0.4, from: [[cx(props.last.path[0]), cy(props.last.path[0])] as [number, number]] }] : [],
     marks,
   }
 })

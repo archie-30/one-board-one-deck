@@ -35,8 +35,6 @@ interface Settings {
   hapticsLevel: 'off' | 'low' | 'mid'
   /** 模式選單的樣子：一疊卡片（deck）或一列一列（list）；撲克牌、棋盤共用 */
   modeView: 'deck' | 'list'
-  /** 軍棋上次佈的陣（「上次的陣形」用；照佈陣點的順序每一點放什麼） */
-  junqiLayout?: number[]
   /** 棋類 3D 視角（預設關；所有棋類共用，記住上次用 2D 還是 3D；角度不記，每次開都是預設視角） */
   board3d?: boolean
 }
@@ -67,7 +65,6 @@ interface Stats {
   dots: { wins: number; losses: number; draws: number }
   hex: { wins: number; losses: number }
   morris: { wins: number; losses: number; draws: number }
-  junqi: { wins: number; losses: number; draws: number }
   /** 孔明棋：fewest＝最少剩幾顆（0＝還沒玩完過） */
   pegs: { played: number; wins: number; perfect: number; fewest: number }
   abalone: { wins: number; losses: number; draws: number }
@@ -112,7 +109,6 @@ const STATS_DEFAULT: Stats = {
   dots: { wins: 0, losses: 0, draws: 0 },
   hex: { wins: 0, losses: 0 },
   morris: { wins: 0, losses: 0, draws: 0 },
-  junqi: { wins: 0, losses: 0, draws: 0 },
   pegs: { played: 0, wins: 0, perfect: 0, fewest: 0 },
   abalone: { wins: 0, losses: 0, draws: 0 },
   recent: {},

@@ -91,6 +91,8 @@ useScene3D(() => {
         .map((p) => ({ id: `s${p}`, x: x(p), y: y(p), r: R, from: props.last && props.last.to === p && props.last.from >= 0 ? `s${props.last.from}` : undefined, lift: props.selected === p || hset.value.has(p) ? 0.9 : 0, blink: rset.value.has(p), look: disc(props.board[p]) })),
       ...(props.preview && props.board[props.preview.p] < 0 ? [{ id: 'pv', x: x(props.preview.p), y: y(props.preview.p), r: R, ghost: true, look: disc(props.preview.side) }] : []),
     ],
+    // 上一步：3D 一定看得到（放下或走過去的子頂上一個黃色倒三角、起點地上一圈）
+    last: props.last && props.last.to >= 0 && props.board[props.last.to] >= 0 ? [{ x: x(props.last.to), y: y(props.last.to), r: R, from: props.last.from >= 0 ? [[x(props.last.from), y(props.last.from)] as [number, number]] : [] }] : [],
     marks,
     lines: props.mill && props.mill.length === 3 ? [{ x1: x(props.mill[0]), y1: y(props.mill[0]), x2: x(props.mill[2]), y2: y(props.mill[2]), w: 3.2, color: 'var(--color-yellow)' }] : [],
   }

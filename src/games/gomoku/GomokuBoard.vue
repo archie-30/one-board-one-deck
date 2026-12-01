@@ -102,6 +102,8 @@ useScene3D(() => ({
     ...(props.preview >= 0 && props.board[props.preview] === 0 ? [{ id: 'pv', x: px(props.preview), y: py(props.preview), r: 4.2, ghost: true, look: { k: 'stone' as const, black: props.previewColor === 1 } }] : []),
     ...(ghost.value >= 0 ? [{ id: 'hv', x: px(ghost.value), y: py(ghost.value), r: 4.2, ghost: true, look: { k: 'stone' as const, black: props.previewColor === 1 } }] : []),
   ],
+  // 上一步：3D 一定看得到（棋子頂上一個黃色倒三角＋地上一圈）
+  last: props.lastMove >= 0 && !win.value ? [{ x: px(props.lastMove), y: py(props.lastMove), r: 4.2 }] : [],
   marks: [
     ...props.highlights.map((h) => ({ x: px(h), y: py(h), r: 4.6, kind: 'ring' as const, color: 'var(--color-blue)', pulse: true })),
     ...(props.preview >= 0 ? [{ x: px(props.preview), y: py(props.preview), r: 5.6, kind: 'ring' as const, color: 'var(--color-red)', pulse: true }] : []),

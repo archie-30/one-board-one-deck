@@ -541,8 +541,9 @@ onBeforeUnmount(() => {
         @contextmenu.prevent
       />
     </Teleport>
-    <!-- 左上角：跟選單按鈕併成一區的「2D｜3D」滑軌＋回到預設視角 -->
-    <Teleport to="body">
+    <!-- 左上角：跟選單按鈕（☰）併成一顆膠囊：選單按鈕是膠囊的左端，後面接「2D｜3D」滑軌＋回到預設視角。
+         放在對局畫面同一層（選單按鈕 z-index 700 疊在膠囊 699 上面，膠囊的左端藏在按鈕底下） -->
+    <Teleport v-if="host" :to="host">
       <div class="b3-ctl" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
         <span class="knob" aria-hidden="true" />
         <button class="opt" :class="{ cur: !on }" :aria-pressed="!on" @click="set(false)">{{ S.board3d.d2 }}</button>
@@ -620,34 +621,41 @@ onBeforeUnmount(() => {
 
 /* 左上角：跟選單按鈕併成一區（固定在螢幕角落，選單按鈕的右邊） */
 .b3-ctl {
+  /* 跟選單按鈕（.corner：左 0.9rem、上 0.7rem、2.4rem 的圓）同高、同一條中線；
+     左端從按鈕正中間開始（藏在按鈕底下），內容從按鈕右邊開始排 */
   position: fixed;
-  top: 0.95rem;
-  left: 3.75rem;
-  z-index: 700;
+  top: 0.7rem;
+  left: 2.1rem;
+  z-index: 699;
   display: grid;
-  height: 1.9rem;
-  grid-template-columns: 2.3rem 2.3rem 0.13rem 2rem;
+  height: 2.4rem;
+  padding-left: 1.45rem;
+  grid-template-columns: 2.45rem 2.45rem 0.13rem 2.3rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
   border-radius: 999px;
   background: var(--color-card);
-  box-shadow: 0.16rem 0.16rem 0 var(--color-ink);
+  box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
   overflow: hidden;
-  animation: b3ctl-in 420ms var(--ease-back) both;
+  /* 從選單按鈕後面滑出來 */
+  animation: b3ctl-in 460ms var(--ease-back) both;
 }
 @keyframes b3ctl-in {
   from {
-    opacity: 0;
-    translate: -0.6rem 0;
+    clip-path: inset(0 100% 0 0 round 999px);
+    translate: -0.8rem 0;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 999px);
   }
 }
 /* 黃色的滑塊：在 2D、3D 兩格之間滑 */
 .b3-ctl .knob {
   position: absolute;
-  top: 0.14rem;
-  bottom: 0.14rem;
-  left: 0.14rem;
-  width: calc(2.3rem - 0.28rem);
+  top: 0.2rem;
+  bottom: 0.2rem;
+  left: calc(1.45rem + 0.14rem);
+  width: calc(2.45rem - 0.28rem);
   border: 0.12rem solid var(--color-ink);
   border-radius: 999px;
   background: var(--color-yellow);
@@ -655,7 +663,7 @@ onBeforeUnmount(() => {
   transition: translate 380ms var(--ease-back);
 }
 .b3-ctl.on .knob {
-  translate: 2.3rem 0;
+  translate: 2.45rem 0;
 }
 .b3-ctl .opt {
   position: relative;
@@ -664,7 +672,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: none;
   font-family: var(--font-slab);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--color-ink-3);
   transition: color 220ms ease;
 }
@@ -686,8 +694,8 @@ onBeforeUnmount(() => {
   transition: opacity 220ms ease;
 }
 .b3-ctl .rst svg {
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 1.15rem;
+  height: 1.15rem;
   fill: none;
   stroke: var(--color-ink);
   stroke-width: 2.6;
