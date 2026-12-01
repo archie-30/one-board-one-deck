@@ -81,20 +81,14 @@ const hull = computed(() => {
   return [...lower.slice(0, -1), ...upper.slice(0, -1)]
 })
 function hexWalls() {
-  const out: { x1: number; y1: number; x2: number; y2: number; w: number; h: number; color: string; edge: boolean }[] = []
-  const add = (list: string, color: string) => {
-    const pts = list.split(' ').map((p) => p.split(',').map(Number))
-    for (let k = 1; k < pts.length; k++) {
-      const [x1, y1] = pts[k - 1]
-      const [x2, y2] = pts[k]
-      if (Math.hypot(x2 - x1, y2 - y1) > 0.01) out.push({ x1, y1, x2, y2, w: 3, h: 3.4, color, edge: true })
-    }
-  }
-  add(edges.value.top, 'var(--color-red)')
-  add(edges.value.bottom, 'var(--color-red)')
-  add(edges.value.left, 'var(--color-blue)')
-  add(edges.value.right, 'var(--color-blue)')
-  return out
+  // 每一邊一整道連續的牆（不是一段段方塊：轉角的黑框會穿模）
+  const wall = (list: string, color: string) => ({ pts: list.split(' ').map((p) => p.split(',').map(Number) as [number, number]).filter((p, k, a) => !k || Math.hypot(p[0] - a[k - 1][0], p[1] - a[k - 1][1]) > 0.01), w: 3, h: 3.4, color })
+  const left = wall(edges.value.left, 'var(--color-blue)')
+  const right = wall(edges.value.right, 'var(--color-blue)')
+  // 右上、左下兩個鈍角：紅、藍兩邊共用最後一小段（兩道牆疊在一起會穿模）——那一段給紅牆，藍牆從它後面接
+  right.pts = right.pts.slice(1)
+  left.pts = left.pts.slice(0, -1)
+  return [wall(edges.value.top, 'var(--color-red)'), wall(edges.value.bottom, 'var(--color-red)'), left, right]
 }
 useScene3D(() => {
   const marks = []
@@ -129,7 +123,7 @@ useScene3D(() => {
       grain: 'paper' as const,
       key: String(props.n),
       // 四面立體的邊牆：上下紅、左右藍
-      ridges: hexWalls(),
+      walls: hexWalls(),
       paint: (c: CanvasRenderingContext2D) => {
         const b = box.value
         c.fillStyle = cssColor('var(--color-paper-2)')

@@ -126,6 +126,11 @@ export interface BoardLook {
    * 一段從 (x1, y1) 到 (x2, y2)、寬 w、高 h 的長條（棋盤座標）；edge＝加墨黑外框（像牆）
    */
   ridges?: { x1: number; y1: number; x2: number; y2: number; w: number; h: number; color: string; edge?: boolean }[]
+  /**
+   * 一整道連續的立體邊牆（沿著折線 pts 走，寬 w、高 h，墨黑外框）：整條做成一塊實心，
+   * 轉角不會像一段段方塊那樣互相穿模（海克斯的四邊）
+   */
+  walls?: { pts: [number, number][]; w: number; h: number; color: string }[]
   /** 微微凸起的多邊形（棋盤座標的頂點、高 h）：例如步步為營四人時角落那格斜切一半兩種顏色 */
   prisms?: { pts: [number, number][]; h: number; color: string }[]
 }

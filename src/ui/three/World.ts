@@ -276,7 +276,7 @@ export class World {
     this.dirty = true
     this.toPx = toPx
     this.pxPerUnit = pxPerUnit
-    const bk = `${s.board.key ?? ''}|${s.board.ridges?.length ?? 0}|${s.board.prisms?.length ?? 0}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
+    const bk = `${s.board.key ?? ''}|${s.board.ridges?.length ?? 0}|${s.board.prisms?.length ?? 0}|${s.board.walls?.length ?? 0}|${JSON.stringify(s.board.outline ?? s.board.rect)}|${this.W}x${this.H}|${toPx(0, 0)}|${pxPerUnit}`
     if (bk !== this.boardKey) {
       this.boardKey = bk
       this.buildBoard(s.board)
@@ -364,6 +364,7 @@ export class World {
     this.boardGroup.add(board)
     this.buildRidges(b)
     this.buildPrisms(b)
+    this.buildWalls(b)
     // 墊在底下、往右下偏的墨黑底座（2D 的實心偏移陰影做成實體）
     const slab = new THREE.Mesh(make(this.top * 0.55), toon('var(--color-ink)'))
     const off = this.u(1) * 0 + (maxX - minX) * 0.012
@@ -420,6 +421,57 @@ export class World {
         inst.receiveShadow = true
         this.boardGroup.add(inst)
       }
+    }
+  }
+
+  /**
+   * 連續的邊牆：沿折線兩側各推出半個寬度（轉角用斜接），擠出高度做成一整塊；
+   * 外框是一樣做法、每邊再寬一點點、只畫背面的墨黑塊（整條連續，不會在轉角穿出來）。
+   * 牆本身兩端各縮一點點：跟別的牆接起來的地方露出一小塊墨黑當分隔
+   */
+  private buildWalls(b: BoardLook) {
+    const ink = new THREE.MeshBasicMaterial({ color: new THREE.Color().setStyle(cssColor('var(--color-ink)'), THREE.SRGBColorSpace), side: THREE.BackSide })
+    for (const w of b.walls ?? []) {
+      const P = w.pts.map(([x, y]) => this.at(x, y)).map((v) => new THREE.Vector2(v.x, v.z))
+      if (P.length < 2) continue
+      const hw = this.u(w.w) / 2
+      const h = this.u(w.h)
+      const d = Math.max(0.02, this.u(0.32))
+      const strip = (half: number, trim: number) => {
+        const pts = P.map((p) => p.clone())
+        // 兩端往裡縮（負的＝往外伸）
+        const a = pts[1].clone().sub(pts[0]).normalize()
+        pts[0].addScaledVector(a, trim)
+        const z = pts[pts.length - 1].clone().sub(pts[pts.length - 2]).normalize()
+        pts[pts.length - 1].addScaledVector(z, -trim)
+        const L: THREE.Vector2[] = []
+        const Rt: THREE.Vector2[] = []
+        pts.forEach((p, i) => {
+          const dIn = i > 0 ? p.clone().sub(pts[i - 1]).normalize() : pts[1].clone().sub(p).normalize()
+          const dOut = i < pts.length - 1 ? pts[i + 1].clone().sub(p).normalize() : dIn
+          const n1 = new THREE.Vector2(-dIn.y, dIn.x)
+          const n2 = new THREE.Vector2(-dOut.y, dOut.x)
+          const m = n1.clone().add(n2)
+          if (m.lengthSq() < 1e-8) m.copy(n1)
+          m.normalize()
+          const len = Math.min(half / Math.max(0.3, m.dot(n1)), half * 3)
+          L.push(p.clone().addScaledVector(m, len))
+          Rt.push(p.clone().addScaledVector(m, -len))
+        })
+        const shape = new THREE.Shape()
+        const ring = [...L, ...Rt.reverse()]
+        // 擠出方向是 z；轉 -90 度後 (x, y, z) → (x, z, -y)：形狀的 y 放 -z
+        ring.forEach((v, i) => (i ? shape.lineTo(v.x, -v.y) : shape.moveTo(v.x, -v.y)))
+        shape.closePath()
+        return shape
+      }
+      const body = new THREE.Mesh(new THREE.ExtrudeGeometry(strip(hw, d * 0.6), { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), toon(w.color))
+      body.position.y = this.top - 0.002
+      body.castShadow = true
+      body.receiveShadow = true
+      const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(strip(hw + d, -d * 0.4), { depth: h + d * 2, bevelEnabled: false }).rotateX(-Math.PI / 2), ink)
+      edge.position.y = this.top - 0.002 - d
+      this.boardGroup.add(edge, body)
     }
   }
 
