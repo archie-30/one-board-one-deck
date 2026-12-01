@@ -175,8 +175,7 @@ async function turn(v: boolean) {
     await tween(DEFAULT, 900, easeOutBack)
     if (id !== turnId) return
     mode.value = 'd3'
-    hint.value = true
-    hintTimer = window.setTimeout(() => (hint.value = false), 3200)
+    // 「滑動畫面轉動視角…」的提示不顯示了（使用者要的）
   } else {
     hint.value = false
     if (!world) {
@@ -562,9 +561,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </Teleport>
-    <Transition name="ht">
-      <p v-if="hint" class="hint">{{ S.board3d.hint }}</p>
-    </Transition>
   </div>
 </template>
 
@@ -644,7 +640,8 @@ onBeforeUnmount(() => {
   grid-template-columns: 2.55rem 0.13rem 2.45rem 2.45rem 0.13rem 2.3rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
-  border-radius: 999px;
+  /* 圓角長方形（使用者要的） */
+  border-radius: 0.7rem;
   background: var(--color-card);
   box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
   overflow: hidden;
@@ -686,9 +683,10 @@ onBeforeUnmount(() => {
   left: calc(2.55rem + 0.13rem + 0.14rem);
   width: calc(2.45rem - 0.28rem);
   border: 0.12rem solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-yellow);
-  box-shadow: 0.08rem 0.1rem 0 var(--color-ink);
+  border-radius: 0.45rem;
+  /* 墨黑的滑塊（不用黃色，使用者要的），選中的字反白 */
+  background: var(--color-ink);
+  box-shadow: 0.08rem 0.1rem 0 color-mix(in srgb, var(--color-ink) 45%, transparent);
   transition: translate 380ms var(--ease-back);
 }
 .b3-ctl.on .knob {
@@ -706,7 +704,7 @@ onBeforeUnmount(() => {
   transition: color 220ms ease;
 }
 .b3-ctl .opt.cur {
-  color: var(--color-ink);
+  color: var(--color-card);
 }
 .b3-ctl .opt:active {
   translate: 0.05rem 0.06rem;

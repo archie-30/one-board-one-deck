@@ -871,8 +871,12 @@ export class World {
 
   /** 上一步：換了才重做（新的一步倒三角從上面落下來） */
   private syncLast(list: LastMove[]) {
-    const key = JSON.stringify(list)
+    // 換了一步＝重做並播落下；只是 3D 的比例變了（切 3D、全螢幕、轉橫）也要照新的比例重做，但不重播
+    // （以前只看這一步有沒有變：比例變了倒三角還是舊的大小，曾經大到蓋滿整個畫面）
+    const moveKey = JSON.stringify(list)
+    const key = `${moveKey}|${this.boardKey}|${this.unit}`
     if (key === this.lastKey) return
+    const fresh = !this.lastKey.startsWith(moveKey + '|')
     this.lastKey = key
     for (const c of [...this.lastGroup.children]) {
       this.lastGroup.remove(c)
@@ -904,7 +908,7 @@ export class World {
       const obj = makeBeacon()
       obj.scale.setScalar(this.u(l.r) * 0.85)
       this.lastGroup.add(obj)
-      this.beacons.push({ obj, x: l.x, y: l.y, r: l.r, h: l.h ?? 0, born: this.settled && !this.reduce ? now() : 0 })
+      this.beacons.push({ obj, x: l.x, y: l.y, r: l.r, h: l.h ?? 0, born: fresh && this.settled && !this.reduce ? now() : 0 })
     }
   }
   /** 倒三角跟著那一格的棋子（走過去、浮起來都跟著），沒有棋子就浮在 h 那麼高 */
@@ -913,18 +917,23 @@ export class World {
     for (const b of this.beacons) {
       let base = this.top + this.u(b.h)
       let atPos: THREE.Vector3 | null = null
+      let cap = Infinity
       for (const l of this.live.values()) {
         if (l.piece.ghost || Math.abs(l.piece.x - b.x) > b.r * 0.5 || Math.abs(l.piece.y - b.y) > b.r * 0.5) continue
         base = l.obj.position.y + ((l.obj.userData.height as number) ?? 1) * l.obj.scale.y
         atPos = l.obj.position
+        cap = l.scale * 1.1
         if (l.anim) moving = true
         break
       }
       const p = atPos ?? this.at(b.x, b.y)
       const x = b.born ? Math.min(1, (t - b.born) / 520) : 1
       if (x < 1) moving = true
-      const drop = (1 - easeOut(x)) * this.u(b.r) * 3
-      b.obj.position.set(p.x, base + this.u(b.r) * 0.3 + drop, p.z)
+      // 大小每一格照現在的比例重算（比例變了也不會卡在舊的大小），而且不會比底下那顆棋子大
+      const size = Math.min(this.u(b.r) * 0.85, cap)
+      const drop = (1 - easeOut(Math.max(0, x))) * size * 3.5
+      b.obj.scale.setScalar(size)
+      b.obj.position.set(p.x, base + size * 0.35 + drop, p.z)
     }
     return moving
   }
