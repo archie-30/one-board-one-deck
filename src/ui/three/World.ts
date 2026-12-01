@@ -59,6 +59,8 @@ export class World {
   unit = 0.01
   /** 棋盤表面的高度（世界座標） */
   top = 0.3
+  /** 棋子、記號站的地方比棋盤表面高多少（世界座標；步步為營的格子凸起來，棋子站在格子上） */
+  floor = 0
   view: View = { elev: 90, spin: 0, zoom: 1 }
   private center = new THREE.Vector3()
   private boardGroup = new THREE.Group()
@@ -300,6 +302,7 @@ export class World {
 
   /** 棋盤：外形擠出厚度（側面墨黑），表面貼上畫好的圖（照遊戲的顏色＋細細的紋路）；底下再墊一塊往右下偏的墨黑底座 */
   private buildBoard(b: BoardLook) {
+    this.floor = this.u(b.floor ?? 0)
     for (const c of [...this.boardGroup.children]) {
       this.boardGroup.remove(c)
       c.traverse((o) => {
@@ -575,7 +578,7 @@ export class World {
       let best = p.from ? gone.findIndex((l) => l.piece.id === p.from && l.look === key) : -1
       if (best < 0) {
         let bd = Infinity
-        const to = this.at(p.x, p.y)
+        const to = this.at(p.x, p.y, this.top + this.floor)
         gone.forEach((l, i) => {
           if (l.look !== key) return
           const d = l.pos.distanceTo(to)
@@ -623,7 +626,7 @@ export class World {
   }
   /** 吃子特效：棋子被撞飛（往外翻滾著飛起來、淡掉）＋火花＋地上一圈衝擊波 */
   private knock(l: Live, at: number) {
-    this.live.delete(l.piece.id)
+    this.forget(l)
     const from = l.obj.position.clone()
     const dir = new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize()
     l.anim = { kind: 'gone', t0: at, ms: 620, from, to: from.clone().add(dir.multiplyScalar(l.scale * 3.2)), arc: l.scale * 3, knock: true }
@@ -634,7 +637,7 @@ export class World {
   private add(p: Piece) {
     const obj = makePiece(p.look)
     obj.userData.id = p.id
-    const pos = this.at(p.x, p.y)
+    const pos = this.at(p.x, p.y, this.top + this.floor)
     const scale = this.u(p.r)
     obj.scale.setScalar(scale)
     obj.position.copy(pos)
@@ -647,7 +650,7 @@ export class World {
     }
   }
   private moveTo(l: Live, p: Piece) {
-    const to = this.at(p.x, p.y)
+    const to = this.at(p.x, p.y, this.top + this.floor)
     const scale = this.u(p.r)
     l.piece = p
     l.scale = scale
@@ -691,7 +694,7 @@ export class World {
       t0: now() + (p.delay ?? 0),
       ms: 520,
       from: l.pos.clone(),
-      to: this.at(p.x, p.y),
+      to: this.at(p.x, p.y, this.top + this.floor),
       arc: l.scale * 1.6,
       // 黑白棋：翻完（下面那一面朝上）才換；其他：翻到側面時換成新的
       mid: flipper ? undefined : swap,
@@ -704,8 +707,12 @@ export class World {
     }
     l.pos.copy(l.anim.to)
   }
+  /** 拿掉這顆的登記（只在那個編號還是它的時候：吃子時攻方已經接手同一個編號，不能把攻方一起刪掉） */
+  private forget(l: Live) {
+    if (this.live.get(l.piece.id) === l) this.live.delete(l.piece.id)
+  }
   private remove(l: Live) {
-    this.live.delete(l.piece.id)
+    this.forget(l)
     if (this.reduce) {
       this.pieceGroup.remove(l.obj)
       return
@@ -816,7 +823,7 @@ export class World {
     list.forEach((k, i) => {
       const mesh = new THREE.Mesh(markGeo(k.kind), flatMat(k.color, k.alpha ?? 1))
       mesh.rotation.x = -Math.PI / 2
-      const p = this.at(k.x, k.y, this.top + this.u(k.up ?? 0) + 0.004 + i * 0.0004)
+      const p = this.at(k.x, k.y, this.top + this.floor + this.u(k.up ?? 0) + 0.004 + i * 0.0004)
       mesh.position.copy(p)
       const r = this.u(k.r)
       if (k.kind === 'cell') mesh.scale.set(this.u(k.w ?? k.r * 2) / 2, this.u(k.h ?? k.r * 2) / 2, 1)
@@ -879,7 +886,7 @@ export class World {
       const m = new THREE.Mesh(markGeo('ring'), flatMat('var(--color-yellow)', alpha))
       m.userData.own = true
       m.rotation.x = -Math.PI / 2
-      m.position.copy(this.at(x, y, this.top + 0.005))
+      m.position.copy(this.at(x, y, this.top + this.floor + 0.005))
       m.scale.set(this.u(r), this.u(r), 1)
       m.renderOrder = 2
       // 外面一圈墨黑細框，黃圈在淺色棋盤上也看得清楚
@@ -895,7 +902,7 @@ export class World {
       for (const [fx, fy] of l.from ?? []) ring(fx, fy, l.r * 1.05, 0.5)
       ring(l.x, l.y, l.r * 1.22, 0.95)
       const obj = makeBeacon()
-      obj.scale.setScalar(this.u(Math.max(l.r, 2.2)) * 0.85)
+      obj.scale.setScalar(this.u(l.r) * 0.85)
       this.lastGroup.add(obj)
       this.beacons.push({ obj, x: l.x, y: l.y, r: l.r, h: l.h ?? 0, born: this.settled && !this.reduce ? now() : 0 })
     }
@@ -917,7 +924,7 @@ export class World {
       const x = b.born ? Math.min(1, (t - b.born) / 520) : 1
       if (x < 1) moving = true
       const drop = (1 - easeOut(x)) * this.u(b.r) * 3
-      b.obj.position.set(p.x, base + this.u(Math.max(b.r, 2.2)) * 0.3 + drop, p.z)
+      b.obj.position.set(p.x, base + this.u(b.r) * 0.3 + drop, p.z)
     }
     return moving
   }

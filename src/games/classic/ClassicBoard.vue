@@ -318,7 +318,7 @@ useScene3D(() => {
     },
     pieces: pieces.value.map(({ p, i }) =>
       chess.value
-        ? { id: `p${i}`, x: px(i), y: py(i), r: 3.5, from: i === lastTo.value && props.lastMove ? `p${props.lastMove.from}` : undefined, look: { k: 'chess' as const, kind: p.toUpperCase() as 'K', light: isUpper(p), face: (isUpper(p) !== props.flip ? 1 : -1) as 1 | -1 } }
+        ? { id: `p${i}`, x: px(i), y: py(i), r: 3.5, from: i === lastTo.value && props.lastMove ? `p${props.lastMove.from}` : undefined, hit: i === lastTo.value, look: { k: 'chess' as const, kind: p.toUpperCase() as 'K', light: isUpper(p), face: (isUpper(p) !== props.flip ? 1 : -1) as 1 | -1 } }
         : {
             id: `p${i}`,
             x: px(i),

@@ -134,7 +134,7 @@ function lastShown3d() {
   if (!l) return []
   if (l.type === 'move') return [{ x: cx(l.to), y: cy(l.to), r: 3, from: [[cx(l.from), cy(l.from)] as [number, number]] }]
   const w = wallRect(l.at, l.o)
-  return [{ x: w.x + w.w / 2, y: w.y + w.h / 2, r: 1.6, h: 4.2 }]
+  return [{ x: w.x + w.w / 2, y: w.y + w.h / 2, r: 3, h: 4.2 }]
 }
 useScene3D(() => {
   const tone = (i: number) => {
@@ -157,6 +157,8 @@ useScene3D(() => {
       side: 'var(--color-ink)',
       grain: 'paper' as const,
       key: `${quarter.value}/${props.pawns.length}`,
+      // 格子凸起 0.9：棋子、能走的點、上一步的圈都放在格子上面
+      floor: 0.9,
       // 一格一格凸起來的米白格子（牆就卡在格子之間的溝裡）
       ridges: cells.filter((i) => !corners.value.some((x) => x.i === i)).map((i) => ({ x1: colOf(i) * S + 0.7, y1: rowOf(i) * S + S / 2, x2: (colOf(i) + 1) * S - 0.7, y2: rowOf(i) * S + S / 2, w: S - 1.4, h: 0.9, color: tone(i) })),
       // 四人時的角落：兩個三角形各自凸起

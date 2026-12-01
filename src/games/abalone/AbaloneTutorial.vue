@@ -106,10 +106,6 @@ function go(d: number) {
   playSound(m.some(([, , to]) => to < 0) ? 'capture' : 'stone')
   window.setTimeout(() => playSound('correct'), 300)
 }
-function swipe(c: number, d: number) {
-  if (!sel.value.includes(c)) sel.value = [c]
-  go(d)
-}
 function next() {
   if (step.value + 1 >= LESSONS.length) {
     finished.value = true
@@ -141,10 +137,8 @@ function next() {
           :dirs="dirs"
           :hints="hints"
           :last="last"
-          :can-drag="own"
           @pick="pick"
           @dir="go"
-          @swipe="swipe"
         />
       </div>
     </div>
