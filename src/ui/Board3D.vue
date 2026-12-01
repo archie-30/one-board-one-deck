@@ -17,7 +17,7 @@ import type { Scene3D } from './three/types'
 import { SCENE3D } from './three/useScene'
 import type { View, World } from './three/World'
 
-const DEFAULT: View = { elev: 46, spin: 0, zoom: 1 }
+const DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25 }
 const ELEV: [number, number] = [22, 89]
 const ZOOM: [number, number] = [0.75, 2.6]
 const lowGpu = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
@@ -146,7 +146,7 @@ function tween(to: View, ms: number, ease = easeInOut): Promise<void> {
 }
 function syncDefault() {
   const v = world?.view
-  atDefault.value = !v || (Math.abs(v.elev - DEFAULT.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - 1) < 0.01)
+  atDefault.value = !v || (Math.abs(v.elev - DEFAULT.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - DEFAULT.zoom) < 0.01)
 }
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
