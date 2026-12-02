@@ -8,7 +8,7 @@ import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
 import { watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents } from '@/core/opponents'
-import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { createReusable } from '@/ui/reuse'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
@@ -386,7 +386,7 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
-  <section class="gm" :class="{ 'hot-room': hot }">
+  <section class="gm" :class="{ 'hot-room': hot, 'hot-face': hot && hotFlip }">
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />

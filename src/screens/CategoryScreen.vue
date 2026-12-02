@@ -879,7 +879,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <Btn tone="red" size="lg" arrow block @click="launch">{{ S.lobby.start }}</Btn>
             <!-- 同機雙打：一個人 ↔ 兩個人 -->
             <button v-if="duoShown" type="button" class="duo" :class="{ on: duo }" :disabled="!duoOk" :aria-pressed="duo" :aria-label="duo ? S.hotseat.two : S.hotseat.one" :title="duo ? S.hotseat.two : S.hotseat.one" @click="toggleDuo">
-              <Transition name="duo-ic" mode="out-in"><Icon :key="duo ? 'people' : 'person'" :name="duo ? 'people' : 'person'" class="ic" /></Transition>
+              <!-- 圖示切換：舊的轉著縮小淡掉、新的同時轉進來彈一下（兩個疊在同一格，不留空檔） -->
+              <Transition name="duo-ic"><Icon :key="duo ? 'people' : 'person'" :name="duo ? 'people' : 'person'" class="ic" /></Transition>
             </button>
           </div>
           <div class="minor rise" style="--i: 4">
@@ -1634,11 +1635,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   box-shadow: 0.28rem 0.28rem 0 var(--color-ink);
   color: var(--color-ink);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* 按下去跟一般按鈕一樣：往陰影方向壓下去，放開彈回來 */
   transition:
-    background 200ms var(--ease-out),
-    color 200ms var(--ease-out);
+    transform 110ms var(--ease-out),
+    box-shadow 110ms var(--ease-out),
+    background-color 220ms var(--ease-out),
+    color 220ms var(--ease-out);
 }
-/* 按下時整顆往陰影方向壓；多一圈看不見的點擊範圍 */
+/* 多一圈看不見的點擊範圍（按下會移動，點在邊緣也算） */
 .duo::after {
   content: '';
   position: absolute;
@@ -1646,7 +1652,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .duo:active:not(:disabled) {
   transform: translate(0.28rem, 0.28rem);
-  box-shadow: none;
+  box-shadow: 0 0 0 var(--color-ink);
 }
 .duo.on {
   background: var(--color-blue);
@@ -1659,23 +1665,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   cursor: default;
   opacity: 0.55;
 }
+/* 兩個圖示疊在同一格：換的時候同時進出 */
 .duo .ic {
+  grid-area: 1 / 1;
   width: 58%;
   height: 58%;
 }
-.duo-ic-enter-active,
+.duo-ic-enter-active {
+  transition:
+    transform 340ms var(--ease-back),
+    opacity 200ms var(--ease-out);
+}
 .duo-ic-leave-active {
   transition:
-    transform 160ms var(--ease-out),
-    opacity 160ms var(--ease-out);
+    transform 220ms var(--ease-out),
+    opacity 180ms var(--ease-out);
 }
 .duo-ic-enter-from {
   opacity: 0;
-  transform: translateY(0.4rem) scale(0.7);
+  transform: scale(0.3) rotate(-90deg);
 }
 .duo-ic-leave-to {
   opacity: 0;
-  transform: translateY(-0.4rem) scale(0.7);
+  transform: scale(0.4) rotate(90deg);
 }
 .quick-help {
   margin-top: 0.25rem;

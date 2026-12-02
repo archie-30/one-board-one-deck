@@ -6,7 +6,7 @@ import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { opponentById, pickOpponents } from '@/core/opponents'
-import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
@@ -440,7 +440,7 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
 </script>
 
 <template>
-  <section class="gm" :class="{ 'hot-room': hot }">
+  <section class="gm" :class="{ 'hot-room': hot, 'hot-face': hot && hotFlip }">
     <!-- 輪到誰：那個人那一側淡淡亮起 -->
     <TurnGlow side="left" me :on="phase === 'playing' && A.turn(state) === human" />
     <TurnGlow side="right" :on="phase === 'playing' && A.turn(state) !== human" />
@@ -482,7 +482,7 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
           :move-key="A.plies(state)"
           :can-drag="canDrag"
           :rewind="rewind"
-          :face-owner="hot"
+          :face-owner="hot && hotFlip"
           @pick="pick"
           @grab="grab"
           @drop="drop"
