@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 對局中的選單：繼續、規則說明、重新開始、保存進度並退出、離開
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { hotFace } from '@/core/hotseat'
 import { online } from '@/core/online'
 import { gamePrefs } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -120,6 +121,8 @@ const label = computed(() => {
       <Btn icon="book" block arrow @click="showRules = true">{{ S.lobby.rules }}</Btn>
       <Btn v-if="hasOptions" class="" icon="pencil" block arrow @click="showOptions = true">{{ S.lobby.settings }}</Btn>
       <Btn icon="gear" block arrow @click="settingsOpen = true">{{ S.appSettings.title }}</Btn>
+      <!-- 同機雙打：整個選單倒過來給對面的人看（再按轉回來） -->
+      <Btn v-if="options.hotseat === true" icon="swap" block arrow @click="hotFace = hotFace === 1 ? 0 : 1">{{ S.hotseat.flip }}</Btn>
       <!-- 連線對戰不能自己重新開始（要回房間大家重新準備） -->
       <Btn v-if="!online.room" data-arm="restart" icon="again" block arrow :tone="restartArmed ? 'yellow' : 'plain'" @click="restart">{{ restartArmed ? S.common.quitConfirm : canSave ? S.common.restartGiveUp : S.common.restart }}</Btn>
       <Btn data-arm="quit" icon="exit" block arrow :tone="quitArmed ? 'yellow' : 'plain'" @click="quit">{{ quitArmed ? S.common.quitConfirm : canSave ? S.common.quitNoSave : S.common.quit }}</Btn>

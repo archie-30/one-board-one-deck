@@ -446,7 +446,6 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
     <TurnGlow side="right" :on="phase === 'playing' && A.turn(state) !== human" />
     <TurnTimer v-if="timed" :side="A.turn(state) === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && A.turn(state) === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
-    <div v-if="hot" class="corner p2"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(1)" /></div>
 
     <aside class="side left">
       <div class="taken">
@@ -483,6 +482,7 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
           :move-key="A.plies(state)"
           :can-drag="canDrag"
           :rewind="rewind"
+          :face-owner="hot"
           @pick="pick"
           @grab="grab"
           @drop="drop"

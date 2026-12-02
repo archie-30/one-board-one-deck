@@ -2,19 +2,14 @@
 // 暫停選單裡打開的規則說明、規則設定：整個畫面的一頁（樣子跟設定頁一樣：左上大標題、粗黑線、中間可捲動、
 // 最下面一排左邊「返回」）。蓋在暫停選單上面（z-index 950），關掉回到暫停選單。
 // role=dialog＋data-back：Android 返回鍵（core/native.ts）找最上面的視窗按它的返回。
-import { ref, watch } from 'vue'
+import { computed } from 'vue'
 import { hotFace } from '@/core/hotseat'
 import Btn from './Btn.vue'
 
 const props = defineProps<{ open: boolean; title: string; label: string; back: string }>()
 const emit = defineEmits<{ close: [] }>()
-/** 同機雙打：玩家 2 打開的就整頁倒過來 */
-const turned = ref(false)
-watch(
-  () => props.open,
-  (o) => o && (turned.value = hotFace.value === 1),
-  { immediate: true },
-)
+/** 同機雙打：朝向玩家二時整頁倒過來 */
+const turned = computed(() => hotFace.value === 1)
 </script>
 
 <template>

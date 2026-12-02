@@ -97,6 +97,8 @@ const preview = ref(-1)
 const message = ref('')
 const menuOpen = ref(false)
 const resultOpen = ref(false)
+/** 悔棋按了第一下：悔棋變寬、認輸先藏起來 */
+const undoArmed = ref(false)
 const resignOpen = ref(false)
 const flying = ref(false)
 const dead = ref<number[]>([])
@@ -579,7 +581,6 @@ const resultLine = computed(() => {
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !flying && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
-    <div v-if="hot" class="corner p2"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(1)" /></div>
 
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
@@ -588,11 +589,6 @@ const resultLine = computed(() => {
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ colorName(human) }} · {{ T.captured(state.captures[human]) }}</p>
-      <div v-if="!hot" class="small-acts">
-        <Btn v-if="!watching" size="sm" :tone="passArmed ? 'yellow' : 'plain'" :disabled="!myTurn || !!bn?.sending.value" @click="pass">{{ passArmed ? T.passConfirm : T.pass }}</Btn>
-        <Btn v-if="!watching" size="sm" :disabled="phase !== 'playing'" @click="askResign(0)">{{ T.resign }}</Btn>
-        <UndoBtn v-if="!watching" :disabled="!canUndo" :used="undoUsed" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="void undo()" />
-      </div>
       <Pane.Reuse v-if="hot" :pane="0" />
     </aside>
 
@@ -634,15 +630,29 @@ const resultLine = computed(() => {
             <Btn v-else tone="red" size="lg" arrow block @click="confirmScore">{{ T.confirm }}</Btn>
             <Btn class="mt-[0.5rem]" size="sm" block @click="disputed ? acceptOpponent() : resumePlay()">{{ disputed ? T.byOpponent : T.resume }}</Btn>
           </template>
-          <Btn v-else-if="phase === 'over' && !bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
-          <RematchBtn v-else-if="phase === 'over'" tone="ink" block />
-          <Btn v-else-if="!watching" tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
-        </div>
-        <!-- 同機雙打：虛手、認輸、悔棋跟著各自的面板 -->
-        <div v-if="hot" class="small-acts">
-          <Btn size="sm" :tone="passArmed && mineAt(pane) ? 'yellow' : 'plain'" :disabled="!myTurn || !mineAt(pane)" @click="pass">{{ passArmed && mineAt(pane) ? T.passConfirm : T.pass }}</Btn>
-          <Btn size="sm" :disabled="phase !== 'playing'" @click="askResign(pane)">{{ T.resign }}</Btn>
-          <UndoBtn :disabled="!canUndo" :used="undoUsed" @undo="void undo()" />
+          <!-- 結束後：再來一局；看結果、離開對局兩顆小的並排（跟其他棋類一樣） -->
+          <template v-else-if="phase === 'over'">
+            <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+            <RematchBtn v-else tone="ink" block />
+            <div class="end2 mt-[0.5rem] grid grid-cols-2 gap-[0.4rem]">
+              <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
+              <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
+            </div>
+          </template>
+          <!-- 對局中：落子（大）→ 虛手 → 悔棋、認輸並排（跟步步為營、點格棋一樣，都在右邊這一欄、同一個寬度） -->
+          <template v-else-if="!watching">
+            <Btn tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
+            <Btn class="mt-[0.6rem]" size="sm" block :tone="passArmed && mineAt(pane) ? 'yellow' : 'plain'" :disabled="!myTurn || !mineAt(pane) || !!bn?.sending.value" @click="pass">{{ passArmed && mineAt(pane) ? T.passConfirm : T.pass }}</Btn>
+            <!-- 悔棋按了第一下（或對方要求悔棋）時悔棋佔滿整排、認輸先藏起來 -->
+            <div class="pair" :class="{ undoWide: undoArmed || !!bn?.undoAsked.value }">
+              <div class="slot u">
+                <UndoBtn block :disabled="!canUndo" :used="undoUsed" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="void undo()" @armed="(on) => (undoArmed = on)" />
+              </div>
+              <div class="slot r">
+                <Btn size="sm" block :disabled="phase !== 'playing'" @click="askResign(pane)">{{ T.resign }}</Btn>
+              </div>
+            </div>
+          </template>
         </div>
       </Pane.Define>
       <Pane.Reuse :pane="1" />
@@ -762,12 +772,43 @@ const resultLine = computed(() => {
   color: var(--color-ink-2);
   text-align: center;
 }
-.small-acts {
+/* 悔棋、認輸並排；悔棋按了第一下（「再按一次悔棋」）時它展開佔滿整排、認輸縮起來淡掉 */
+.pair {
   display: flex;
-  flex-wrap: wrap;
+  /* 底下、右邊給按鈕的偏移陰影留位置（格子要裁掉縮起來的那顆，陰影不能一起被裁掉） */
+  margin: 0.6rem -0.3rem -0.35rem 0;
+}
+.pair .slot {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  padding: 0 0.3rem 0.35rem 0;
+  transition:
+    flex-grow 320ms var(--ease-out),
+    opacity 220ms;
+}
+.pair.undoWide .slot.r {
+  flex-grow: 0.0001;
+  opacity: 0;
+  pointer-events: none;
+}
+.pair :deep(.face) {
   justify-content: center;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
+  padding: 0 0.2rem;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.pair :deep(.lb) {
+  flex: none;
+}
+/* 結束後看棋盤：看結果、離開對局兩顆小按鈕並排 */
+.end2 :deep(.face) {
+  justify-content: center;
+  padding: 0 0.25rem;
+  font-size: 0.76rem;
+}
+.end2 :deep(.lb) {
+  flex: none;
 }
 .status-box {
   margin-top: auto;

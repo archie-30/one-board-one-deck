@@ -501,7 +501,6 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
-    <div v-if="hot" class="corner p2"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(1)" /></div>
 
     <aside class="side left">
       <div class="taken">
@@ -521,7 +520,7 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
     <div class="board-wrap">
       <div class="board-box">
         <Board3D :off="hot">
-          <BanqiBoard :board="state.board" :up="state.up" :selected="activeSel" :targets="targets" :last-move="state.lastMove" :move-key="state.plies * 100 + state.captured.length" :interactive="myTurn" :rewind="rewind" @pick="pick" />
+          <BanqiBoard :board="state.board" :up="state.up" :selected="activeSel" :targets="targets" :last-move="state.lastMove" :move-key="state.plies * 100 + state.captured.length" :interactive="myTurn" :rewind="rewind" :turned="hot && phase === 'playing' && state.turn !== human" @pick="pick" />
         </Board3D>
       </div>
     </div>

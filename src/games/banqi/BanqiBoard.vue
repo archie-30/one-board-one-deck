@@ -22,6 +22,8 @@ const props = defineProps<{
   glow?: readonly number[]
   /** 悔棋：倒回這一步（key 每次都變；flip＝那一格翻回背面，否則棋從 to 滑回 from、to 被吃的棋冒回來） */
   rewind?: { key: number; from: number; to: number; flip: boolean } | null
+  /** 同機雙打（面對面坐）：翻開的棋子的字全部倒過來（輪到坐對面的玩家二），換人時轉過去 */
+  turned?: boolean
 }>()
 const emit = defineEmits<{ pick: [i: number] }>()
 
@@ -131,7 +133,7 @@ const isFlip = (i: number) => !rewound.value && props.lastMove?.flip && props.la
 </script>
 
 <template>
-  <div ref="root" class="bq" :style="{ '--cols': COLS }">
+  <div ref="root" class="bq" :class="{ turned }" :style="{ '--cols': COLS }">
     <button
       v-for="c in cells"
       :key="c.i"
@@ -160,6 +162,15 @@ const isFlip = (i: number) => !rewound.value && props.lastMove?.flip && props.la
 </template>
 
 <style scoped>
+/* 同機雙打：字朝向輪到的人，換人時轉過去 */
+.ch {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: rotate 450ms var(--ease-out);
+}
+.bq.turned .ch {
+  rotate: 180deg;
+}
 /* 棋盤：亮黃底、墨黑格線，跟其他棋盤同一家族 */
 .bq {
   display: grid;
