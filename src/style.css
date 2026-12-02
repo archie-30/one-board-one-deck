@@ -240,6 +240,18 @@ button {
   z-index: 700;
 }
 
+/* 同機雙打（面對面坐）：右邊玩家 2 的面板整塊轉 180 度；上面（轉過去是下面）讓出玩家 2 選單按鈕的位置 */
+.hot-room > .side.right {
+  rotate: 180deg;
+}
+/* 左邊玩家一的面板上面讓出選單按鈕的位置；面板裡不放步數和空白的提示列，小螢幕才放得下 */
+.hot-room > .side.left {
+  padding-top: 3.3rem !important;
+}
+.hot-room > .side :is(.moves, .hint) {
+  display: none;
+}
+
 /* 開機加載畫面還在時，主畫面的進場動畫先停在起點；接手時主畫面的插圖先藏起來（由加載畫面飛過來的那份代替） */
 .booting .rise,
 .booting .mask > span,

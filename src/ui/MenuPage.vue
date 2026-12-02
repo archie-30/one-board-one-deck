@@ -2,15 +2,19 @@
 // 暫停選單裡打開的規則說明、規則設定：整個畫面的一頁（樣子跟設定頁一樣：左上大標題、粗黑線、中間可捲動、
 // 最下面一排左邊「返回」）。蓋在暫停選單上面（z-index 950），關掉回到暫停選單。
 // role=dialog＋data-back：Android 返回鍵（core/native.ts）找最上面的視窗按它的返回。
+import { computed } from 'vue'
+import { hotFace } from '@/core/hotseat'
 import Btn from './Btn.vue'
 
-defineProps<{ open: boolean; title: string; label: string; back: string }>()
+const props = defineProps<{ open: boolean; title: string; label: string; back: string }>()
 const emit = defineEmits<{ close: [] }>()
+/** 同機雙打：朝向玩家二時整頁倒過來 */
+const turned = computed(() => hotFace.value === 1)
 </script>
 
 <template>
   <Transition name="mp">
-    <section v-if="open" class="mp" role="dialog" aria-modal="true">
+    <section v-if="open" class="mp" :class="{ turned }" role="dialog" aria-modal="true">
       <div class="backdrop" />
       <header class="head">
         <h1 class="t-black title"><span class="mask"><span>{{ title }}</span></span></h1>
@@ -27,6 +31,9 @@ const emit = defineEmits<{ close: [] }>()
 </template>
 
 <style scoped>
+.mp.turned {
+  rotate: 180deg;
+}
 .mp {
   position: fixed;
   inset: 0;

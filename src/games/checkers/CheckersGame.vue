@@ -8,6 +8,8 @@ import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
 import { watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { createReusable } from '@/ui/reuse'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -46,7 +48,18 @@ const bn = props.resume
     })
 /** 觀戰：只能看，畫面左邊是 0 號座位那位玩家 */
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+/** 同機雙打的兩套面板（左邊玩家 1 正著、右邊玩家 2 倒過來）：狀態＋按鈕同一段畫面放兩份 */
+const Pane = createReusable()
+/** 這一套面板（0＝玩家 1、1＝玩家 2）現在輪到它（輪到才按得到走棋的按鈕）；平常只有右邊一套，永遠算 */
+const mineAt = (pane: number) => !hot || (pane === 0) === (state.value.turn === human.value)
+/** 打開暫停選單：玩家 2 按的就倒過來給他看 */
+function openMenu(face: 0 | 1) {
+  hotFace.value = face
+  menuOpen.value = true
+}
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的 */
@@ -67,7 +80,7 @@ const saved = (props.resume ?? null) as Saved | null
 const state = shallowRef<CheckersState>(saved ? saved.state : createCheckers(opts))
 const human = ref<Side>(saved ? saved.human : 0)
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
-const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : (hot ? hotOpponent() : pickOpponents(1)[0]))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
@@ -102,14 +115,16 @@ onBeforeUnmount(() => {
   bn?.stop()
 })
 
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && !rewinding.value && state.value.turn === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && !rewinding.value && (hot || state.value.turn === human.value))
+/** 這一步是誰走的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
 const moves = computed(() => (myTurn.value ? legalMoves(state.value) : []))
 const targets = computed(() => (selected.value >= 0 ? moves.value.filter((m) => m.path[0] === selected.value).map((m) => m.path[m.path.length - 1]) : []))
 /** 一定要吃的時候：能吃的子發亮 */
 const mustFrom = computed(() => (opts.forceCapture && moves.value.length && moves.value[0].captured.length ? [...new Set(moves.value.map((m) => m.path[0]))] : []))
 const seatName = (side: Side) => (side === 0 ? T.dark : T.red)
 const winner = computed(() => state.value.winner)
-const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const status = computed(() => {
   const t = statusText()
   return watching ? S.online.watchingNow + (t ? '・' + t : '') : t
@@ -118,6 +133,7 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   if (state.value.turn === human.value) return watching ? T.cpuTurn(meName) : T.yourTurn
   return T.cpuTurn(opponent.value.name)
 }
@@ -146,7 +162,7 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   resignOpen.value = false
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = createCheckers(opts)
   hist.length = 0
   last.value = null
@@ -157,6 +173,7 @@ function restart() {
   undoUsed.value = false
   acted.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 function flash(who: 0 | 1, mood: Mood) {
@@ -200,6 +217,7 @@ function commit(path: number[], who: 0 | 1): boolean {
 }
 
 function scheduleCpu() {
+  if (hot) return
   thinking.value = true
   moods.value = [moods.value[0], 'think']
   const st = checkersAt(opponent.value.persona.chess, level)
@@ -233,16 +251,16 @@ function onTimeout() {
 function finish(wait = 900) {
   phase.value = 'over'
   const w = winner.value
-  if (watching) void 0 // 觀戰不記戰績
+  if (watching || hot) void 0 // 觀戰不記戰績
   else if (w === null) record.draws++
   else if (w === human.value) record.wins++
   else record.losses++
   // 表現：贏的話剩越多子越好；輸的話吃越多越好
   const mine = countPieces(state.value, human.value)
-  if (!watching) recordResult('checkers', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 0.3 + (mine.men + mine.kings * 1.5) / 18 : took(human.value) / 12)
+  if (!watching && !hot) recordResult('checkers', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 0.3 + (mine.men + mine.kings * 1.5) / 18 : took(human.value) / 12)
   moods.value = w === null ? ['shock', 'shock'] : w === human.value ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === human.value ? 'win' : w === null ? 'draw' : 'lose')
+    playSound(w === null ? 'draw' : w === human.value || hot ? 'win' : 'lose')
     resultOpen.value = true
   }, wait)
 }
@@ -253,7 +271,7 @@ function pick(i: number) {
   const own = moves.value.some((m) => m.path[0] === i)
   const c = state.value.board[i]
   // 點自己的子：選起來（再點一次取消）
-  if (c && (c <= 2 ? 0 : 1) === human.value) {
+  if (c && (c <= 2 ? 0 : 1) === (hot ? state.value.turn : human.value)) {
     if (!own) {
       // 這顆現在不能動（例如別顆一定要吃）
       message.value = mustFrom.value.length ? T.mustHint : ''
@@ -289,7 +307,7 @@ function drop(from: number, to: number) {
 }
 /** 自己走一步：連線時送給伺服器（等它送回來才真的走），單人時直接走 */
 function mine(path: number[]) {
-  if (!bn) return void commit(path, 0)
+  if (!bn) return void commit(path, mover())
   if (!applyCheckers(state.value, { type: 'move', path }).ok) return
   acted.value = true
   selected.value = -1
@@ -300,6 +318,8 @@ function mine(path: number[]) {
 const canUndo = computed(() => {
   void state.value // hist 跟著 state 一起變：讀一下讓它重新算
   if (watching || phase.value !== 'playing' || rewinding.value) return false
+  // 同機雙打：退回最後一步（每一步都能悔）
+  if (hot) return hist.length > 0
   return hist.some((h) => h.side === human.value) && (bn ? true : !undoUsed.value)
 })
 const usedUndo = computed(() => (bn ? bn.undoUsed.value : undoUsed.value))
@@ -327,6 +347,7 @@ function undo() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
+  if (hot) return revertTo(hist.length - 1)
   undoUsed.value = true
   revertTo(hist.map((h) => h.side).lastIndexOf(human.value))
 }
@@ -344,7 +365,8 @@ function resign() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
-  const r = applyCheckers(state.value, { type: 'resign', side: human.value })
+  // 同機雙打：輪到的那一位認輸
+  const r = applyCheckers(state.value, { type: 'resign', side: hot ? state.value.turn : human.value })
   if (r.ok) state.value = r.state
   finish(260)
 }
@@ -375,7 +397,7 @@ function netResign(player: number) {
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, human: human.value, opponent: opponent.value.id, rng, undoUsed: undoUsed.value }
@@ -386,14 +408,16 @@ function saveAndExit() {
 }
 defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && state.value.turn !== human.value) scheduleCpu()
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
-  <section class="gm">
+  <section class="gm" :class="{ 'hot-room': hot }">
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.checkers" :turn-key="state" @timeout="onTimeout" />
-    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
+    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
 
     <aside class="side left">
       <div class="taken">
@@ -404,10 +428,11 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
+      <Pane.Reuse v-if="hot" :pane="0" />
     </aside>
 
     <div class="board-wrap">
-      <Board3D>
+      <Board3D :off="hot">
         <CheckersBoard
           :board="state.board"
           :flip="human === 1"
@@ -435,28 +460,32 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       <div class="taken">
         <span v-for="k in took(human === 0 ? 1 : 0)" :key="k" class="tk pop" :class="human === 0 ? 'dark' : 'red'" />
       </div>
-      <div class="status-box">
-        <p class="t-label quiet">{{ phase === 'playing' && state.quiet >= 40 ? T.quietCount(state.quiet) : '' }}</p>
-        <p class="t-slab moves">{{ phase !== 'rps' ? String(Math.ceil(state.plies / 2)).padStart(3, '0') : '' }}</p>
-        <p class="status" :class="{ mine: myTurn && !message, warn: !!message }">{{ status }}</p>
-        <p class="hint">{{ hint }}</p>
-      </div>
-      <div class="act">
-        <template v-if="phase === 'over'">
-          <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
-          <RematchBtn v-else tone="ink" block />
-          <div class="end2 mt-[0.5rem] grid grid-cols-2 gap-[0.4rem]">
-            <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
-            <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
-          </div>
-        </template>
-        <template v-else>
-          <UndoBtn v-if="!watching" block :disabled="!canUndo" :used="usedUndo" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="undo" />
-        </template>
-      </div>
+      <!-- 狀態＋按鈕：平常只在右邊一份；同機雙打時左邊（玩家 1）再放一份 -->
+      <Pane.Define v-slot="{ pane }">
+        <div class="status-box">
+          <p class="t-label quiet">{{ phase === 'playing' && state.quiet >= 40 ? T.quietCount(state.quiet) : '' }}</p>
+          <p class="t-slab moves">{{ phase !== 'rps' ? String(Math.ceil(state.plies / 2)).padStart(3, '0') : '' }}</p>
+          <p class="status" :class="{ mine: myTurn && mineAt(pane) && !message, warn: !!message }">{{ status }}</p>
+          <p class="hint">{{ hint }}</p>
+        </div>
+        <div class="act">
+          <template v-if="phase === 'over'">
+            <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+            <RematchBtn v-else tone="ink" block />
+            <div class="end2 mt-[0.5rem] grid grid-cols-2 gap-[0.4rem]">
+              <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
+              <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
+            </div>
+          </template>
+          <template v-else>
+            <UndoBtn v-if="!watching" block :disabled="!canUndo" :used="usedUndo" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="undo" />
+          </template>
+        </div>
+      </Pane.Define>
+      <Pane.Reuse :pane="1" />
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog :open="resignOpen" :title="T.resignAsk" :label="game.name" @close="resignOpen = false">
@@ -470,7 +499,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ T.endReason[state.status] }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>

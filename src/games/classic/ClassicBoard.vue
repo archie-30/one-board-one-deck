@@ -34,6 +34,8 @@ const props = withDefaults(
     canDrag?: ((index: number) => boolean) | null
     /** 悔棋：這幾步倒著播（棋子從 to 滑回 from，被吃的子在 to 冒回來）；只在 moveKey 等於 plies 時有效 */
     rewind?: { moves: { from: number; to: number }[]; plies: number; key: number } | null
+    /** 同機雙打（面對面坐）：上面那一方的棋子倒過來，各自的棋子朝向自己 */
+    faceOwner?: boolean
   }>(),
   { canDrag: null, rewind: null, flip: false, selected: -1, targets: () => [], lastMove: null, checkSq: -1, hints: () => [], ghost: null, pieceStyle: 'text', interactive: true, moveKey: 0 },
 )
@@ -68,6 +70,9 @@ const moveFrom = computed(() => {
   return { dx: px(m.from) - px(m.to), dy: py(m.from) - py(m.to) }
 })
 
+/** 上面那一方的棋子（faceOwner 時倒過來）：以棋子中心轉 180 度 */
+const topSeat = computed(() => (props.flip ? 0 : 1))
+const turnOf = (p: string, i: number) => (props.faceOwner && (isUpper(p) ? 0 : 1) === topSeat.value ? `rotate(180 ${px(i)} ${py(i)})` : undefined)
 const xqName = (p: string) => S.xiangqi.names[isUpper(p) ? 'r' : 'b'][p.toUpperCase() as 'K']
 
 const svgEl = ref<SVGSVGElement>()
@@ -416,13 +421,15 @@ useScene3D(() => {
       :style="pieceTf(i)"
     >
      <g>
-      <PieceIcon v-if="chess" :kind="p" :light="isUpper(p)" :x="px(i)" :y="py(i) + 0.2" :size="9.2" :filter="`url(#${haloId})`" />
+      <g v-if="chess" :transform="turnOf(p, i)"><PieceIcon :kind="p" :light="isUpper(p)" :x="px(i)" :y="py(i) + 0.2" :size="9.2" :filter="`url(#${haloId})`" /></g>
       <template v-else>
         <circle :cx="px(i) + 0.5" :cy="py(i) + 0.6" r="4.4" fill="var(--color-ink)" />
         <circle :cx="px(i)" :cy="py(i)" r="4.4" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.6" />
         <circle :cx="px(i)" :cy="py(i)" r="3.5" fill="none" :stroke="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" stroke-width="0.35" />
-        <text v-if="pieceStyle === 'text'" :x="px(i)" :y="py(i) + 1.75" class="xq" :fill="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'">{{ xqName(p) }}</text>
-        <PieceIcon v-else set="xiangqi" :kind="p" :color="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(i)" :y="py(i) + 0.1" :size="6" />
+        <g :transform="turnOf(p, i)">
+          <text v-if="pieceStyle === 'text'" :x="px(i)" :y="py(i) + 1.75" class="xq" :fill="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'">{{ xqName(p) }}</text>
+          <PieceIcon v-else set="xiangqi" :kind="p" :color="isUpper(p) ? 'var(--color-red)' : 'var(--color-ink)'" :x="px(i)" :y="py(i) + 0.1" :size="6" />
+        </g>
       </template>
      </g>
     </g>
