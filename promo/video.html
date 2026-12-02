@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>One-Board-One-Deck promo</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/noto-sans-tc/chinese-traditional-900.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/noto-sans-tc/chinese-traditional-500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/alfa-slab-one/latin-400.css">
+<style>
+  html,body{margin:0;padding:0;background:#efe9dc;overflow:hidden}
+  #root{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#efe9dc;
+    font-family:'Noto Sans TC',sans-serif;font-weight:900;color:#141414}
+  .abs{position:absolute}
+  .slab{font-family:'Alfa Slab One','Noto Sans TC',serif;font-weight:400}
+  .scene{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
+  .p3{position:absolute;left:0;top:0;width:1920px;height:1080px;perspective:1500px;perspective-origin:50% 50%}
+  .w3{position:absolute;width:0;height:0;transform-style:preserve-3d}
+  .t3{transform-style:preserve-3d}
+  .mask{overflow:hidden;position:absolute}
+  .chip{position:absolute;box-sizing:border-box;background:#fbf8f1;border:4px solid #141414;border-radius:10px;
+    box-shadow:6px 6px 0 #141414;font-size:36px;line-height:1;padding:13px 0 13px 0;text-align:center;white-space:nowrap}
+  .chip small{font-size:20px;color:#9a958a;margin-right:8px;font-weight:900}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ============ tokens ============ */
+const W = 1920, H = 1080, FPS = 30
+const C = { paper:'#efe9dc', paper2:'#e6dfcf', card:'#fbf8f1', ink:'#141414', ink2:'#5c5850', ink3:'#9a958a',
+  red:'#ff4a1c', blue:'#2340d9', yellow:'#ffc21a', green:'#1f9d55' }
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, p) => a + (b - a) * p
+function bez(x1, y1, x2, y2) {
+  return x => {
+    if (x <= 0) return 0; if (x >= 1) return 1
+    let lo = 0, hi = 1, t = x
+    for (let i = 0; i < 28; i++) { t = (lo + hi) / 2; const cx = 3*(1-t)*(1-t)*t*x1 + 3*(1-t)*t*t*x2 + t*t*t; if (cx < x) lo = t; else hi = t }
+    return 3*(1-t)*(1-t)*t*y1 + 3*(1-t)*t*t*y2 + t*t*t
+  }
+}
+const E = {
+  out: bez(.05, .7, .1, 1),      // 進場：快到位、柔和停住
+  in: bez(.3, 0, .8, .15),       // 退場：慢起快走
+  io: bez(.65, 0, .35, 1),       // 畫面內位移
+  std: bez(.2, 0, 0, 1),
+  fall: x => x * x,              // 落下：越來越快
+  lin: x => clamp(x),
+  back: x => { x = clamp(x); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2) },
+}
+const seg = (t, a, d, e = E.out) => e(clamp((t - a) / d))
+const rnd = seed => { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+const STAGGER = 0.08
+
+/* 聲音事件：畫面與音效共用同一份時間表 */
+const EV = []
+const ev = (t, type, pan = 0, vel = 1) => EV.push({ t, type, pan, vel })
+window.__events = EV
+
+/* ============ DOM helpers ============ */
+const root = document.getElementById('root')
+function mk(parent, css = '', html = '', tag = 'div') {
+  const e = document.createElement(tag); e.style.cssText = css; if (html) e.innerHTML = html; parent.appendChild(e); return e
+}
+function T(el, o = {}) {
+  const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, sx = 1, sy = 1, op = 1 } = o
+  el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${(s*sx).toFixed(4)},${(s*sy).toFixed(4)})`
+  el.style.opacity = op >= 1 ? '' : op.toFixed(3)
+}
+const SUIT = [
+  'M12 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM6.6 9.3a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM17.4 9.3a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 11c-.2 5.6-1 8.6-3.2 11h6.4c-2.2-2.4-3-5.4-3.2-11z',
+  'M12 1.6c2.2 3.8 5 7.2 8.4 10.4c-3.4 3.2-6.2 6.6-8.4 10.4c-2.2-3.8-5-7.2-8.4-10.4c3.4-3.2 6.2-6.6 8.4-10.4z',
+  'M12 21.5C5 15.4 2 11.7 2 7.9C2 4.9 4.3 3 6.8 3c2.1 0 4 1.2 5.2 3.2C13.2 4.2 15.1 3 17.2 3C19.7 3 22 4.9 22 7.9c0 3.8-3 7.5-10 13.6z',
+  'M12 1.8C8 6.9 3 9.9 3 14.2c0 2.7 2 4.4 4.3 4.4c1.6 0 2.9-.7 3.7-1.8c-.2 2.2-1 3.8-2.4 5.2h6.8c-1.4-1.4-2.2-3-2.4-5.2c.8 1.1 2.1 1.8 3.7 1.8c2.3 0 4.3-1.7 4.3-4.4c0-4.3-5-7.3-9-12.4z',
+]
+const dotsBg = (col, size = 18, r = 2.2) => `radial-gradient(circle, ${col} ${r}px, transparent ${r + .6}px) 0 0/${size}px ${size}px`
+const paperBg = `repeating-linear-gradient(90deg, rgba(20,20,20,.05) 0 2px, transparent 2px 160px), ${C.paper}`
+
+function scene(bg) { const s = mk(root); s.className = 'scene'; s.style.background = bg; return s }
+
+/* 一張牌：root(位置) → flip(翻面) → 正面／背面；sh 是貼桌面的硬陰影 */
+function makeCard(rank, suit, w = 170) {
+  const h = w * 1.4
+  const r = document.createElement('div')
+  r.className = 't3'; r.style.cssText = `position:absolute;left:${-w/2}px;top:${-h/2}px;width:${w}px;height:${h}px;transform-style:preserve-3d`
+  const sh = mk(r, `position:absolute;left:0;top:0;width:${w}px;height:${h}px;background:${C.ink};border-radius:${w*.085}px`)
+  const flip = mk(r, `position:absolute;left:0;top:0;width:${w}px;height:${h}px;transform-style:preserve-3d`)
+  flip.className = 't3'
+  const face = mk(flip, `position:absolute;left:0;top:0;width:${w}px;height:${h}px;box-sizing:border-box;border:${w*.024}px solid ${C.ink};border-radius:${w*.085}px;background:${C.card};backface-visibility:hidden;overflow:hidden`)
+  const col = (suit === 1 || suit === 2) ? C.red : C.ink
+  const sc = w / 170
+  face.innerHTML = `<svg viewBox="0 0 170 238" width="${w}" height="${h}" style="position:absolute;left:${-w*.024}px;top:${-w*.024}px">
+    <text x="14" y="54" font-family="Noto Sans TC" font-weight="900" font-size="${rank === '10' ? 46 : 54}" fill="${col}" letter-spacing="${rank === '10' ? -3 : 0}">${rank}</text>
+    <g transform="translate(14 64) scale(1.15)" fill="${col}"><path d="${SUIT[suit]}"/></g>
+    <g transform="translate(76 124) scale(3.7)" fill="${col}"><path d="${SUIT[suit]}"/></g></svg>`
+  const back = mk(flip, `position:absolute;left:0;top:0;width:${w}px;height:${h}px;box-sizing:border-box;border:${w*.024}px solid ${C.ink};border-radius:${w*.085}px;background:${dotsBg('rgba(255,255,255,.38)', 14 * sc, 2 * sc)},${C.blue};backface-visibility:hidden;transform:rotateY(180deg)`)
+  mk(back, `position:absolute;left:${w*.09}px;top:${w*.09}px;right:${w*.09}px;bottom:${w*.09}px;border:${w*.012}px solid rgba(251,248,241,.7);border-radius:${w*.05}px`)
+  mk(back, `position:absolute;left:${w/2-w*.07}px;top:${h/2-w*.07}px;width:${w*.14}px;height:${w*.14}px;border-radius:50%;background:${C.red};border:${w*.02}px solid ${C.card}`)
+  return { root: r, flip, sh, w, h }
+}
+/* 設定一張牌：位置、翻面(ry)、高度 z、陰影跟著高度偏移 */
+function placeCard(c, o) {
+  const { x = 0, y = 0, z = 0, rz = 0, rx = 0, ry = 0, s = 1, op = 1, shadow = 1 } = o
+  const Z = z + 3
+  T(c.root, { x, y, z: Z, rz, rx, s, op })
+  c.flip.style.transform = `rotateY(${ry}deg)`
+  const d = 7 + z * 0.12
+  c.sh.style.transform = `translate3d(${d}px,${d}px,${-Z + 1.2}px)`
+  c.sh.style.opacity = shadow
+}
+function makeStone(d, white) {
+  const r = document.createElement('div')
+  r.style.cssText = `position:absolute;left:${-d/2}px;top:${-d/2}px;width:${d}px;height:${d}px;transform-style:preserve-3d`
+  const sh = mk(r, `position:absolute;inset:0;border-radius:50%;background:${C.ink};transform:translate3d(${d*.1}px,${d*.1}px,-1px)`)
+  const b = mk(r, `position:absolute;inset:0;border-radius:50%;box-sizing:border-box;border:${Math.max(3, d*.06)}px solid ${C.ink};` +
+    (white ? `background:radial-gradient(circle at 35% 30%,#fff 0,#f1ecdf 45%,#d9d2c0 100%)` : `background:radial-gradient(circle at 35% 30%,#5b5b5b 0,#1d1d1d 38%,#0c0c0c 100%)`))
+  return { root: r, sh, body: b, d }
+}
+function chip(parent, text, num, x, y, w) {
+  const c = mk(parent, `left:${x}px;top:${y}px;width:${w}px`, `<small>${num}</small>${text}`); c.className = 'chip'; return c
+}
+/* 遮罩上滑的文字 */
+function riseLine(parent, css, html, size) {
+  const m = mk(parent, `position:absolute;` + css + `;overflow:hidden;`)
+  const i = mk(m, `font-size:${size}px;line-height:1.12;white-space:nowrap;`, html)
+  return { m, i, h: size * 1.12 }
+}
+const setRise = (r, p) => { r.i.style.transform = `translateY(${(1 - p) * 112}%)` }
+
+/* 數字滾動 */
+const rollNum = (p, to) => Math.round(to * E.out(p))
+
+/* ============ 頭像 ============ */
+const SHAPES = {
+  circle: 'M30 4a26 26 0 1 1 0 52a26 26 0 1 1 0-52z', square: 'M6 6h48v48H6z', triangle: 'M30 3 57 55H3z', diamond: 'M30 2 58 30 30 58 2 30z',
+  half: 'M4 50a26 26 0 0 1 52 0z', pill: 'M18 8h24a12 12 0 0 1 12 12v20a12 12 0 0 1-12 12H18A12 12 0 0 1 6 40V20A12 12 0 0 1 18 8z',
+  hex: 'M30 3 54 16.5v27L30 57 6 43.5v-27z', drop: 'M30 3C40 16 54 28 54 38a24 19 0 0 1-48 0C6 28 20 16 30 3z' }
+const EYEY = { circle: 28, square: 27, triangle: 38, diamond: 29, half: 38, pill: 27, hex: 29, drop: 38 }
+const TONES = { red: C.red, blue: C.blue, yellow: C.yellow, ink: C.ink, card: C.card, green: C.green }
+function avatarSVG(shape, tone, mood, size, pat) {
+  const ey = EYEY[shape], fill = TONES[tone], dark = tone === 'ink' || tone === 'blue' || tone === 'red'
+  const eye = dark ? C.card : C.ink
+  let eyes
+  if (mood === 'happy') eyes = `<path d="M20 ${ey+3}q3-6 6 0M34 ${ey+3}q3-6 6 0" fill="none" stroke="${eye}" stroke-width="2.6" stroke-linecap="round"/>`
+  else if (mood === 'smug') eyes = `<path d="M19 ${ey+1}h8M33 ${ey+1}h8" stroke="${eye}" stroke-width="3" stroke-linecap="round"/>`
+  else if (mood === 'shock') eyes = `<circle cx="23" cy="${ey}" r="4.4" fill="none" stroke="${eye}" stroke-width="2.4"/><circle cx="37" cy="${ey}" r="4.4" fill="none" stroke="${eye}" stroke-width="2.4"/>`
+  else if (mood === 'sad') eyes = `<ellipse cx="23" cy="${ey+1}" rx="2.4" ry="3.4" fill="${eye}"/><ellipse cx="37" cy="${ey+1}" rx="2.4" ry="3.4" fill="${eye}"/><path d="M18 ${ey-6}l8 3M42 ${ey-6}l-8 3" stroke="${eye}" stroke-width="2.2" stroke-linecap="round"/>`
+  else if (mood === 'blink') eyes = `<path d="M20 ${ey+1}h6M34 ${ey+1}h6" stroke="${eye}" stroke-width="2.6" stroke-linecap="round"/>`
+  else eyes = `<ellipse cx="23" cy="${ey}" rx="2.4" ry="3.4" fill="${eye}"/><ellipse cx="37" cy="${ey}" rx="2.4" ry="3.4" fill="${eye}"/>`
+  const pid = 'p' + Math.random().toString(36).slice(2, 7)
+  const pattern = pat === 'dots' ? `<pattern id="${pid}" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.1" fill="${dark ? 'rgba(255,255,255,.35)' : 'rgba(20,20,20,.22)'}"/></pattern><path d="${SHAPES[shape]}" fill="url(#${pid})"/>` :
+    pat === 'stripes' ? `<pattern id="${pid}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="8" fill="${dark ? 'rgba(255,255,255,.28)' : 'rgba(20,20,20,.18)'}"/></pattern><path d="${SHAPES[shape]}" fill="url(#${pid})"/>` : ''
+  return `<svg viewBox="-2 -2 66 66" width="${size}" height="${size}" style="overflow:visible"><path d="${SHAPES[shape]}" fill="${C.ink}" transform="translate(3 3)"/>
+    <path d="${SHAPES[shape]}" fill="${fill}" stroke="${C.ink}" stroke-width="2.6" stroke-linejoin="round"/>${pattern}${eyes}</svg>`
+}
+
+/* ============ 轉場：整片只用一種主轉場（橫帶掃過）＋一個強調（墨滴圓形） ============ */
+const TX_COLORS = [C.ink, C.red, C.yellow, C.blue, C.ink, C.red]
+const txLayer = mk(root, 'position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:50')
+const rows = TX_COLORS.map((c, i) => mk(txLayer, `position:absolute;left:0;top:${i*180}px;width:1920px;height:181px;background:${c};border-top:5px solid ${C.ink};border-bottom:5px solid ${C.ink};box-sizing:border-box;display:none`))
+const BOUNDS = [0, 6, 16, 26, 36, 46, 52, 60]
+const SWEEPS = [6, 26, 36, 52]         // 橫帶掃過的接點
+const DISC_AT = 16                     // 墨滴圓形
+for (const b of SWEEPS) { ev(b - .62, 'whoosh', 0, 1) }
+ev(DISC_AT - .62, 'whoosh2', 0, 1)
+function sweepTx(t) {
+  rows.forEach((r, i) => {
+    let shown = false
+    for (const B of SWEEPS) {
+      const a = B - .6 + .06 * i, b = B + .1 + .06 * i
+      if (t < a || t > b + .45) continue
+      const pin = seg(t, a, .4, E.out), pout = seg(t, b, .42, E.in)
+      const x = t < b ? -1920 * (1 - pin) : 1920 * pout
+      r.style.transform = `translateX(${x}px)`; shown = true
+    }
+    r.style.display = shown ? 'block' : 'none'
+  })
+}
+
+/* 墨滴圓形（撲克牌 → 棋盤的接點，從牌的位置長出藍色圓，棋盤場景從圓心打開） */
+const disc = mk(root, `position:absolute;left:0;top:0;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;background:${C.blue};border:6px solid ${C.ink};box-sizing:border-box;z-index:49;display:none`)
+const DISC_X = 840, DISC_Y = 520
+
+/* ============ 場景 1：開場（俯視平拍） ============ */
+function S1() {
+  const sc = scene(paperBg); const cam = mk(sc, 'position:absolute;inset:0')
+  // 字標
+  const l1 = riseLine(cam, 'left:130px;top:160px;width:1100px;height:180px', `<span class="slab" style="color:${C.ink}">ONE BOARD</span>`, 150)
+  const l2 = riseLine(cam, 'left:130px;top:340px;width:1100px;height:180px', `<span class="slab" style="color:${C.red}">ONE DECK</span>`, 150)
+  const rule = mk(cam, `position:absolute;left:130px;top:572px;width:880px;height:10px;background:${C.ink};transform-origin:0 50%`)
+  const tag = riseLine(cam, 'left:130px;top:620px;width:1000px;height:150px', `一副牌　一盤棋`, 118)
+  const sub = riseLine(cam, 'left:134px;top:790px;width:1000px;height:70px', `<span style="color:${C.ink2};font-weight:500">撲克牌 10 款　＋　棋盤 15 款</span>`, 46)
+  const sub2 = riseLine(cam, 'left:134px;top:860px;width:1000px;height:70px', `<span style="color:${C.ink2};font-weight:500">乾淨、不眼花的小遊戲合集</span>`, 46)
+  // 三張牌
+  const cardWrap = mk(cam, 'position:absolute;left:1440px;top:310px;width:0;height:0')
+  const cards = [['A', 2], ['2', 3], ['K', 1]].map(([r, s]) => { const c = makeCard(r, s, 210); cardWrap.appendChild(c.root); return c })
+  // 棋盤
+  const bw = 420, bx = 1440, by = 800
+  const boardEl = mk(cam, `position:absolute;left:${bx-bw/2}px;top:${by-bw/2}px;width:${bw}px;height:${bw}px;box-sizing:border-box;background:${C.yellow};border:6px solid ${C.ink};box-shadow:14px 14px 0 ${C.ink}`)
+  const n = 6, gap = (bw - 12 - 80) / (n - 1), g0 = 46
+  let lines = ''
+  for (let i = 0; i < n; i++) {
+    lines += `<path d="M${g0} ${g0+i*gap}H${g0+gap*(n-1)}" stroke="${C.ink}" stroke-width="3.5" stroke-dasharray="${gap*(n-1)}" stroke-dashoffset="var(--o,0)" data-l="h${i}"/>`
+    lines += `<path d="M${g0+i*gap} ${g0}V${g0+gap*(n-1)}" stroke="${C.ink}" stroke-width="3.5" data-l="v${i}"/>`
+  }
+  const svg = mk(boardEl, 'position:absolute;left:-6px;top:-6px', `<svg width="${bw}" height="${bw}">${lines}</svg>`)
+  const lp = [...svg.querySelectorAll('path')]; lp.forEach(p => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p._L = L })
+  const stonesDef = [[1, 2, 0], [2, 2, 1], [3, 3, 0], [2, 3, 1], [3, 1, 0], [4, 2, 1]]
+  const stones = stonesDef.map(([c, r, w]) => { const s = makeStone(58, w); boardEl.appendChild(s.root); s.pos = [g0 - 6 + c * gap, g0 - 6 + r * gap]; return s })
+  const rings = stonesDef.map(() => mk(boardEl, `position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:4px solid ${C.ink};opacity:0`))
+  stonesDef.forEach((_, i) => ev(1.05 + i * .34, 'stone', .5, .9))
+  ;[0, 1, 2].forEach(i => ev(.12 + i * .1, 'card', .4, .8))
+  ev(.55, 'rise'); ev(.85, 'rise'); ev(2.1, 'rise')
+
+  return {
+    el: sc, update(lt) {
+      // 鏡頭：緩慢推近＋微轉（畫面永遠有一點動）
+      const k = lt / 6
+      cam.style.transform = `translate(${-18*k}px,${-8*k}px) scale(${1 + .05*k}) rotate(${-.6 + 1.2*k}deg)`
+      setRise(l1, seg(lt, .05, .8)); setRise(l2, seg(lt, .22, .8))
+      rule.style.transform = `scaleX(${seg(lt, .75, .8, E.io)})`
+      setRise(tag, seg(lt, 1.15, .9)); setRise(sub, seg(lt, 2.0, .7)); setRise(sub2, seg(lt, 2.15, .7))
+      cards.forEach((c, i) => {
+        const p = seg(lt, -.18 + i * .1, .9, E.back), a = [-22, 2, 24][i]
+        placeCard(c, { x: lerp(0, [-96, 0, 96][i], p), y: lerp(60, [14, -10, 18][i] + Math.sin(lt * 1.9 + i * 1.7) * 6, p), rz: lerp(0, a + Math.sin(lt * 1.3 + i) * 1.5, p), z: 0, ry: lerp(180, 0, seg(lt, .0 + i * .1, .7, E.io)), s: lerp(.6, 1, p), shadow: p })
+      })
+      lp.forEach((p, i) => { const d = seg(lt, .15 + (i % 12) * .035, .55, E.io); p.style.strokeDashoffset = p._L * (1 - d) })
+      stones.forEach((s, i) => {
+        const a = 1.05 + i * .34, p = seg(lt, a, .32, E.fall), q = seg(lt, a + .32, .22, E.out)
+        const sq = Math.sin(clamp((lt - a - .32) / .3) * Math.PI)
+        const sc2 = lerp(1.9, 1, p)
+        T(s.root, { x: s.pos[0], y: s.pos[1], s: sc2, sx: 1 + .14 * sq, sy: 1 - .12 * sq, op: clamp((lt - a) / .08) })
+        s.sh.style.opacity = p
+        const r = rings[i]; r.style.left = s.pos[0] + 'px'; r.style.top = s.pos[1] + 'px'
+        r.style.opacity = lt > a + .3 ? (1 - q) * .55 : 0; r.style.transform = `scale(${1 + q * 1.5})`
+      })
+    }
+  }
+}
+
+/* ============ 場景 2：撲克牌（斜 3D 牌桌，鏡頭先拉近手牌再環繞） ============ */
+function S2() {
+  const sc = scene(`${dotsBg('rgba(251,248,241,.20)', 22, 2.4)},${C.red}`)
+  const p3 = mk(sc); p3.className = 'p3'
+  const world = mk(p3, 'left:700px;top:560px'); world.className = 'w3'
+  const table = mk(world, `position:absolute;left:-760px;top:-470px;width:1520px;height:940px;box-sizing:border-box;border:7px solid ${C.ink};border-radius:46px;background:${dotsBg('rgba(20,20,20,.10)', 26, 2.2)},${C.paper2};transform-style:preserve-3d;box-shadow:none`)
+  mk(table, `position:absolute;inset:0;border-radius:46px;transform:translate3d(18px,18px,-3px);background:${C.ink}`)
+  const frame = mk(world, `position:absolute;left:-560px;top:-340px;width:1120px;height:680px;box-sizing:border-box;border:5px solid ${C.ink};border-radius:20px;opacity:.9`)
+  mk(frame, `position:absolute;left:30px;top:-24px;background:${C.paper2};padding:0 14px;font-size:32px;letter-spacing:8px;line-height:44px`, 'TABLE')
+  // 牌堆
+  const deckPos = [-330, -30]
+  const deck = []; for (let i = 0; i < 9; i++) { const c = makeCard('A', 3, 150); world.appendChild(c.root); placeCard(c, { x: deckPos[0], y: deckPos[1], z: 1 + i * 3, ry: 180, rz: 0, shadow: i ? 0 : 1 }); deck.push(c) }
+  // 發牌
+  const hand = [['3', 0], ['4', 1], ['5', 3], ['7', 0], ['9', 2], ['9', 1], ['10', 3], ['J', 3], ['Q', 2], ['K', 1], ['A', 3], ['2', 3]]
+  const seatsN = [12, 4, 4, 4]
+  const deals = []; let order = 0, cnt = [0, 0, 0, 0]
+  const rr = rnd(7)
+  const seq = []; for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) seq.push(s); for (let k = 0; k < 8; k++) seq.push(0)
+  seq.forEach((s, k) => {
+    const idx = cnt[s]++
+    const face = s === 0
+    const [rk, st] = face ? hand[idx] : ['A', 3]
+    const c = makeCard(rk, st, 150); world.appendChild(c.root)
+    let tx, ty, trz
+    const n = seatsN[s], u = idx - (n - 1) / 2
+    if (s === 0) { tx = u * 66; ty = 330 + Math.abs(u) * Math.abs(u) * 1.6; trz = u * 4.2 }
+    else if (s === 1) { tx = -640; ty = u * 62; trz = 90 + u * 3; }
+    else if (s === 2) { tx = u * 52; ty = -340 - Math.abs(u) * 2; trz = 180 + u * 3 }
+    else { tx = 640; ty = u * 62; trz = -90 + u * 3 }
+    const t0 = .45 + (k < 16 ? k * .085 : 16 * .085 + (k - 16) * .055)
+    deals.push({ c, tx, ty, trz, t0, face, s, idx, jitter: (rr() - .5) * 8 })
+    ev(t0 + .3, 'card', s === 0 ? 0 : s === 1 ? -.6 : s === 3 ? .6 : 0, .7)
+  })
+  const hero = deals.find(d => d.s === 0 && d.idx === 10)  // A♠
+  // 場中央打出去的牌：3 張大小不同的牌疊成一手
+  const played = (() => { const c = makeCard('K', 1, 150); world.appendChild(c.root); return c })()
+  const badge = mk(world, `position:absolute;left:-100px;top:-100px;width:200px;height:200px`)
+  const star = (() => { let d = ''; const n = 12; for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, r = i % 2 ? 78 : 98; d += (i ? 'L' : 'M') + (100 + Math.cos(a) * r).toFixed(1) + ' ' + (100 + Math.sin(a) * r).toFixed(1) } return d + 'Z' })()
+  badge.innerHTML = `<svg width="200" height="200"><path d="${star}" fill="${C.yellow}" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round" transform="translate(7 7)" opacity=".0"/><path d="${star}" fill="${C.yellow}" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round"/><text x="100" y="118" text-anchor="middle" font-family="Noto Sans TC" font-weight="900" font-size="54" fill="${C.ink}">單張</text></svg>`
+  ev(4.55, 'card', 0, 1); ev(4.7, 'pop'); ev(4.55, 'thump', 0, .8)
+  // 標題與條列
+  const head = riseLine(sc, 'left:90px;top:62px;width:900px;height:200px;z-index:6', `<span style="color:${C.card};text-shadow:7px 7px 0 ${C.ink}">撲克牌</span>`, 150)
+  const kick = mk(sc, `position:absolute;left:96px;top:22px;font-size:30px;letter-spacing:8px;color:${C.card};z-index:6`, '01 — CARDS')
+  const names = ['大老二', '瘋狂大老二', '排七', '撿紅點', '九九', '吹牛', '接龍', '蜘蛛接龍', '新接龍', '金字塔接龍']
+  const chips = names.map((nm, i) => { const col = i % 2, row = Math.floor(i / 2); const c = chip(sc, nm, String(i + 1).padStart(2, '0'), 1330 + col * 290, 300 + row * 92, 270); c.style.zIndex = 6; return c })
+  const count = mk(sc, `position:absolute;left:1330px;top:150px;z-index:6;font-size:44px;color:${C.card};text-shadow:5px 5px 0 ${C.ink};white-space:nowrap`)
+  chips.forEach((_, i) => ev(6.0 + i * .09, 'tick', .7, .6))
+  // 英雄牌（鏡頭轉過來，面向觀眾）
+  const heroC = makeCard('A', 3, 150); world.appendChild(heroC.root); heroC.root.style.display = 'none'
+
+  return {
+    el: sc, update(lt) {
+      // —— 鏡頭
+      const p1 = seg(lt, 2.7, 1.5, E.io), p2 = seg(lt, 5.4, 2.4, E.io)
+      let rx = lerp(60, 69, p1); rx = lerp(rx, 50, p2)
+      let rz = lerp(-16, -3, seg(lt, 0, 3.0, E.io)); rz = lerp(rz, 24, p2)
+      let s = lerp(.82, 1.0, seg(lt, 0, 2.7, E.io)); s = lerp(s, 1.75, p1); s = lerp(s, .98, p2)
+      let fy = lerp(0, 270, p1); fy = lerp(fy, 0, p2)
+      const drift = Math.sin(lt * .7) * 6
+      world.style.transform = `scale(${s}) rotateX(${rx}deg) rotateZ(${rz + drift * .1}deg) translate3d(0px,${-fy}px,0px)`
+      // —— 牌堆減少
+      deck.forEach((c, i) => c.root.style.display = lt > .45 + 15 * .085 ? 'none' : '')
+      // —— 發牌
+      deals.forEach(d => {
+        const p = seg(lt, d.t0, .6, E.out); const lift = Math.sin(clamp((lt - d.t0) / .6) * Math.PI)
+        let x = lerp(deckPos[0], d.tx, p), y = lerp(deckPos[1], d.ty, p), z = 150 * lift
+        let ry = d.face ? lerp(180, 0, seg(lt, d.t0 + .08, .45, E.io)) : 180
+        let rzz = lerp(-30, d.trz + d.jitter, p)
+        let s2 = d.face ? 1 : .78
+        let op = lt < d.t0 ? 0 : 1
+        let zz = z + (d.face ? d.idx * .5 : d.idx * .5)
+        // 英雄牌：選起、打出
+        if (d === hero) {
+          const up = seg(lt, 3.9, .35, E.out), go = seg(lt, 4.45, .5, E.io)
+          zz += 60 * up * (1 - go); y = lerp(y - 40 * up, 20, go); x = lerp(x, -10, go); rzz = lerp(rzz, -4, go) - 0
+          if (lt > 5.6) { /* 留在桌面 */ }
+        }
+        if (lt > 8.55 && d === hero) op = 0
+        if (lt > 8.55 && false) op = 0
+        if (d.s === 0 && d !== hero && lt > 3.6) { const w = Math.sin(lt * 2 + d.idx * .8) * 6 * seg(lt, 3.6, .5); y += -w * .3 }
+        placeCard(d.c, { x, y, z: zz, rz: rzz, ry, s: s2, op, shadow: p })
+      })
+      // 打出去的 K♦（跟 A♠ 湊成一手）
+      { const go = seg(lt, 4.55, .5, E.io); const up = Math.sin(go * Math.PI)
+        placeCard(played, { x: lerp(300, 70, go), y: lerp(380, 24, go), z: 120 * up + 1, rz: lerp(8, 8, go), ry: lerp(180, 0, seg(lt, 4.5, .4)), op: lt > 4.5 ? 1 : 0 }) }
+      // 英雄牌（最後面向鏡頭飛起）
+      { const q = seg(lt, 8.0, 1.1, E.io)
+        if (lt > 8.0) { heroC.root.style.display = ''
+          const b = E.out(q)
+          heroC.root.style.transform = `translate3d(${lerp(-10, 150, b)}px,${20 - 10 * b}px,${lerp(8, 220, b)}px) rotateZ(${-rz * b}deg) rotateX(${-rx * b}deg) rotateZ(${lerp(-4, 0, b)}deg) scale(${lerp(1, 2.6, E.in(q))})`
+          heroC.flip.style.transform = `rotateY(${lerp(180, 0, E.io(clamp((lt - 8.0) / .6)))}deg)`
+          heroC.sh.style.opacity = 1 - b; }
+      }
+      // —— 單張徽章
+      const bp = seg(lt, 4.75, .45, E.back), bo = seg(lt, 5.9, .3, E.in)
+      badge.style.transform = `translate3d(90px,-130px,120px) rotateZ(${-rz}deg) rotateX(${-rx}deg) rotateZ(${lerp(-18, 6, bp)}deg) scale(${bp * (1 - bo) * .62})`
+      // —— 標題／條列
+      setRise(head, seg(lt, .3, .9)); kick.style.opacity = seg(lt, .3, .5)
+      const cn = rollNum(seg(lt, 5.8, 1.2, E.out), 10)
+      count.innerHTML = lt > 5.8 ? `共 <span class="slab" style="font-size:78px;vertical-align:-6px">${cn}</span> 款` : ''
+      count.style.opacity = seg(lt, 5.8, .3)
+      chips.forEach((c, i) => {
+        const p = seg(lt, 6.0 + i * .09, .55, E.back), o = seg(lt, 9.0 + i * .03, .35, E.in)
+        T(c, { x: lerp(120, 0, p) + 160 * o, y: lerp(30, 0, p), rz: lerp(4, 0, p), s: p * (1 - o * .3), op: clamp(p * 3) * (1 - o) })
+      })
+    }
+  }
+}
+
+/* ============ 場景 3：棋盤（微距落子 → 拉遠 → 連五） ============ */
+function S3() {
+  const sc = scene(`${dotsBg('rgba(251,248,241,.20)', 22, 2.4)},${C.blue}`)
+  const holder = mk(sc, 'position:absolute;inset:0')
+  const p3 = mk(holder); p3.className = 'p3'
+  const world = mk(p3, 'left:700px;top:560px'); world.className = 'w3'
+  const N = 9, cell = 82, bd = cell * (N - 1)
+  const slabLayers = []; for (let k = 5; k >= 1; k--) { slabLayers.push(mk(world, `position:absolute;left:${-bd/2-60}px;top:${-bd/2-60}px;width:${bd+120}px;height:${bd+120}px;box-sizing:border-box;border:5px solid ${C.ink};background:${k === 5 ? C.ink : '#c8901a'};transform:translate3d(${k===5?22:0}px,${k===5?22:0}px,${-k*4}px)`)) }
+  const board = mk(world, `position:absolute;left:${-bd/2-60}px;top:${-bd/2-60}px;width:${bd+120}px;height:${bd+120}px;box-sizing:border-box;border:6px solid ${C.ink};background:${C.yellow};transform-style:preserve-3d`)
+  let g = ''; for (let i = 0; i < N; i++) { g += `<path d="M60 ${60+i*cell}H${60+bd}" /><path d="M${60+i*cell} 60V${60+bd}" />` }
+  const stars = [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]].map(([a, b]) => `<circle cx="${60+a*cell}" cy="${60+b*cell}" r="7" fill="${C.ink}"/>`).join('')
+  mk(board, 'position:absolute;left:-6px;top:-6px', `<svg width="${bd+120}" height="${bd+120}" stroke="${C.ink}" stroke-width="3.2">${g}${stars}</svg>`)
+  const moves = [[4, 4, 0], [4, 3, 1], [3, 4, 0], [3, 3, 1], [5, 4, 0], [5, 3, 1], [2, 4, 0], [4, 5, 1], [6, 4, 0]]
+  const pos = (c, r) => [-bd/2 + c * cell, -bd/2 + r * cell]
+  const ds = 70
+  const stones = moves.map(([c, r, w], i) => { const s = makeStone(ds, w); world.appendChild(s.root); s.t0 = .75 + i * .43 + (i > 2 ? 0 : .25); s.p = pos(c, r); ev(s.t0 + .26, 'stone', .2 + (i % 2) * -.4, .9); return s })
+  const rings = moves.map(() => mk(world, `position:absolute;width:${ds}px;height:${ds}px;margin:${-ds/2}px 0 0 ${-ds/2}px;border-radius:50%;border:5px solid ${C.card};opacity:0;box-sizing:border-box`))
+  // 連五的線
+  const [wx0, wy0] = pos(2, 4), [wx1, wy1] = pos(6, 4)
+  const win = mk(world, `position:absolute;left:${wx0}px;top:${wy0-9}px;width:${wx1-wx0}px;height:18px;background:${C.red};border:4px solid ${C.ink};border-radius:12px;transform-origin:0 50%;box-sizing:border-box`)
+  ev(4.55, 'win'); ev(4.6, 'pop')
+  const head = riseLine(sc, 'left:90px;top:62px;width:900px;height:200px;z-index:6', `<span style="color:${C.card};text-shadow:7px 7px 0 ${C.ink}">棋盤</span>`, 150)
+  const kick = mk(sc, `position:absolute;left:96px;top:22px;font-size:30px;letter-spacing:8px;color:${C.card};z-index:6`, '02 — BOARD')
+  const names = ['五子棋', '圍棋', '黑白棋', '西洋棋', '象棋', '暗棋', '西洋跳棋', '星形跳棋', '步步為營', '點格棋', '海克斯', '九子棋', '孔明棋', '角力棋', '將棋']
+  const chips = names.map((nm, i) => { const col = i % 2, row = Math.floor(i / 2); const c = chip(sc, nm, String(i + 1).padStart(2, '0'), 1330 + col * 290, 270 + row * 80, 270); c.style.zIndex = 6; c.style.fontSize = '33px'; c.style.padding = '11px 0'; return c })
+  chips.forEach((_, i) => ev(5.4 + i * .075, 'tick', .7, .6))
+  const count = mk(sc, `position:absolute;left:1330px;top:140px;z-index:6;font-size:44px;color:${C.card};text-shadow:5px 5px 0 ${C.ink};white-space:nowrap`)
+  return {
+    el: sc, update(lt) {
+      // 鏡頭：微距（低角度貼著落點）→ 拉遠 → 環繞 → 低角度掃過連線
+      const pull = seg(lt, 2.3, 2.0, E.io), low = seg(lt, 5.5, 1.5, E.io), back = seg(lt, 7.6, 1.8, E.io)
+      let rx = lerp(72, 54, pull); rx = lerp(rx, 66, low); rx = lerp(rx, 52, back)
+      let rz = lerp(-26, 6, seg(lt, 0, 4.4, E.io)); rz = lerp(rz, 22, low); rz = lerp(rz, 34, back)
+      let s = lerp(3.3, .98, pull); s = lerp(s, 1.5, low); s = lerp(s, .92, back)
+      const fx = lerp(0, lerp(0, 0, 1), 1)
+      let fxx = lerp(0, 0, pull), fyy = 0
+      const cx = lerp(0, 0, 1)
+      // 焦點：一開始在天元，後來移到連線
+      let fX = lerp(0, 0, pull), fY = lerp(0, 0, pull)
+      fX = lerp(fX, (wx0 + wx1) / 2, low); fY = lerp(fY, 0, low)
+      fX = lerp(fX, 0, back)
+      world.style.transform = `scale(${s}) rotateX(${rx}deg) rotateZ(${rz}deg) translate3d(${-fX}px,${-fY}px,0px)`
+      stones.forEach((st, i) => {
+        const a = st.t0, p = seg(lt, a, .26, E.fall), q = seg(lt, a + .26, .3, E.out)
+        const sq = Math.sin(clamp((lt - a - .26) / .26) * Math.PI)
+        T(st.root, { x: st.p[0], y: st.p[1], z: lerp(260, 0, p) + 0.5, sx: 1 + .13 * sq, sy: 1 - .1 * sq, op: lt >= a ? 1 : 0 })
+        st.sh.style.transform = `translate3d(${ds*.1}px,${ds*.1}px,${-lerp(260, 0, p) - 1}px)`
+        const r = rings[i]; r.style.left = st.p[0] + 'px'; r.style.top = st.p[1] + 'px'
+        r.style.opacity = lt > a + .24 ? (1 - q) * .7 : 0; r.style.transform = `translateZ(1px) scale(${1 + q * 1.8})`
+      })
+      win.style.transform = `translateZ(3px) scaleX(${seg(lt, 4.55, .5, E.io)})`
+      win.style.opacity = seg(lt, 4.5, .1)
+      // 連五時，贏的那五顆跳一下
+      stones.forEach((st, i) => { if ([0, 2, 4, 6, 8].includes(i)) { const j = Math.sin(clamp((lt - 4.75 - [0,0,0,0,0][0] - ([6,2,0,4,8].indexOf(i) < 0 ? 0 : 0) - ((moves[i][0] - 2) * .09)) / .4) * Math.PI) * 26; st.root.style.transform += ` translateZ(${j}px)` } })
+      setRise(head, seg(lt, .25, .9)); kick.style.opacity = seg(lt, .25, .5)
+      const cn = rollNum(seg(lt, 5.2, 1.2, E.out), 15)
+      count.innerHTML = lt > 5.2 ? `共 <span class="slab" style="font-size:78px;vertical-align:-6px">${cn}</span> 款` : ''
+      count.style.opacity = seg(lt, 5.2, .3)
+      chips.forEach((c, i) => {
+        const p = seg(lt, 5.4 + i * .075, .5, E.back), o = seg(lt, 9.0 + i * .02, .35, E.in)
+        T(c, { x: lerp(120, 0, p) + 140 * o, y: lerp(30, 0, p), rz: lerp(4, 0, p), s: p * (1 - o * .3), op: clamp(p * 3) * (1 - o) })
+      })
+    }
+  }
+}
+
+/* ============ 場景 4：2D → 3D（切換、環繞、吃子特效） ============ */
+function S4() {
+  const sc = scene(paperBg)
+  const p3 = mk(sc); p3.className = 'p3'; p3.style.perspective = '1700px'
+  const world = mk(p3, 'left:1310px;top:570px'); world.className = 'w3'
+  const cell = 84, N = 8, bs = cell * N
+  // 棋盤厚度（疊出來的側面）
+  const bodyL = []; for (let k = 0; k < 9; k++) bodyL.push(mk(world, `position:absolute;left:${-bs/2-14}px;top:${-bs/2-14}px;width:${bs+28}px;height:${bs+28}px;box-sizing:border-box;border:${k === 8 ? 5 : 0}px solid ${C.ink};background:${k === 0 ? C.ink : C.ink};transform:translate3d(${k === 0 ? 20 : 0}px,${k === 0 ? 20 : 0}px,${-k * 3}px)`))
+  const top = mk(world, `position:absolute;left:${-bs/2-14}px;top:${-bs/2-14}px;width:${bs+28}px;height:${bs+28}px;box-sizing:border-box;border:6px solid ${C.ink};background:${C.paper2};transform-style:preserve-3d;transform:translateZ(1px)`)
+  let sq = ''; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r + c) % 2) sq += `<rect x="${14+c*cell}" y="${14+r*cell}" width="${cell}" height="${cell}" fill="#3a3833"/>`; else sq += `<rect x="${14+c*cell}" y="${14+r*cell}" width="${cell}" height="${cell}" fill="${C.card}"/>`
+  mk(top, 'position:absolute;left:-6px;top:-6px', `<svg width="${bs+28}" height="${bs+28}">${sq}<rect x="14" y="14" width="${bs}" height="${bs}" fill="none" stroke="${C.ink}" stroke-width="4"/></svg>`)
+  // 棋子：圓柱＋頭（頭永遠面向鏡頭）
+  const cellPos = (c, r) => [-bs/2 + (c + .5) * cell, -bs/2 + (r + .5) * cell]
+  function pawn(c, r, light) {
+    const root = mk(world, 'position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d'); root.className = 't3'
+    const body = light ? C.card : '#2b2a27', side = light ? '#d9d2c0' : '#0e0e0e'
+    const layers = []
+    const cyl = (rad, h, zbase, topc, sidec, bord) => { const n = Math.max(2, Math.round(h / 3)); for (let i = 0; i <= n; i++) { const e = mk(root, `position:absolute;left:${-rad}px;top:${-rad}px;width:${rad*2}px;height:${rad*2}px;border-radius:50%;box-sizing:border-box;background:${i === n ? topc : sidec};border:${(i === n || i === 0) ? bord : 0}px solid ${C.ink}`); layers.push({ e, z: zbase + h * i / n }) } }
+    const shadow = mk(root, `position:absolute;left:-40px;top:-40px;width:80px;height:80px;border-radius:50%;background:${C.ink}`)
+    cyl(38, 16, 0, body, side, 4); cyl(18, 40, 16, body, side, 0); cyl(28, 7, 54, body, side, 3)
+    const head = mk(root, `position:absolute;left:-27px;top:-27px;width:54px;height:54px;border-radius:50%;box-sizing:border-box;border:4px solid ${C.ink};background:${light ? 'radial-gradient(circle at 35% 30%,#fff,#e7e0cd 60%,#cfc7b2)' : 'radial-gradient(circle at 35% 30%,#666,#262626 55%,#0e0e0e)'}`)
+    return { root, layers, head, shadow, cx: cellPos(c, r)[0], cy: cellPos(c, r)[1], c, r, light }
+  }
+  const setPawn = (p, o, camRx, camRz) => {
+    const { x = p.cx, y = p.cy, z = 0, ext = 1, rz = 0, op = 1, s = 1 } = o
+    T(p.root, { x, y, z, rz, s })
+    p.layers.forEach(l => { l.e.style.transform = `translateZ(${(l.z * ext).toFixed(2)}px)` })
+    p.head.style.transform = `translateZ(${(70 * ext).toFixed(2)}px) translateY(${(-10 * ext).toFixed(1)}px) rotateZ(${-camRz - rz}deg) rotateX(${-camRx}deg) scale(${lerp(.7, 1, ext)})`
+    p.shadow.style.transform = `translate3d(${9 * ext + 3}px,${9 * ext + 3}px,0)`
+    p.root.style.opacity = op >= 1 ? '' : op
+  }
+  const layout = [[1,1,0],[3,1,1],[5,1,0],[2,3,1],[4,3,0],[6,3,1],[1,5,1],[3,5,0],[5,5,1],[2,6,0],[6,6,1],[4,7,0]]
+  const pawns = layout.map(([c, r, l]) => pawn(c, r, !!l))
+  const atk = pawns[7], vic = pawns[4]                  // 攻方：(3,5)；被吃：(4,3)→ 改成相鄰斜線
+  // 攻擊：從 (3,5) 滑到 (4,3) 不在直線上，改用 (5,5)→(4,3)? 這裡自訂一條斜線：攻方 (2,6) → 被吃 (4,4)
+  const att = pawns[9], vict = pawn(4, 4, true); vict.root.style.display = ''; const vi = pawns.push(vict) - 1
+  const ring = mk(world, `position:absolute;left:${cellPos(4,4)[0]-50}px;top:${cellPos(4,4)[1]-50}px;width:100px;height:100px;border-radius:50%;box-sizing:border-box;border:8px solid ${C.yellow};opacity:0`)
+  const ring2 = mk(world, `position:absolute;left:${cellPos(4,4)[0]-50}px;top:${cellPos(4,4)[1]-50}px;width:100px;height:100px;border-radius:50%;box-sizing:border-box;border:5px solid ${C.ink};opacity:0`)
+  const sr = rnd(11); const sparks = Array.from({ length: 12 }, (_, i) => { const a = i / 12 * Math.PI * 2 + sr() * .4; const col = [C.yellow, C.red, C.ink][i % 3]; return { a, v: 150 + sr() * 150, e: mk(world, `position:absolute;left:${cellPos(4,4)[0]-9}px;top:${cellPos(4,4)[1]-9}px;width:18px;height:18px;background:${col};border:3px solid ${C.ink};box-sizing:border-box;opacity:0`) } })
+  ev(5.55, 'slide'); ev(6.3, 'hit'); ev(6.32, 'thump', 0, 1)
+  // 膠囊：☰ ｜ 2D 3D ｜ 回正
+  const pill = mk(sc, `position:absolute;left:90px;top:80px;width:430px;height:84px;border:5px solid ${C.ink};border-radius:24px;background:${C.paper2};box-shadow:6px 6px 0 ${C.ink};box-sizing:border-box;z-index:8`)
+  const slider = mk(pill, `position:absolute;left:92px;top:7px;width:122px;height:60px;background:${C.ink};border-radius:15px`)
+  mk(pill, `position:absolute;left:24px;top:22px;width:36px;height:6px;background:${C.ink};border-radius:3px;box-shadow:0 14px 0 ${C.ink},0 28px 0 ${C.ink};top:20px`)
+  const l2 = mk(pill, `position:absolute;left:92px;top:7px;width:122px;height:60px;line-height:60px;text-align:center;font-size:40px`, '2D')
+  const l3 = mk(pill, `position:absolute;left:214px;top:7px;width:122px;height:60px;line-height:60px;text-align:center;font-size:40px`, '3D')
+  mk(pill, `position:absolute;left:84px;top:0;width:4px;height:74px;background:${C.ink}`)
+  mk(pill, `position:absolute;left:338px;top:0;width:4px;height:74px;background:${C.ink}`)
+  mk(pill, `position:absolute;left:366px;top:14px;width:46px;height:46px`, `<svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="${C.ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg>`)
+  ev(1.55, 'click'); ev(1.6, 'tilt', 0, 1)
+  const h1 = riseLine(sc, 'left:90px;top:300px;width:700px;height:150px;z-index:6', `所有棋類`, 112)
+  const h2 = riseLine(sc, 'left:90px;top:430px;width:900px;height:160px;z-index:6', `<span style="color:${C.red}">都有 3D 棋盤</span>`, 112)
+  const h3 = riseLine(sc, 'left:94px;top:620px;width:900px;height:70px;z-index:6', `<span style="color:${C.ink2};font-weight:500">轉一轉　拉近　拉遠　看個過癮</span>`, 46)
+  const h4 = riseLine(sc, 'left:94px;top:690px;width:900px;height:70px;z-index:6', `<span style="color:${C.ink2};font-weight:500">吃子還有撞飛特效</span>`, 46)
+  // 角落小標
+  const tagBadge = mk(sc, `position:absolute;left:90px;top:800px;z-index:6;display:flex;gap:16px`, ['西洋棋', '象棋', '圍棋', '將棋', '…15 款'].map(t => `<span class="chip" style="position:static;font-size:30px;padding:10px 18px">${t}</span>`).join(''))
+  return {
+    el: sc, update(lt) {
+      const tp = seg(lt, 1.6, 1.3, E.back)                 // 2D→3D（帶一點回彈）
+      const ext = seg(lt, 2.0, 1.0, E.out)
+      // 鏡頭：俯視 → 斜 → 環繞 → 低角度特寫吃子 → 高角度拉遠
+      const orbit = seg(lt, 2.6, 3.0, E.io), low = seg(lt, 4.9, 1.0, E.io), out = seg(lt, 7.1, 2.0, E.io)
+      let rx = lerp(0, 56, tp); rx = lerp(rx, 70, low); rx = lerp(rx, 40, out)
+      let rz = lerp(0, 118, orbit); rz = lerp(rz, 128, low); rz = lerp(rz, 200, out)
+      let s = lerp(.98, 1.0, seg(lt, 0, 1.6, E.io)); s = lerp(s, 1.0, tp); s = lerp(s, 1.3, low); s = lerp(s, .8, out)
+      const [vx, vy] = cellPos(4, 4)
+      const fx = lerp(0, vx * .8, low) * (1 - out), fy = lerp(0, vy * .8, low) * (1 - out)
+      world.style.transform = `scale(${s}) rotateX(${rx}deg) rotateZ(${rz}deg) translate3d(${-fx}px,${-fy}px,0)`
+      // 膠囊切換
+      slider.style.transform = `translateX(${lerp(0, 122, E.out(clamp((lt - 1.5) / .3)))}px)`
+      l2.style.color = lt > 1.55 ? C.ink : C.card; l3.style.color = lt > 1.7 ? C.card : C.ink
+      T(pill, { y: lerp(-120, 0, seg(lt, .1, .7)) })
+      // 棋子（2D 時是扁平圓盤，之後長高）
+      const wob = i => Math.sin(lt * 1.6 + i) * 1.2
+      pawns.forEach((p, i) => {
+        const base = { ext, z: 3 }
+        const appear = seg(lt, .05 + i * .035, .5, E.back)
+        if (p === vict) {
+          const k = clamp((lt - 6.3) / 1.0)
+          if (lt < 6.3) setPawn(p, { ...base, s: appear })
+          else { const fl = E.out(k); setPawn(p, { ...base, x: p.cx + 260 * fl, y: p.cy - 340 * fl, z: 380 * Math.sin(fl * Math.PI * .85) + 3, rz: 700 * fl, s: lerp(1, .5, fl), op: 1 - E.in(k) }) }
+        } else if (p === att) {
+          const m = seg(lt, 5.5, .8, E.io), lift = Math.sin(m * Math.PI) * 70
+          const ax = lerp(p.cx, vx - 6, m), ay = lerp(p.cy, vy + 4, m)
+          setPawn(p, { ...base, x: ax, y: ay, z: lift + 3, s: appear })
+        } else setPawn(p, { ...base, s: appear })
+        p.root.style.display = ''
+      }, 0)
+      pawns.forEach(p => { if (p.root._rx === undefined) p.root._rx = 1 })
+      // head 需要用目前的相機角度才能面向鏡頭
+      pawns.forEach((p, i) => {
+        const ex = ext
+        const st = p === vict && lt >= 6.3 ? { rz: 700 * E.out(clamp((lt - 6.3) / 1.0)) } : { rz: 0 }
+        p.head.style.transform = `translateZ(${(70 * ex).toFixed(2)}px) translateY(${(-10 * ex).toFixed(1)}px) rotateZ(${(-rz - st.rz).toFixed(2)}deg) rotateX(${(-rx).toFixed(2)}deg) scale(${lerp(.7, 1, ex)})`
+      })
+      // 撞擊特效
+      const hk = clamp((lt - 6.3) / .7)
+      ring.style.opacity = lt > 6.3 ? (1 - hk) * .95 : 0; ring.style.transform = `translateZ(2px) scale(${.5 + hk * 3.2})`
+      ring2.style.opacity = lt > 6.3 ? (1 - hk) * .8 : 0; ring2.style.transform = `translateZ(2px) scale(${.3 + hk * 2.2})`
+      sparks.forEach(sp => { const k = clamp((lt - 6.3) / .8); const e = E.out(k); sp.e.style.opacity = lt > 6.3 && k < 1 ? 1 - k * k : 0
+        sp.e.style.transform = `translate3d(${Math.cos(sp.a) * sp.v * e}px,${Math.sin(sp.a) * sp.v * e}px,${60 + 160 * Math.sin(k * Math.PI)}px) rotateZ(${k * 540}deg) scale(${1 - k * .5})` })
+      // 文字
+      setRise(h1, seg(lt, .5, .8)); setRise(h2, seg(lt, .68, .8)); setRise(h3, seg(lt, 1.2, .7)); setRise(h4, seg(lt, 6.2, .7))
+      tagBadge.style.opacity = seg(lt, 2.6, .5); tagBadge.style.transform = `translateY(${lerp(30, 0, seg(lt, 2.6, .6))}px)`
+      const out2 = seg(lt, 9.0, .4, E.in); sc.style.opacity = ''
+      h1.m.style.opacity = h2.m.style.opacity = h3.m.style.opacity = h4.m.style.opacity = 1 - out2
+    }
+  }
+}
+
+/* ============ 場景 5：30 位對手（網格 → 推近 → 表情 → 難度） ============ */
+function S5() {
+  const sc = scene(paperBg)
+  const grid = mk(sc, 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0')
+  const shapes = Object.keys(SHAPES), tones = ['red', 'blue', 'yellow', 'ink', 'card', 'green'], pats = [undefined, 'dots', 'stripes', undefined]
+  const COLS = 6, ROWS = 5, gx = 168, gy = 150, gcx = 1130, gcy = 470
+  const r = rnd(5); const avs = []
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const c = i % COLS, rw = Math.floor(i / COLS)
+    const shape = shapes[(i * 3 + rw) % shapes.length], tone = tones[(i * 5 + rw * 2) % tones.length]
+    const x = gcx + (c - (COLS - 1) / 2) * gx, y = gcy + (rw - (ROWS - 1) / 2) * gy
+    const el = mk(grid, `position:absolute;left:${x-60}px;top:${y-60}px;width:120px;height:120px`)
+    const d = Math.hypot(c - (COLS - 1) / 2, rw - (ROWS - 1) / 2)
+    avs.push({ el, x, y, shape, tone, pat: pats[i % 4], t0: .1 + d * .13 + r() * .06, rot: (r() - .5) * 40, c, rw, mood: null, blinkAt: 1.2 + r() * 5 })
+    ev(.1 + d * .13 + .12, 'pop', (c - 2.5) / 3, .5)
+  }
+  const hero = avs[COLS * 2 + 3]                         // 靠中間那位
+  const bubble = mk(sc, `position:absolute;z-index:9;left:0;top:0;padding:14px 28px;border:5px solid ${C.ink};background:${C.card};border-radius:26px;box-shadow:7px 7px 0 ${C.ink};font-size:62px;white-space:nowrap;font-family:'Noto Sans TC';font-weight:500`)
+  const moods = [['happy', '(≧▽≦)'], ['shock', '(°Д°)'], ['smug', '(￣▽￣)'], ['sad', '(；_；)'], ['happy', '＼(＾▽＾)／']]
+  moods.forEach((_, i) => ev(2.9 + i * .95, 'pop', 0, .9))
+  const big = mk(sc, `position:absolute;left:80px;top:130px;z-index:7;font-size:300px;line-height:1;color:${C.red};text-shadow:9px 9px 0 ${C.ink}`); big.className = 'slab'
+  const t1 = riseLine(sc, 'left:90px;top:430px;width:700px;height:130px;z-index:7', `位對手`, 108)
+  const t2 = riseLine(sc, 'left:94px;top:570px;width:760px;height:80px;z-index:7', `<span style="color:${C.ink2};font-weight:500">各有各的名字、長相和脾氣</span>`, 46)
+  const t3 = riseLine(sc, 'left:94px;top:640px;width:760px;height:80px;z-index:7', `<span style="color:${C.ink2};font-weight:500">每局隨機入座，還會冒出顏文字</span>`, 46)
+  // 難度
+  const lv = mk(sc, `position:absolute;left:94px;top:820px;height:96px;width:620px;border:5px solid ${C.ink};border-radius:8px;background:${C.card};box-shadow:7px 7px 0 ${C.ink};overflow:hidden;z-index:7;box-sizing:border-box`)
+  const tabW = 155
+  const lvSlider = mk(lv, `position:absolute;left:0;top:0;width:${tabW}px;height:100%;background:${C.ink}`)
+  const labs = ['低', '中', '高', '挑戰'].map((t, i) => mk(lv, `position:absolute;left:${i*tabW}px;top:0;width:${tabW}px;height:100%;line-height:86px;text-align:center;font-size:46px`, t))
+  mk(sc, `position:absolute;left:94px;top:770px;font-size:30px;letter-spacing:6px;color:${C.ink2};z-index:7`, '難度')
+  ev(7.6, 'click'); ev(8.15, 'click'); ev(8.7, 'click')
+  return {
+    el: sc, update(lt) {
+      // 鏡頭：整面 → 推進到主角 → 拉回
+      const dive = seg(lt, 2.2, 1.0, E.io), back = seg(lt, 6.9, 1.0, E.io)
+      let s = lerp(1, 4.6, dive); s = lerp(s, 1, back)
+      const ox = lerp(0, 960 - hero.x * 4.6, dive) * (1 - back), oy = lerp(0, 500 - hero.y * 4.6, dive) * (1 - back)
+      const drift = lerp(0, 1, lt / 10)
+      grid.style.transform = `translate(${ox - 10 * drift}px,${oy}px) scale(${s})`
+      avs.forEach((a, i) => {
+        const p = seg(lt, a.t0, .5, E.back)
+        let mood = 'idle'
+        if (a === hero && lt > 2.9 && lt < 7.6) { const k = Math.floor((lt - 2.9) / .95); mood = moods[Math.min(k, moods.length - 1)][0] }
+        else { const bl = (lt - a.blinkAt) % 4.2; if (bl > 0 && bl < .14) mood = 'blink' }
+        if (a.mood !== mood) { a.mood = mood; a.el.innerHTML = avatarSVG(a.shape, a.tone, mood, 120, a.pat) }
+        let dy = 0, rz = a.rot * (1 - p), sx = 1, sy = 1
+        const bob = Math.sin(lt * 2.2 + i) * 3
+        if (a === hero && lt > 2.9 && lt < 7.6) {
+          const k = (lt - 2.9) % .95, m = mood
+          if (m === 'happy') dy = -Math.abs(Math.sin(k / .95 * Math.PI * 2)) * 22
+          if (m === 'sad') { dy = 12 * Math.sin(clamp(k / .5) * Math.PI) * .6 + 8; sy = .94 }
+          if (m === 'smug') rz = 8 * Math.sin(k / .95 * Math.PI)
+          if (m === 'shock') { dy = -24 * Math.sin(clamp(k / .3) * Math.PI) ; sx = 1 + .08 * Math.sin(clamp(k / .3) * Math.PI) }
+        }
+        const dim = (a !== hero) ? 1 - .72 * dive * (1 - back) : 1
+        T(a.el, { y: dy + bob, rz, s: p, sx, sy, op: clamp(p * 2) * dim })
+      })
+      // 顏文字
+      const k = Math.floor((lt - 2.9) / .95), kk = (lt - 2.9) % .95
+      if (lt > 2.9 && lt < 7.6 && k < moods.length) {
+        bubble.style.display = 'block'; bubble.textContent = moods[k][1]
+        const bp = seg(kk, 0, .3, E.back), bo = seg(kk, .7, .22, E.in)
+        const bx = 960 + 190, by = 500 - 270
+        bubble.style.left = bx + 'px'; bubble.style.top = by + 'px'; T(bubble, { s: bp * (1 - bo * .2), op: 1 - bo, y: -10 * bp })
+      } else bubble.style.display = 'none'
+      // 文字
+      const cn = rollNum(seg(lt, .5, 1.5, E.out), 30)
+      big.innerHTML = String(cn); big.style.opacity = seg(lt, .3, .3)
+      const gone = seg(lt, 2.1, .5, E.in) * (1 - seg(lt, 7.0, .6, E.out))
+      const op = 1 - gone
+      big.style.transform = `translateY(${gone * 40}px)`; big.style.opacity = op * seg(lt, .3, .3)
+      setRise(t1, seg(lt, .55, .8)); setRise(t2, seg(lt, 1.4, .7)); setRise(t3, seg(lt, 1.55, .7))
+      ;[t1, t2, t3].forEach(t => t.m.style.opacity = op)
+      // 難度膠囊
+      const lp = seg(lt, 7.1, .6, E.out)
+      lv.style.transform = `translateY(${(1 - lp) * 140}px)`; lv.style.opacity = lp
+      const sl = (lt < 7.6 ? 1 : lt < 8.15 ? 2 : lt < 8.7 ? 3 : 3)
+      const idx = lt < 7.6 ? 1 : lt < 8.15 ? 2 : 3
+      const st = [7.6, 8.15, 8.7]
+      let pos = 1; if (lt >= st[0]) pos = lerp(1, 2, E.out(clamp((lt - st[0]) / .3))); if (lt >= st[1]) pos = lerp(2, 3, E.out(clamp((lt - st[1]) / .3)))
+      lvSlider.style.transform = `translateX(${(pos - 0) * tabW - tabW * 1 + (lt < st[0] ? 0 : 0)}px)`
+      const hot = lt >= st[1] + .15
+      lvSlider.style.background = hot ? `linear-gradient(90deg,${C.red},#ff8a1c)` : C.ink
+      labs.forEach((l, i) => { l.style.color = Math.round(pos) === i ? C.card : C.ink })
+    }
+  }
+}
+
+/* ============ 場景 6：三個特色（三塊色板，各自不同角度的鏡頭） ============ */
+function S6() {
+  const sc = scene(C.paper)
+  const cols = [
+    { bg: C.red, fg: C.card, title: '無廣告', sub: '也沒有內購', tag: 'NO ADS' },
+    { bg: C.yellow, fg: C.ink, title: '離線可玩', sub: '沒網路照樣開局', tag: 'OFFLINE' },
+    { bg: C.blue, fg: C.card, title: '連線對戰', sub: '開房間，最多 4 人', tag: 'ONLINE' },
+  ]
+  const panels = cols.map((c, i) => {
+    const p = mk(sc, `position:absolute;left:${i*640}px;top:0;width:640px;height:1080px;background:${dotsBg(c.fg === C.card ? 'rgba(251,248,241,.18)' : 'rgba(20,20,20,.12)', 22, 2.4)},${c.bg};border-left:${i ? 6 : 0}px solid ${C.ink};box-sizing:border-box;overflow:hidden`)
+    const inner = mk(p, 'position:absolute;inset:0;transform-origin:50% 50%')
+    mk(inner, `position:absolute;left:50px;top:50px;font-size:30px;letter-spacing:8px;color:${c.fg}`, `0${i + 1} — ${c.tag}`)
+    const icon = mk(inner, 'position:absolute;left:120px;top:220px;width:400px;height:400px')
+    const title = riseLine(inner, 'left:50px;top:700px;width:560px;height:150px', `<span style="color:${c.fg};text-shadow:6px 6px 0 ${c.fg === C.card ? C.ink : 'rgba(20,20,20,0)'}">${c.title}</span>`, 104)
+    const sub = riseLine(inner, 'left:54px;top:850px;width:560px;height:70px', `<span style="color:${c.fg};font-weight:500">${c.sub}</span>`, 46)
+    return { p, inner, icon, title, sub, c }
+  })
+  // 圖示（各自畫）
+  panels[0].icon.innerHTML = `<svg viewBox="0 0 400 400" width="400" height="400" fill="none" stroke="${C.ink}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="60" y="110" width="280" height="190" rx="22" fill="${C.card}" transform="translate(12 12)" stroke="none" style="fill:${C.ink}"/>
+    <rect x="60" y="110" width="280" height="190" rx="22" fill="${C.card}"/><text x="200" y="232" text-anchor="middle" font-family="Alfa Slab One" font-size="96" fill="${C.ink}" stroke="none">AD</text>
+    <path id="s0" d="M40 350L360 60" stroke="${C.red === '#ff4a1c' ? C.ink : C.ink}" stroke-width="22"/><path id="s0b" d="M40 350L360 60" stroke="${C.yellow}" stroke-width="9"/></svg>`
+  panels[1].icon.innerHTML = `<svg viewBox="0 0 400 400" width="400" height="400" fill="none" stroke="${C.ink}" stroke-width="22" stroke-linecap="round">
+    <path d="M52 168a210 210 0 0 1 296 0M104 224a136 136 0 0 1 192 0M152 278a64 64 0 0 1 96 0" transform="translate(10 10)" style="stroke:${C.card}"/>
+    <path d="M52 168a210 210 0 0 1 296 0M104 224a136 136 0 0 1 192 0M152 278a64 64 0 0 1 96 0"/><circle cx="200" cy="332" r="18" fill="${C.ink}"/>
+    <path id="s1" d="M64 360L344 60" stroke="${C.red}" stroke-width="22"/></svg>`
+  panels[2].icon.innerHTML = `<svg viewBox="0 0 400 400" width="400" height="400">${[0, 1].map(i => `<g transform="translate(${i ? 230 : 20} ${i ? 120 : 170}) scale(2.6)">${avatarSVG(i ? 'triangle' : 'circle', i ? 'yellow' : 'ink', 'happy', 60).replace(/<svg[^>]*>/, '').replace('</svg>', '')}</g>`).join('')}
+    <path d="M150 200Q200 120 250 190" stroke="${C.card}" stroke-width="10" stroke-dasharray="4 18" stroke-linecap="round" fill="none"/></svg>`
+  ;[0, 1].forEach(i => { /* 路徑長度 */ })
+  const s0 = panels[0].icon.querySelector('#s0'), s0b = panels[0].icon.querySelector('#s0b'), s1 = panels[1].icon.querySelector('#s1')
+  ;[s0, s0b, s1].forEach(p => { p._L = p.getTotalLength(); p.style.strokeDasharray = p._L })
+  ev(.7, 'slide'); ev(.95, 'slide'); ev(1.2, 'slide'); ev(2.0, 'slash'); ev(2.9, 'slash'); ev(3.7, 'pop')
+  return {
+    el: sc, update(lt) {
+      panels.forEach((pn, i) => {
+        const p = seg(lt, .05 + i * .14, .8, E.out)
+        pn.p.style.transform = `translateY(${(1 - p) * 1080}px)`
+        // 各自不同的鏡頭：推近、傾斜、橫移
+        const k = lt / 6
+        const cam = [`scale(${1 + .07 * k}) rotate(${-1.2 * k}deg)`, `scale(${1.06 - .05 * k}) translateX(${-26 * k}px)`, `scale(${1 + .05 * k}) rotate(${1.1 * k}deg) translateY(${-16 * k}px)`][i]
+        pn.inner.style.transform = cam
+        T(pn.icon, { y: Math.sin(lt * 1.8 + i * 2) * 10 + (1 - seg(lt, .4 + i * .14, .8, E.back)) * 120, s: lerp(.6, 1, seg(lt, .4 + i * .14, .8, E.back)), op: seg(lt, .35 + i * .14, .3) })
+        setRise(pn.title, seg(lt, .6 + i * .14, .8)); setRise(pn.sub, seg(lt, .85 + i * .14, .7))
+      })
+      s0.style.strokeDashoffset = s0b.style.strokeDashoffset = panels[0]._ = s0._L * (1 - seg(lt, 1.6, .5, E.io))
+      s1.style.strokeDashoffset = s1._L * (1 - seg(lt, 2.5, .5, E.io))
+      // 往下收的退場，交給掃過轉場
+    }
+  }
+}
+
+/* ============ 場景 7：結尾（零件回到畫面、字標、網址） ============ */
+function S7() {
+  const sc = scene(paperBg); const cam = mk(sc, 'position:absolute;inset:0')
+  const mkc = (rk, st, x, y, rz, d) => { const c = makeCard(rk, st, 190); const w = mk(cam, `position:absolute;left:${x}px;top:${y}px;width:0;height:0`); w.appendChild(c.root); return { c, x, y, rz, d } }
+  const cardsL = [mkc('A', 2, 0, 0, -22, 0), mkc('2', 3, 0, 0, 0, .1), mkc('K', 1, 0, 0, 22, .2)]
+  cardsL.forEach((o, i) => { o.c.root.parentNode.style.left = (440 + 0) + 'px'; o.c.root.parentNode.style.top = '250px' })
+  const bs = 250
+  const board = mk(cam, `position:absolute;left:${1480-bs/2}px;top:${250-bs/2}px;width:${bs}px;height:${bs}px;box-sizing:border-box;background:${C.yellow};border:6px solid ${C.ink};box-shadow:12px 12px 0 ${C.ink}`)
+  const g = 5, gap = (bs - 12 - 70) / (g - 1)
+  let lines = ''; for (let i = 0; i < g; i++) lines += `<path d="M35 ${35+i*gap}H${35+gap*(g-1)}M${35+i*gap} 35V${35+gap*(g-1)}" stroke="${C.ink}" stroke-width="3"/>`
+  mk(board, 'position:absolute;left:-6px;top:-6px', `<svg width="${bs}" height="${bs}">${lines}</svg>`)
+  const st = [[1, 1, 0], [2, 2, 1], [3, 1, 0], [1, 3, 1]].map(([c, r, w], i) => { const s = makeStone(46, w); board.appendChild(s.root); s.p = [35 - 6 + c * gap, 35 - 6 + r * gap]; s.t0 = .9 + i * .22; ev(s.t0 + .18, 'stone', .4, .7); return s })
+  ev(.2, 'card', -.3, .9); ev(.3, 'card', -.3, .9); ev(.4, 'card', -.3, .9)
+  const l1 = riseLine(cam, 'left:0;top:400px;width:1920px;height:210px;text-align:center', `<span class="slab">ONE BOARD</span>`, 182)
+  const l2 = riseLine(cam, 'left:0;top:590px;width:1920px;height:210px;text-align:center', `<span class="slab" style="color:${C.red}">ONE DECK</span>`, 182)
+  const tag = riseLine(cam, 'left:0;top:800px;width:1920px;height:120px;text-align:center', `一副牌　一盤棋`, 84)
+  const cta = mk(cam, `position:absolute;left:560px;top:925px;width:800px;height:96px;box-sizing:border-box;border:5px solid ${C.ink};border-radius:48px;background:${C.red};box-shadow:8px 8px 0 ${C.ink};color:${C.card};text-align:center;line-height:84px;font-size:38px;font-family:'Noto Sans TC';font-weight:900;letter-spacing:1px`, '現在就玩　archie-30.github.io/one-board-one-deck')
+  ev(2.6, 'rise'); ev(3.0, 'pop')
+  const sub = mk(cam, `position:absolute;left:0;top:1022px;width:1920px;text-align:center;font-size:28px;font-weight:500;color:${C.ink2};letter-spacing:4px`, 'ANDROID ・ 網頁　｜　無廣告　無內購')
+  const dotsR = Array.from({ length: 9 }, (_, i) => mk(cam, `position:absolute;width:16px;height:16px;border-radius:50%;background:${[C.red, C.blue, C.yellow][i % 3]};border:3px solid ${C.ink};box-sizing:border-box`))
+  const rr = rnd(21); const dd = dotsR.map(() => ({ x: rr() * 1920, y: 60 + rr() * 960, ph: rr() * 6 }))
+  return {
+    el: sc, update(lt) {
+      const k = lt / 8
+      cam.style.transform = `scale(${1 + .035 * k}) translateY(${-10 * k}px)`
+      cardsL.forEach((o, i) => { const p = seg(lt, o.d, .9, E.back), a = [-20, 2, 22][i]
+        placeCard(o.c, { x: lerp(-700, [-100, 0, 100][i], p), y: lerp(-160, [20, -8, 24][i] + Math.sin(lt * 1.7 + i) * 5, p), rz: lerp(-90, a, p), ry: lerp(180, 0, seg(lt, o.d + .1, .6, E.io)), s: lerp(.7, 1, p), shadow: p }) })
+      T(board, { x: lerp(700, 0, seg(lt, .15, .9, E.back)), y: Math.sin(lt * 1.5) * 5, rz: lerp(14, 0, seg(lt, .15, 1.0, E.back)) })
+      st.forEach((s, i) => { const a = s.t0, p = seg(lt, a, .26, E.fall), sq = Math.sin(clamp((lt - a - .26) / .26) * Math.PI)
+        T(s.root, { x: s.p[0], y: s.p[1], s: lerp(1.8, 1, p), sx: 1 + .13 * sq, sy: 1 - .1 * sq, op: clamp((lt - a) / .08) }) })
+      setRise(l1, seg(lt, 1.0, .85)); setRise(l2, seg(lt, 1.18, .85)); setRise(tag, seg(lt, 2.0, .8))
+      const cp = seg(lt, 2.8, .7, E.back); T(cta, { y: (1 - cp) * 90, s: lerp(.8, 1, cp), op: clamp(cp * 2) })
+      sub.style.opacity = seg(lt, 3.4, .6)
+      dotsR.forEach((d, i) => { const q = dd[i]; const p = seg(lt, 1.2 + i * .05, .5, E.back); T(d, { x: q.x + Math.sin(lt + q.ph) * 14, y: q.y + Math.cos(lt * .8 + q.ph) * 14, s: p * .0 + p }) })
+    }
+  }
+}
+
+/* ============ 總排程 ============ */
+const SCENES = [S1(), S2(), S3(), S4(), S5(), S6(), S7()]
+SCENES.forEach((s, i) => { s.el.style.zIndex = i + 1; s.b0 = BOUNDS[i]; s.b1 = BOUNDS[i + 1] })
+// 轉場層一定在最上面
+root.appendChild(txLayer); root.appendChild(disc)
+
+window.__duration = 60
+window.__seek = t => {
+  SCENES.forEach((s, i) => {
+    const show = t >= s.b0 - .001 - (i === 0 ? 1 : 0) && t < s.b1 + .9 && !(i < SCENES.length - 1 && t >= SCENES[i + 1].b0 && false)
+    s.el.style.display = show ? 'block' : 'none'
+    if (show) s.update(t - s.b0)
+  })
+  // 墨滴圓形（S2 → S3）：先長出藍圓蓋住，再從圓心打開 S3
+  const B = DISC_AT, grow = seg(t, B - .55, .55, E.io)
+  if (t > B - .56 && t < B + .02) { disc.style.display = 'block'; const d = 2 * Math.hypot(1920, 1080) * 1.05 * grow + 200 * (1 - grow); disc.style.width = disc.style.height = d + 'px'; disc.style.margin = `${-d/2}px 0 0 ${-d/2}px`; disc.style.left = DISC_X + 'px'; disc.style.top = DISC_Y + 'px' }
+  else disc.style.display = 'none'
+  const s3 = SCENES[2].el
+  const open = seg(t, B, .7, E.out)
+  s3.style.clipPath = t < B + .75 ? `circle(${open * 2400}px at ${DISC_X}px ${DISC_Y}px)` : 'none'
+  sweepTx(t)
+  // 結尾淡出一點點（最後 0.3 秒）
+}
+</script>
+</body>
+</html>
