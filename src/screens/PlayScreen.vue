@@ -10,6 +10,7 @@ import { leaveRoom, online } from '@/core/online'
 import { leaveMid, liveMatch, liveOver, rejoinMatch } from '@/core/onlineMatch'
 import { runTurbo } from '@/core/turbo'
 import { GRACE_AFTER_MS } from '@/core/grace'
+import { canHotseat, hotseatPick } from '@/core/hotseat'
 import { clearResume, flushResume, getResume, resumeSlot, setResume } from '@/core/resume'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
@@ -21,10 +22,12 @@ const props = defineProps<{ gameId: string }>()
 const game = getGame(props.gameId)
 /** 連線對戰（在房間裡開的局）：不讀、也不存「沒玩完的紀錄」，大家都從新的一局開始 */
 const onlineMatch = !!online.room
-const options = ref(resolveOptions(game))
+/** 同機雙打（模式選單選了兩人、這個玩法支援、不在連線房間裡）：不問、不存「沒玩完的紀錄」；步步為營只有兩人 */
+const hot = !onlineMatch && hotseatPick.value && canHotseat(props.gameId)
+const options = ref<Record<string, string | boolean>>(hot ? { ...resolveOptions(game), hotseat: true, ...(props.gameId === 'quoridor' ? { players: '2' } : {}) } : resolveOptions(game))
 /** 存檔的格子：同一個玩法不同難度各自一份 */
 const slot = resumeSlot(props.gameId, options.value.difficulty)
-const saved = onlineMatch ? null : getResume(slot)
+const saved = onlineMatch || hot ? null : getResume(slot)
 
 // 暫停選單裡改了「不影響公平」的選項（例如棋子樣式）：馬上套用到這一局；其他選項要下一局才生效
 watch(
@@ -57,7 +60,7 @@ function autoPause() {
   const g = gameRef.value
   if (!g || leaving || !settings.autoPause) return
   g.pause?.()
-  if (onlineMatch) return
+  if (onlineMatch || hot) return
   const data = g.snapshot?.() ?? null
   if (data) setResume(slot, data, keep())
   else clearResume(slot)

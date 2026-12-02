@@ -309,6 +309,23 @@ export const S = {
     cards: { title: '撲克牌', lead: '一副 52 張的牌。' },
     board: { title: '棋盤', lead: '一張棋盤，兩種棋子。' },
   },
+  hotseat: {
+    p1: '玩家 1',
+    p2: '玩家 2',
+    tag: '同機雙打',
+    /** 模式選單遊戲名稱上面那一行 */
+    players: '兩人同機對戰',
+    /** 模式選單的方形按鈕 */
+    one: '一個人（對電腦）',
+    two: '兩個人（同機雙打）',
+    /** 難度那一排的小字 */
+    note: '同機雙打不用選難度',
+    turnOf: (name: string) => `輪到${name}`,
+    first: (name: string) => `${name}先手`,
+    win: (name: string) => `${name}贏了`,
+    /** 暫停選單上方那一條 */
+    label: (game: string) => `${game}・同機雙打`,
+  },
   lobby: {
     recent: (n: number, w: number, l: number, d: number) => `近 ${n} 場　勝 ${w}　負 ${l}${d ? `　和 ${d}` : ''}`,
     recentSolo: (n: number, w: number, l: number) => `近 ${n} 局　過關 ${w}　沒過 ${l}`,

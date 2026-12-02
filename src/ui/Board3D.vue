@@ -17,6 +17,8 @@ import type { Scene3D } from './three/types'
 import { SCENE3D } from './three/useScene'
 import type { View, World } from './three/World'
 
+/** off：同機雙打不支援 3D（不放切換按鈕、不接成 3D，一直是 2D 棋盤） */
+const props = defineProps<{ off?: boolean }>()
 const DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25 }
 const ELEV: [number, number] = [22, 89]
 const ZOOM: [number, number] = [0.75, 2.6]
@@ -198,7 +200,7 @@ function set(v: boolean) {
   settings.board3d = v
   playSound('tap')
 }
-watch(on, (v) => turn(v))
+watch(on, (v) => !props.off && turn(v))
 /** 膠囊的第一格＝對局原本的選單按鈕（藏起來了，按它） */
 function openMenu() {
   const b = host.value?.querySelector(':scope > .corner button') as HTMLButtonElement | null
@@ -501,6 +503,7 @@ watch(shown, (v) => host.value?.classList.toggle('b3-shown', v))
 let ro: ResizeObserver | null = null
 let enterTimer = 0
 onMounted(() => {
+  if (props.off) return
   host.value = (stage.value?.closest('section') as HTMLElement | null) ?? null
   host.value?.classList.add('b3-host')
   ro = new ResizeObserver(() => {

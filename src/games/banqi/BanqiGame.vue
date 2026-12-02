@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotOpponent, isHot } from '@/core/hotseat'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
 import { myLook } from '@/core/profile'
@@ -48,7 +49,9 @@ const bn = props.resume
     })
 /** 觀戰：只能看，畫面左邊是 0 號座位那位玩家 */
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的 */
@@ -75,7 +78,7 @@ function freshDeal(): BanqiState {
 const state = shallowRef<BanqiState>(saved ? saved.state : freshDeal())
 const human = ref<Seat>(saved ? saved.human : 0)
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
-const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : (hot ? hotOpponent() : pickOpponents(1)[0]))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
@@ -107,8 +110,12 @@ onBeforeUnmount(() => {
   bn?.stop()
 })
 
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && !rewinding.value && state.value.turn === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && !rewinding.value && (hot || state.value.turn === human.value))
 const myColor = computed<Color | null>(() => state.value.colors[human.value])
+/** 這一步是誰走的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
+/** 現在輪到的那一方的顏色（同機雙打時兩邊輪流選自己的棋） */
+const turnColor = computed<Color | null>(() => state.value.colors[hot ? state.value.turn : human.value])
 /** 連吃中：只能用那顆棋繼續吃 */
 const chaining = computed(() => myTurn.value && state.value.chainAt >= 0)
 const activeSel = computed(() => (chaining.value ? state.value.chainAt : selected.value))
@@ -119,7 +126,7 @@ const targets = computed(() => {
 })
 const colorName = (c: Color | null) => (c === 'r' ? T.red : c === 'b' ? T.black : T.unknown)
 const winner = computed(() => state.value.winner)
-const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const status = computed(() => {
   const t = statusText()
   return watching ? S.online.watchingNow + (t ? '・' + t : '') : t
@@ -128,6 +135,7 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   if (state.value.turn !== human.value) return T.cpuTurn(opponent.value.name)
   return myColor.value ? (watching ? T.cpuTurn(meName) : T.yourTurn) : T.yourFirst
 }
@@ -157,7 +165,7 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   resignOpen.value = false
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = freshDeal()
   hist.length = 0
   undoUsed.value = false
@@ -167,6 +175,7 @@ function restart() {
   moods.value = ['idle', 'idle']
   acted.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 function flash(who: 0 | 1, mood: Mood) {
@@ -215,6 +224,7 @@ function commit(a: BanqiAction, who: 0 | 1) {
 }
 
 function scheduleCpu() {
+  if (hot) return
   thinking.value = true
   moods.value = [moods.value[0], 'think']
   const st = banqiAt(opponent.value.persona.chess, level)
@@ -255,17 +265,17 @@ function onTimeout() {
 function finish(wait = 900) {
   phase.value = 'over'
   const w = winner.value
-  if (watching) void 0 // 觀戰不記戰績
+  if (watching || hot) void 0 // 觀戰不記戰績
   else if (w === null) record.draws++
   else if (w === human.value) record.wins++
   else record.losses++
   // 表現：吃掉對方幾成的棋（輸的話：差多少）
   const mine = takenBy(human.value).length
   const theirs = takenBy(human.value === 0 ? 1 : 0).length
-  if (!watching) recordResult('banqi', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 0.4 + (mine - theirs) / 26 : mine / 16)
+  if (!watching && !hot) recordResult('banqi', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 0.4 + (mine - theirs) / 26 : mine / 16)
   moods.value = w === null ? ['shock', 'shock'] : w === human.value ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === human.value ? 'win' : w === null ? 'draw' : 'lose')
+    playSound(w === null ? 'draw' : w === human.value || hot ? 'win' : 'lose')
     resultOpen.value = true
   }, wait)
 }
@@ -291,7 +301,7 @@ function pick(i: number) {
     return
   }
   // 自己翻開的棋：選起來（再點一次取消）
-  if (p && myColor.value && colorOf(p) === myColor.value) {
+  if (p && turnColor.value && colorOf(p) === turnColor.value) {
     selected.value = selected.value === i ? -1 : i
     message.value = ''
     playSound('piecePick')
@@ -313,14 +323,15 @@ function resign() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
-  const r = applyBanqi(state.value, { type: 'resign', seat: human.value })
+  // 同機雙打：輪到的那一位認輸
+  const r = applyBanqi(state.value, { type: 'resign', seat: hot ? state.value.turn : human.value })
   if (r.ok) state.value = r.state
   finish(260)
 }
 
 /** 自己的一步：連線時送給伺服器（等它送回來才真的走），單人時直接走 */
 function mine(a: BanqiAction) {
-  if (!bn) return void commit(a, 0)
+  if (!bn) return void commit(a, mover())
   // 先在自己這邊檢查（蓋著的棋是什麼不影響能不能這樣走）
   if (!applyBanqi(state.value, a).ok) return
   acted.value = true
@@ -397,6 +408,8 @@ function runStart(side: number): number {
 const canUndo = computed(() => {
   void state.value // hist 跟著 state 一起變：讀一下讓它重新算
   if (watching || phase.value !== 'playing' || rewinding.value) return false
+  // 同機雙打：退回最後走的那一方那一串（每一步都能悔）
+  if (hot) return hist.length > 0
   const k = runStart(human.value)
   // 連線：伺服器記得用過沒（UndoBtn 的 used 由 bn 管）；單人：每局一次
   return k >= 0 && (bn ? true : !undoUsed.value)
@@ -436,6 +449,7 @@ async function undo() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
+  if (hot) return void (await revertTo(runStart(hist[hist.length - 1].side)))
   undoUsed.value = true
   await revertTo(runStart(human.value))
 }
@@ -449,7 +463,7 @@ if (bn) watch(bn.undoRefused, () => (message.value = S.common.undoRefused(oppone
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, human: human.value, opponent: opponent.value.id, rng, undoUsed: undoUsed.value }
@@ -460,6 +474,8 @@ function saveAndExit() {
 }
 defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && state.value.turn !== human.value) scheduleCpu()
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
@@ -485,7 +501,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 
     <div class="board-wrap">
       <div class="board-box">
-        <Board3D>
+        <Board3D :off="hot">
           <BanqiBoard :board="state.board" :up="state.up" :selected="activeSel" :targets="targets" :last-move="state.lastMove" :move-key="state.plies * 100 + state.captured.length" :interactive="myTurn" :rewind="rewind" @pick="pick" />
         </Board3D>
       </div>
@@ -525,7 +541,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       </div>
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog :open="resignOpen" :title="T.resignAsk" :label="game.name" @close="resignOpen = false">
@@ -539,7 +555,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ T.endReason[state.status] }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>

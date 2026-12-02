@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotOpponent, isHot } from '@/core/hotseat'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
 import { recordResult, stats } from '@/core/settings'
@@ -64,7 +65,9 @@ const bn = props.resume
     })
 /** 觀戰：只能看，畫面左邊是 0 號座位那位玩家 */
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的 */
@@ -76,7 +79,7 @@ const size = (Number(rules.size) || 19) as GoSize
 
 const state = ref<GoState>(createGo({ size }))
 const human = ref<Color>(1)
-const opponent = ref(bn ? bn.opponent : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : (hot ? hotOpponent() : pickOpponents(1)[0]))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'counting' | 'scoring' | 'over'>('rps')
@@ -114,9 +117,11 @@ onBeforeUnmount(() => {
 })
 
 const ai = computed<Color>(() => other(human.value))
-const myTurn = computed(() => !watching && phase.value === 'playing' && !flying.value && state.value.turn === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !flying.value && (hot || state.value.turn === human.value))
+/** 這一步是誰下的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
 const score = computed(() => scoreGo(state.value, dead.value))
-const resultTitle = computed(() => (score.value.winner === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (score.value.winner === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const colorName = (c: Color) => (c === 1 ? T.black : T.white)
 const status = computed(() => {
   const t = statusText()
@@ -127,6 +132,7 @@ function statusText() {
   if (phase.value === 'counting') return T.bothPassed
   if (phase.value === 'scoring' || phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   return state.value.turn === human.value ? (watching ? T.cpuTurn(meName) : T.yourTurn) : T.cpuTurn(opponent.value.name)
 }
 
@@ -196,7 +202,7 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   resignOpen.value = false
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = createGo({ size })
   preview.value = -1
   message.value = ''
@@ -206,6 +212,7 @@ function restart() {
   undoFrom.value = null
   undoUsed.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 async function act(action: GoAction, who: 0 | 1) {
@@ -226,7 +233,7 @@ async function act(action: GoAction, who: 0 | 1) {
   const r = applyGo(state.value, action)
   if (!r.ok) return
   revived.value = null
-  if (who === 0 && action.type !== 'resign') undoFrom.value = before
+  if ((who === 0 || hot) && action.type !== 'resign') undoFrom.value = before
   state.value = r.state
   preview.value = -1
   if (action.type === 'play') {
@@ -262,6 +269,7 @@ function flash(who: 0 | 1, mood: Mood) {
 }
 
 function scheduleCpu() {
+  if (hot) return
   moods.value = [moods.value[0], 'think']
   const st = goAt(opponent.value.persona.go, level, opponent.value.id)
   later(() => {
@@ -293,7 +301,8 @@ const lead = (marks: readonly number[]) => {
 }
 /** 確認結果：你標的死活對你比較有利，對方就不同意，要繼續下完來證明 */
 function confirmScore() {
-  if (lead(dead.value) > lead(aiDead.value) + 0.01) {
+  // 同機雙打：兩個人看著同一個畫面，直接照標好的結算
+  if (!hot && lead(dead.value) > lead(aiDead.value) + 0.01) {
     disputed.value = true
     message.value = T.disagree(opponent.value.name)
     moods.value = ['idle', 'shock']
@@ -323,14 +332,14 @@ function finish() {
   message.value = ''
   phase.value = 'over'
   const win = score.value.winner === human.value
-  if (watching) void 0 // 觀戰不記戰績
+  if (watching || hot) void 0 // 觀戰不記戰績
   else if (win) stats.go.wins++
   else stats.go.losses++
   // 表現：贏或輸幾目（輸 40 目以上＝0）
   const m = score.value.margin
-  if (!watching) recordResult('go', level, win ? 'w' : 'l', win ? m / 40 : 1 - m / 40)
+  if (!watching && !hot) recordResult('go', level, win ? 'w' : 'l', win ? m / 40 : 1 - m / 40)
   moods.value = win ? ['happy', 'sad'] : ['sad', 'happy']
-  playSound(win ? 'win' : 'lose')
+  playSound(win || hot ? 'win' : 'lose')
   later(() => (resultOpen.value = true), 500)
 }
 
@@ -371,7 +380,8 @@ async function undo() {
   timers.clear()
   const prev = undoFrom.value
   undoFrom.value = null
-  undoUsed.value = true
+  // 同機雙打：每一步都能悔（只退一步）
+  undoUsed.value = !hot
   await revert(prev)
 }
 /** 退回到 prev：剛下的棋子飛回各自的棋罐（電腦的先回去），被提掉的子冒回來 */
@@ -411,7 +421,7 @@ function confirmMove() {
     bn.send({ type: 'play', index: preview.value })
     return
   }
-  void act({ type: 'play', index: preview.value }, 0)
+  void act({ type: 'play', index: preview.value }, mover())
 }
 
 // ── 連線對局：伺服器送來的每一步 ──
@@ -453,7 +463,7 @@ if (bn) watch(bn.undoRefused, () => (message.value = S.common.undoRefused(oppone
 // ── 保存進度並退出／讀回存檔 ──
 /** 玩家自己有沒有動過（還沒動過就離開：不必按兩次、也不需要存檔） */
 const acted = ref(!!props.resume)
-const canSave = computed(() => !bn && (phase.value === 'playing' || phase.value === 'scoring') && acted.value)
+const canSave = computed(() => !bn && !hot && (phase.value === 'playing' || phase.value === 'scoring') && acted.value)
 /** 目前的進度（可以存檔時才有；還沒動過、已經結束就是 null） */
 function snapshot(): Saved | null {
   if (!canSave.value) return null
@@ -479,6 +489,8 @@ if (props.resume) {
   phase.value = d.phase
   if (d.phase === 'playing' && state.value.turn === ai.value) scheduleCpu()
 }
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
 // 虛手要按兩次：第一次按下變成「再按一次虛手」，2.5 秒內再按才真的虛手
 const passArmed = ref(false)
@@ -499,7 +511,7 @@ function pass() {
     bn.send({ type: 'pass' })
     return
   }
-  void act({ type: 'pass' }, 0)
+  void act({ type: 'pass' }, mover())
 }
 watch(
   () => myTurn.value,
@@ -518,13 +530,15 @@ function onTimeout() {
   if (!myTurn.value) return
   preview.value = -1
   passArmed.value = false
-  void act({ type: 'pass' }, 0).then(() => (message.value = S.common.timedOut))
+  void act({ type: 'pass' }, mover()).then(() => (message.value = S.common.timedOut))
 }
 
 function resign() {
   resignOpen.value = false
   if (bn) return phase.value === 'playing' && bn.resign()
-  if (phase.value === 'playing' && state.value.turn === human.value) void act({ type: 'resign' }, 0)
+  // 同機雙打：輪到的那一位認輸
+  if (phase.value === 'playing' && hot) void act({ type: 'resign' }, mover())
+  else if (phase.value === 'playing' && state.value.turn === human.value) void act({ type: 'resign' }, 0)
   else {
     // 不在自己回合也能認輸
     state.value = { ...state.value, phase: 'over', resigned: human.value }
@@ -534,7 +548,7 @@ function resign() {
 
 const lastMove = computed(() => state.value.lastMove)
 const resultLine = computed(() => {
-  if (state.value.resigned) return state.value.resigned === human.value ? T.resignedYou : T.resignedThem(opponent.value.name)
+  if (state.value.resigned) return state.value.resigned === human.value && !hot ? T.resignedYou : T.resignedThem(state.value.resigned === human.value ? meName : opponent.value.name)
   return `${T.scoreLine(score.value.black, score.value.white, state.value.komi)}　${T.margin(score.value.margin)}`
 })
 </script>
@@ -562,13 +576,13 @@ const resultLine = computed(() => {
     </aside>
 
     <div ref="boardEl" class="board-wrap">
-      <Board3D>
+      <Board3D :off="hot">
         <GoBoard
           :board="state.board"
           :size="size"
           :last-move="lastMove"
           :preview="preview"
-          :preview-color="human"
+          :preview-color="hot ? state.turn : human"
           :interactive="myTurn || phase === 'scoring'"
           :captured="captured"
           :revived="revived"
@@ -605,7 +619,7 @@ const resultLine = computed(() => {
 
     <div ref="flier" class="flier"><svg viewBox="-12 -12 26 26"><Stone :cx="0" :cy="0" :r="10" :black="flierBlack" /></svg></div>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
     <Dialog :open="resignOpen" :title="T.resignAsk" :label="game.name" @close="resignOpen = false">
       <template #actions>
@@ -617,7 +631,7 @@ const resultLine = computed(() => {
     </Dialog>
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ resultLine }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(stats.go.wins, stats.go.losses) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(stats.go.wins, stats.go.losses) }}</p>
       <template #actions>
         <Btn v-if="!bn" tone="red" icon="again" @click="restart">{{ S.common.again }}</Btn>
         <RematchBtn v-else tone="red" />

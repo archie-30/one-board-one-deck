@@ -25,6 +25,7 @@ import { resolveOptions } from '@/games/options'
 import { gamesIn, getGame, seatsOf } from '@/games/registry'
 import type { GameCategory } from '@/games/types'
 import Icon from '@/ui/art/Icon.vue'
+import { canHotseat, hotseatPick } from '@/core/hotseat'
 import Btn from '@/ui/Btn.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
@@ -82,6 +83,16 @@ function setQuick(v: string) {
   quickTick.value++
 }
 /** 近百場戰況：跟著目前選的難度（沒有難度的玩法看全部） */
+/** 同機雙打的方形按鈕：棋盤類才有（星形跳棋、孔明棋暫不支援，按鈕反灰） */
+const duoShown = computed(() => props.category === 'board')
+const duoOk = computed(() => canHotseat(game.value.id))
+/** 這個玩法現在是兩人 */
+const duo = computed(() => duoOk.value && hotseatPick.value)
+function toggleDuo() {
+  if (!duoOk.value) return
+  hotseatPick.value = !hotseatPick.value
+  playSound('tap')
+}
 const recent = computed(() => {
   void quickTick.value
   void stats.recent
@@ -841,7 +852,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <aside ref="panelRoot" class="panel">
         <div :key="game.id" class="detail" :class="{ calm: game.id === calmId }">
-          <p class="t-label rise">{{ game.players }}</p>
+          <p class="t-label rise">{{ duo ? S.hotseat.players : game.players }}</p>
           <h2 class="t-black name"><span class="mask"><span>{{ game.name }}</span></span></h2>
           <p class="summary rise" style="--i: 2">{{ game.summary }}</p>
           <div v-if="game.best && !inRoom" class="stats rise" style="--i: 3">
@@ -855,15 +866,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="acts">
           <!-- 難度：固定在「開始遊戲」上面 -->
           <p v-if="inRoom" class="recent rise solo" style="--i: 3">{{ seatsOf(game) > 1 ? S.online.seatsFor(seatsOf(game)) : S.online.solo }}</p>
-          <div v-else-if="quick" class="quick rise" style="--i: 3" :title="quick.help">
+          <!-- 同機雙打：沒有電腦，難度反灰；右邊小字換成雙打說明（整排位置不變，下面的按鈕不會跳） -->
+          <div v-else-if="quick" class="quick rise" style="--i: 3" :class="{ off: duo }" :title="quick.help">
             <span class="t-label">{{ quick.label }}</span>
             <Tabs class="small" :choices="quick.choices" :value="quickValue" hot="master" @change="setQuick" />
             <!-- 近百場戰況：放在難度右邊同一排，不多佔一行（不然下面的小按鈕會被擠出畫面） -->
-            <span class="recent">{{ recent }}</span>
+            <span class="recent" :class="{ 'duo-note': duo }">{{ duo ? S.hotseat.note : recent }}</span>
           </div>
-          <p v-else class="recent rise solo" style="--i: 3">{{ recent }}</p>
+          <p v-else class="recent rise solo" :class="{ 'duo-note': duo }" style="--i: 3">{{ duo ? S.hotseat.note : recent }}</p>
           <Btn v-if="inRoom" class="rise" style="--i: 3" :tone="roomAction === 'change' ? 'red' : roomAction === 'recommend' ? 'blue' : 'plain'" size="lg" :arrow="roomAction === 'change'" :icon="roomAction === 'recommend' ? 'online' : undefined" block :disabled="roomAction === 'solo' || roomAction === 'current' || recommendedId === game.id" @click="roomPick">{{ roomLabel }}</Btn>
-          <Btn v-else class="rise" style="--i: 3" tone="red" size="lg" arrow block @click="launch">{{ S.lobby.start }}</Btn>
+          <div v-else class="go rise" style="--i: 3">
+            <Btn tone="red" size="lg" arrow block @click="launch">{{ S.lobby.start }}</Btn>
+            <!-- 同機雙打：一個人 ↔ 兩個人 -->
+            <button v-if="duoShown" type="button" class="duo" :class="{ on: duo }" :disabled="!duoOk" :aria-pressed="duo" :aria-label="duo ? S.hotseat.two : S.hotseat.one" :title="duo ? S.hotseat.two : S.hotseat.one" @click="toggleDuo">
+              <Transition name="duo-ic" mode="out-in"><Icon :key="duo ? 'people' : 'person'" :name="duo ? 'people' : 'person'" class="ic" /></Transition>
+            </button>
+          </div>
           <div class="minor rise" style="--i: 4">
             <button class="link" @click="open('tutorial')"><span>{{ S.lobby.tutorial }}</span><Icon name="arrow" class="ar" /></button>
             <button class="link" @click="open('rules')"><span>{{ S.lobby.rules }}</span><Icon name="arrow" class="ar" /></button>
@@ -1578,6 +1596,86 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .recent.solo {
   margin: -0.2rem 0 0.35rem;
+}
+/* 同機雙打時不用選難度：難度反灰、點不到，右邊小字換成一句說明 */
+.recent.duo-note {
+  color: var(--color-blue);
+}
+.quick > .small {
+  flex: none;
+}
+.quick > :is(.t-label, .small) {
+  transition: opacity 200ms var(--ease-out);
+}
+.quick.off > :is(.t-label, .small) {
+  opacity: 0.3;
+  pointer-events: none;
+}
+/* 「開始遊戲」＋右邊的方形按鈕（一個人／兩個人） */
+.go {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.go > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.duo {
+  position: relative;
+  display: grid;
+  /* 跟「開始遊戲」（大按鈕）一樣高的正方形 */
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: 0.28rem 0.28rem 0 var(--color-ink);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition:
+    background 200ms var(--ease-out),
+    color 200ms var(--ease-out);
+}
+/* 按下時整顆往陰影方向壓；多一圈看不見的點擊範圍 */
+.duo::after {
+  content: '';
+  position: absolute;
+  inset: -0.3rem;
+}
+.duo:active:not(:disabled) {
+  transform: translate(0.28rem, 0.28rem);
+  box-shadow: none;
+}
+.duo.on {
+  background: var(--color-blue);
+  color: var(--color-card);
+}
+.duo:disabled {
+  border-color: var(--color-ink-3);
+  box-shadow: 0.28rem 0.28rem 0 var(--color-ink-3);
+  color: var(--color-ink-3);
+  cursor: default;
+  opacity: 0.55;
+}
+.duo .ic {
+  width: 58%;
+  height: 58%;
+}
+.duo-ic-enter-active,
+.duo-ic-leave-active {
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+.duo-ic-enter-from {
+  opacity: 0;
+  transform: translateY(0.4rem) scale(0.7);
+}
+.duo-ic-leave-to {
+  opacity: 0;
+  transform: translateY(-0.4rem) scale(0.7);
 }
 .quick-help {
   margin-top: 0.25rem;

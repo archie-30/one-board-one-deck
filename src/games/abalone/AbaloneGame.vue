@@ -9,6 +9,7 @@ import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
 import { watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotOpponent, isHot } from '@/core/hotseat'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -46,7 +47,9 @@ const bn = props.resume
       resign: (player) => netResign(player),
     })
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的 */
@@ -67,7 +70,7 @@ const saved = (props.resume ?? null) as Saved | null
 const state = shallowRef<AbaloneState>(saved ? saved.state : createAbalone(layout))
 const human = ref<Side>(saved ? saved.human : 0)
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
-const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : (hot ? hotOpponent() : pickOpponents(1)[0]))
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
 const message = ref('')
@@ -94,11 +97,13 @@ onBeforeUnmount(() => {
   bn?.stop()
 })
 
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && state.value.turn === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && (hot || state.value.turn === human.value))
+/** 這一步是誰走的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
 const opSide = computed<Side>(() => (human.value === 0 ? 1 : 0))
 const seatName = (side: Side) => (side === 0 ? T.black : T.white)
 const winner = computed(() => state.value.winner)
-const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 /** 輪到你時所有能走的步 */
 const moves = computed(() => (myTurn.value ? legalMoves(state.value) : []))
 const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x) => b.includes(x))
@@ -113,6 +118,7 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   if (state.value.turn === human.value) return watching ? T.cpuTurn(meName) : T.yourTurn
   return T.cpuTurn(opponent.value.name)
 }
@@ -133,7 +139,7 @@ function restart() {
   timers.clear()
   menuOpen.value = false
   resultOpen.value = false
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = createAbalone(layout)
   hist.length = 0
   message.value = ''
@@ -143,6 +149,7 @@ function restart() {
   undoUsed.value = false
   acted.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 function flash(who: 0 | 1, mood: Mood) {
@@ -181,7 +188,7 @@ function commit(a: AbaloneAction, who: 0 | 1): boolean {
     window.setTimeout(() => playSound('capture'), 300)
     flash(who, 'smug')
     flash(who === 0 ? 1 : 0, 'shock')
-    message.value = who === 0 ? T.youPushed : T.cpuPushed(opponent.value.name)
+    message.value = hot ? T.cpuPushed(who === 0 ? meName : opponent.value.name) : who === 0 ? T.youPushed : T.cpuPushed(opponent.value.name)
   }
   if (state.value.status !== 'playing') finish()
   else if (state.value.turn !== human.value && !bn) scheduleCpu()
@@ -189,6 +196,7 @@ function commit(a: AbaloneAction, who: 0 | 1): boolean {
 }
 
 function scheduleCpu() {
+  if (hot) return
   thinking.value = true
   moods.value = [moods.value[0], 'think']
   later(
@@ -221,7 +229,7 @@ function finish(wait = 900) {
   phase.value = 'over'
   const w = winner.value
   const won = w === human.value
-  if (!watching) {
+  if (!watching && !hot) {
     if (w === null) record.draws++
     else if (won) record.wins++
     else record.losses++
@@ -231,7 +239,7 @@ function finish(wait = 900) {
   }
   moods.value = w === null ? ['shock', 'shock'] : won ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === null ? 'draw' : won ? 'win' : 'lose')
+    playSound(w === null ? 'draw' : won || hot ? 'win' : 'lose')
     resultOpen.value = true
   }, wait)
 }
@@ -240,7 +248,7 @@ function finish(wait = 900) {
 watch(state, () => {
   resignArmed.value = false
 })
-const own = (c: number) => state.value.board[c] >= 0 && ownerOf(state.value.board[c]) === human.value
+const own = (c: number) => state.value.board[c] >= 0 && ownerOf(state.value.board[c]) === (hot ? state.value.turn : human.value)
 /** 點一格：自己的彈珠＝選（同一條線最多三顆）；旁邊的格子＝往那邊走 */
 function pick(c: number) {
   if (!myTurn.value) return
@@ -312,13 +320,14 @@ function resign() {
   timers.clear()
   thinking.value = false
   acted.value = true
-  const r = applyAbalone(state.value, { type: 'resign', side: human.value })
+  // 同機雙打：輪到的那一位認輸
+  const r = applyAbalone(state.value, { type: 'resign', side: hot ? state.value.turn : human.value })
   if (r.ok) state.value = r.state
   finish(260)
 }
 /** 自己走一步：連線時送給伺服器（等它送回來才真的走），單人時直接走 */
 function mine(a: AbaloneAction) {
-  if (!bn) return void commit(a, 0)
+  if (!bn) return void commit(a, mover())
   if (!applyAbalone(state.value, a).ok) return
   acted.value = true
   sel.value = []
@@ -329,6 +338,8 @@ function mine(a: AbaloneAction) {
 const canUndo = computed(() => {
   void state.value
   if (watching || phase.value !== 'playing') return false
+  // 同機雙打：退回最後一步（每一步都能悔）
+  if (hot) return hist.length > 0
   return hist.some((h) => h.side === human.value) && (bn ? true : !undoUsed.value)
 })
 const usedUndo = computed(() => (bn ? bn.undoUsed.value : undoUsed.value))
@@ -346,6 +357,7 @@ function undo() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
+  if (hot) return revertTo(hist.length - 1)
   undoUsed.value = true
   revertTo(hist.map((h) => h.side).lastIndexOf(human.value))
 }
@@ -381,7 +393,7 @@ function netResign(player: number) {
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, human: human.value, opponent: opponent.value.id, rng, undoUsed: undoUsed.value }
@@ -392,6 +404,8 @@ function saveAndExit() {
 }
 defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && state.value.turn !== human.value) scheduleCpu()
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
@@ -414,7 +428,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <Board3D>
+      <Board3D :off="hot">
         <AbaloneBoard
           :board="state.board"
           :lost="state.lost"
@@ -464,14 +478,14 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       </div>
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="final t-slab"><span>{{ state.lost[opSide] }}</span> : <span>{{ state.lost[human] }}</span></p>
       <p class="t-label pb-[0.3rem] text-ink-2">{{ T.finalLabel }}</p>
       <p class="text-[0.95rem]">{{ T.endReason[state.status] }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>

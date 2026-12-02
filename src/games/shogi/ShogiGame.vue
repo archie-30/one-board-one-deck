@@ -8,6 +8,7 @@ import { useGrace } from '@/core/grace'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotOpponent, isHot } from '@/core/hotseat'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
 import { recordResult, stats } from '@/core/settings'
@@ -69,7 +70,9 @@ const bn = props.resume
     })
 /** 觀戰：只能看，畫面左邊是 0 號座位那位玩家 */
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的（棋子樣式這種還是用自己的） */
@@ -93,7 +96,7 @@ const saved = (props.resume ?? null) as Saved | null
 const state = shallowRef<St>(saved ? saved.state : A.create())
 const human = ref<Seat>(saved ? saved.human : 0)
 const grace = useGrace(props.options, state, () => A.turn(state.value) === human.value)
-const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : (hot ? hotOpponent() : pickOpponents(1)[0]))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
@@ -132,11 +135,13 @@ onBeforeUnmount(() => {
 })
 
 const board = computed(() => state.value.board)
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && A.turn(state.value) === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && (hot || A.turn(state.value) === human.value))
+/** 這一步是誰走的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (A.turn(state.value) === human.value ? 0 : 1)
 const targets = computed(() => (!myTurn.value ? [] : handSel.value ? targetsFrom(state.value, -1 - HANDS.indexOf(handSel.value)) : selected.value >= 0 ? targetsFrom(state.value, selected.value) : []))
 const seatName = (seat: Seat) => (seat === 0 ? T.sente : T.gote)
 const winnerSeat = computed(() => A.winner(state.value))
-const resultTitle = computed(() => (winnerSeat.value === null ? T.draw : winnerSeat.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (winnerSeat.value === null ? T.draw : winnerSeat.value === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const reason = computed(() => (T.endReason as Record<string, string>)[state.value.status] ?? '')
 const checkSq = computed(() => (phase.value === 'rps' ? -1 : A.checkSq(state.value)))
 const status = computed(() => {
@@ -147,6 +152,7 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) return checkSq.value >= 0 ? T.check : S.hotseat.turnOf(A.turn(state.value) === human.value ? meName : opponent.value.name)
   if (A.turn(state.value) === human.value) return checkSq.value >= 0 ? T.check : (watching ? T.cpuTurn(meName) : T.yourTurn)
   return T.cpuTurn(opponent.value.name)
 }
@@ -181,7 +187,7 @@ function restart() {
   resignOpen.value = false
   promoAsk.value = null
   handSel.value = null
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = A.create()
   selected.value = -1
   message.value = ''
@@ -190,6 +196,7 @@ function restart() {
   undoFrom.value = null
   undoUsed.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 function commit(m: ShogiMove, who: 0 | 1) {
@@ -201,7 +208,7 @@ function commit(m: ShogiMove, who: 0 | 1) {
     playSound('error')
     return false
   }
-  if (who === 0) {
+  if (who === 0 || hot) {
     undoFrom.value = state.value
     myMove = { from: m.from, to: m.to }
   }
@@ -250,6 +257,7 @@ function flash(who: 0 | 1, mood: Mood) {
 }
 
 function scheduleCpu() {
+  if (hot) return
   thinking.value = true
   moods.value = [moods.value[0], 'think']
   const st = chessAt(opponent.value.persona.chess, level, opponent.value.id)
@@ -266,16 +274,16 @@ function scheduleCpu() {
 function finish(wait = 900) {
   phase.value = 'over'
   const w = winnerSeat.value
-  if (watching) void 0 // 觀戰不記戰績
+  if (watching || hot) void 0 // 觀戰不記戰績
   else if (w === null) record.draws++
   else if (w === human.value) record.wins++
   else record.losses++
   // 表現：贏得越快越高；輸的話撐越久越高
   const plies = (state.value as { history?: unknown[] }).history?.length ?? 60
-  if (!watching) recordResult('shogi', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 1 - plies / 200 : plies / 120)
+  if (!watching && !hot) recordResult('shogi', level, w === null ? 'd' : w === human.value ? 'w' : 'l', w === human.value ? 1 - plies / 200 : plies / 120)
   moods.value = w === null ? ['shock', 'shock'] : w === human.value ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === human.value ? 'win' : w === null ? 'draw' : 'lose')
+    playSound(w === null ? 'draw' : w === human.value || hot ? 'win' : 'lose')
     resultOpen.value = true
   }, wait)
 }
@@ -290,7 +298,7 @@ function pick(i: number) {
     handSel.value = null
   }
   // 點自己的子：選起來（再點一次取消）
-  if (p && sideOf(p) === human.value) {
+  if (p && sideOf(p) === (hot ? A.turn(state.value) : human.value)) {
     selected.value = selected.value === i ? -1 : i
     message.value = ''
     playSound('piecePick')
@@ -317,7 +325,7 @@ function pickHand(h: Hand) {
   playSound('piecePick')
 }
 /** 拖曳：只能拖自己的棋子 */
-const canDrag = (i: number) => myTurn.value && !!board.value[i] && sideOf(board.value[i]) === human.value
+const canDrag = (i: number) => myTurn.value && !!board.value[i] && sideOf(board.value[i]) === (hot ? A.turn(state.value) : human.value)
 function grab(i: number) {
   if (!canDrag(i)) return
   if (selected.value !== i) playSound('piecePick')
@@ -336,7 +344,7 @@ function promote(yes: boolean) {
 }
 /** 自己走一步：連線時送給伺服器（等它送回來才真的走），單人時直接走 */
 function mine(m: ShogiMove) {
-  if (!bn) return void commit(m, 0)
+  if (!bn) return void commit(m, mover())
   if (!A.apply(state.value, m).ok) return
   acted.value = true
   selected.value = -1
@@ -362,7 +370,8 @@ function undo() {
   state.value = undoFrom.value
   rewind.value = { moves, plies: A.plies(state.value), key: (rewind.value?.key ?? 0) + 1 }
   undoFrom.value = null
-  undoUsed.value = true
+  // 同機雙打：每一步都能悔（只退一步）
+  undoUsed.value = !hot
   selected.value = -1
   handSel.value = null
   promoAsk.value = null
@@ -377,14 +386,15 @@ function resign() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
-  state.value = A.resign(state.value, human.value)
+  // 同機雙打：輪到的那一位認輸
+  state.value = A.resign(state.value, hot ? A.turn(state.value) : human.value)
   finish(260)
 }
 
 // ── 保存進度並退出 ──
 /** 玩家自己有沒有動過（還沒動過就離開：不必按兩次、也不需要存檔） */
 const acted = ref(!!saved)
-const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
 /** 目前的進度（可以存檔時才有；還沒動過、已經結束就是 null） */
 function snapshot(): Saved | null {
   if (!canSave.value) return null
@@ -398,6 +408,8 @@ function saveAndExit() {
 // 給外框用：切走分頁、離開視窗時自動暫停並存下進度
 defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && A.turn(state.value) !== human.value) scheduleCpu()
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 
 // ── 連線對局：伺服器送來的每一步 ──
 /** 每一步之前的局面、誰走的、走了哪裡（悔棋時找「那一方上一手之前」，倒帶動畫用） */
@@ -464,7 +476,7 @@ const promoNames = computed(() => {
 
     <aside class="side left">
       <div class="hand">
-        <button v-for="x in handOf(human)" :key="x.h" class="koma pop" :class="{ on: handSel === x.h }" :disabled="!myTurn" @click="pickHand(x.h)">
+        <button v-for="x in handOf(human)" :key="x.h" class="koma pop" :class="{ on: handSel === x.h && A.turn(state) === human }" :disabled="!myTurn || A.turn(state) !== human" @click="pickHand(x.h)">
           <svg viewBox="-5 -5.2 10 10.4"><polygon points="0,-4.4 3.15,-2.75 3.8,4.15 -3.8,4.15 -3.15,-2.75" fill="#f1d49a" stroke="var(--color-ink)" stroke-width="0.5" stroke-linejoin="round" /><text y="2.2" class="kt">{{ T.names[x.h] }}</text></svg>
           <span v-if="x.n > 1" class="cnt t-slab">{{ x.n }}</span>
         </button>
@@ -477,7 +489,7 @@ const promoNames = computed(() => {
     </aside>
 
     <div class="board-wrap">
-      <Board3D>
+      <Board3D :off="hot">
         <ShogiBoard
           :board="board"
           :flip="human === 1"
@@ -505,7 +517,8 @@ const promoNames = computed(() => {
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && A.turn(state) !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(human === 0 ? 1 : 0) }}</template></p>
       <div class="hand">
-        <button v-for="x in handOf(human === 0 ? 1 : 0)" :key="x.h" class="koma pop" :class="{ on: false }" :disabled="true" @click="pickHand(x.h)">
+        <!-- 同機雙打：玩家 2 的持駒輪到他時點得到 -->
+        <button v-for="x in handOf(human === 0 ? 1 : 0)" :key="x.h" class="koma pop" :class="{ on: hot && handSel === x.h && A.turn(state) !== human }" :disabled="!hot || !myTurn || A.turn(state) === human" @click="pickHand(x.h)">
           <svg viewBox="-5 -5.2 10 10.4"><polygon points="0,-4.4 3.15,-2.75 3.8,4.15 -3.8,4.15 -3.15,-2.75" fill="#f1d49a" stroke="var(--color-ink)" stroke-width="0.5" stroke-linejoin="round" /><text y="2.2" class="kt">{{ T.names[x.h] }}</text></svg>
           <span v-if="x.n > 1" class="cnt t-slab">{{ x.n }}</span>
         </button>
@@ -530,7 +543,7 @@ const promoNames = computed(() => {
       </div>
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <!-- 升變 -->
@@ -555,7 +568,7 @@ const promoNames = computed(() => {
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ reason }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>

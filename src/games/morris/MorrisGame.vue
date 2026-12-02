@@ -9,6 +9,7 @@ import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
 import { watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { hotOpponent, isHot } from '@/core/hotseat'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -46,7 +47,9 @@ const bn = props.resume
       resign: (player) => netResign(player),
     })
 const watching = !!bn?.watching
-const meName = bn?.watching ? bn.left.name : S.common.you
+/** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
+const hot = isHot(props.options)
+const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 /** 規則設定：連線時照房主的 */
@@ -67,7 +70,7 @@ const saved = (props.resume ?? null) as Saved | null
 const state = shallowRef<MorrisState>(saved ? saved.state : createMorris(flying))
 const human = ref<Side>(saved ? saved.human : 0)
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
-const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : (hot ? hotOpponent() : pickOpponents(1)[0]))
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
 const message = ref('')
@@ -99,23 +102,28 @@ onBeforeUnmount(() => {
   bn?.stop()
 })
 
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && state.value.turn === human.value)
+const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && (hot || state.value.turn === human.value))
+/** 這一步是誰下的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
+const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
+/** 現在操作的這一方（同機雙打時是輪到的人）、他的對手 */
+const me = computed<Side>(() => (hot ? state.value.turn : human.value))
+const foe = computed<Side>(() => (me.value === 0 ? 1 : 0))
 const opSide = computed<Side>(() => (human.value === 0 ? 1 : 0))
 const seatName = (side: Side) => (side === 0 ? T.red : T.blue)
 const winner = computed(() => state.value.winner)
-const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching ? S.online.watchWin(meName) : T.win) : watching ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
-const placing = computed(() => state.value.hand[human.value] > 0)
+const resultTitle = computed(() => (winner.value === null ? T.draw : winner.value === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const placing = computed(() => state.value.hand[me.value] > 0)
 /** 畫面上的棋盤：成三等選拿哪一顆時，先把放（走）好的樣子給你看 */
 const shown = computed(() => {
   const p = pending.value
   if (!p) return state.value.board
   const b = state.value.board.slice()
   if (p.from >= 0) b[p.from] = -1
-  b[p.to] = human.value
+  b[p.to] = me.value
   return b
 })
 const targets = computed(() => (myTurn.value && !pending.value && selected.value >= 0 ? targetsOf(state.value, selected.value) : []))
-const removables = computed(() => (pending.value ? removable(shown.value, opSide.value) : []))
+const removables = computed(() => (pending.value ? removable(shown.value, foe.value) : []))
 const lastMark = computed(() => {
   const l = state.value.last
   if (!l || l.to < 0 || pending.value) return null
@@ -126,7 +134,7 @@ const reasonText = computed(() => {
   const f = T.endReason[state.value.reason ?? '']
   if (!f) return ''
   const w = state.value.winner
-  const loser = w === null ? '' : w === human.value ? opponent.value.name : watching ? meName : S.common.you
+  const loser = w === null ? '' : w === human.value ? opponent.value.name : watching || hot ? meName : S.common.you
   return f(loser)
 })
 /** 剛成三的那條線 */
@@ -143,6 +151,11 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (hot) {
+    if (pending.value) return T.removeTurn
+    const n = state.value.turn === human.value ? meName : opponent.value.name
+    return S.hotseat.turnOf(n)
+  }
   if (state.value.turn === human.value) {
     if (watching) return T.cpuTurn(meName)
     if (pending.value) return T.removeTurn
@@ -155,7 +168,7 @@ function statusText() {
 const preview = computed(() => {
   if (!myTurn.value || pending.value || !placing.value) return null
   const c = chosen.value >= 0 ? chosen.value : hovered.value
-  return c !== null && c >= 0 && state.value.board[c] < 0 ? { p: c, side: human.value } : null
+  return c !== null && c >= 0 && state.value.board[c] < 0 ? { p: c, side: me.value } : null
 })
 function clearPick() {
   chosen.value = -1
@@ -179,7 +192,7 @@ function restart() {
   timers.clear()
   menuOpen.value = false
   resultOpen.value = false
-  opponent.value = pickOpponents(1)[0]
+  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
   state.value = createMorris(flying)
   hist.length = 0
   message.value = ''
@@ -189,6 +202,7 @@ function restart() {
   undoUsed.value = false
   acted.value = false
   phase.value = 'rps'
+  if (hot) startAfterRps(Math.random() < 0.5)
 }
 
 function flash(who: 0 | 1, mood: Mood) {
@@ -232,6 +246,7 @@ function commit(a: MorrisAction, who: 0 | 1): boolean {
 }
 
 function scheduleCpu() {
+  if (hot) return
   thinking.value = true
   moods.value = [moods.value[0], 'think']
   later(
@@ -264,7 +279,7 @@ function finish(wait = 900) {
   phase.value = 'over'
   const w = winner.value
   const won = w === human.value
-  if (!watching) {
+  if (!watching && !hot) {
     if (w === null) record.draws++
     else if (won) record.wins++
     else record.losses++
@@ -275,7 +290,7 @@ function finish(wait = 900) {
   }
   moods.value = w === null ? ['shock', 'shock'] : won ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === null ? 'draw' : won ? 'win' : 'lose')
+    playSound(w === null ? 'draw' : won || hot ? 'win' : 'lose')
     resultOpen.value = true
   }, wait)
 }
@@ -290,7 +305,7 @@ function pick(p: number) {
   const s = state.value
   if (pending.value) {
     if (!removables.value.includes(p)) {
-      if (shown.value[p] === opSide.value) message.value = T.errors.badRemove
+      if (shown.value[p] === foe.value) message.value = T.errors.badRemove
       return
     }
     const { from, to } = pending.value
@@ -306,7 +321,7 @@ function pick(p: number) {
     playSound('stonePick')
     return
   }
-  if (s.board[p] === human.value) {
+  if (s.board[p] === me.value) {
     // 再點一下選起來的子＝取消選取
     if (selected.value === p) {
       selected.value = -1
@@ -347,7 +362,7 @@ function cancelPending() {
 
 /** 拖曳（走子階段）：按住自己能走的子拖到要去的點 */
 function canDrag(p: number): boolean {
-  return myTurn.value && !pending.value && !placing.value && state.value.board[p] === human.value && targetsOf(state.value, p).length > 0
+  return myTurn.value && !pending.value && !placing.value && state.value.board[p] === me.value && targetsOf(state.value, p).length > 0
 }
 function grab(p: number) {
   if (!canDrag(p) || selected.value === p) return
@@ -379,13 +394,14 @@ function resign() {
   timers.clear()
   thinking.value = false
   acted.value = true
-  const r = applyMorris(state.value, { type: 'resign', side: human.value })
+  // 同機雙打：輪到的那一位認輸
+  const r = applyMorris(state.value, { type: 'resign', side: hot ? state.value.turn : human.value })
   if (r.ok) state.value = r.state
   finish(260)
 }
 /** 自己下一步：連線時送給伺服器（等它送回來才真的下），單人時直接下 */
 function mine(a: MorrisAction) {
-  if (!bn) return void commit(a, 0)
+  if (!bn) return void commit(a, mover())
   if (!applyMorris(state.value, a).ok) return
   acted.value = true
   bn.send(a)
@@ -395,6 +411,8 @@ function mine(a: MorrisAction) {
 const canUndo = computed(() => {
   void state.value
   if (watching || phase.value !== 'playing') return false
+  // 同機雙打：退回最後一步（每一步都能悔）
+  if (hot) return hist.length > 0
   return hist.some((h) => h.side === human.value) && (bn ? true : !undoUsed.value)
 })
 const usedUndo = computed(() => (bn ? bn.undoUsed.value : undoUsed.value))
@@ -412,6 +430,7 @@ function undo() {
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
+  if (hot) return revertTo(hist.length - 1)
   undoUsed.value = true
   revertTo(hist.map((h) => h.side).lastIndexOf(human.value))
 }
@@ -449,7 +468,7 @@ function netResign(player: number) {
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, human: human.value, opponent: opponent.value.id, rng, undoUsed: undoUsed.value }
@@ -460,6 +479,8 @@ function saveAndExit() {
 }
 defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && state.value.turn !== human.value) scheduleCpu()
+// 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
+if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
@@ -484,7 +505,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </aside>
 
     <div class="board-wrap">
-      <Board3D>
+      <Board3D :off="hot">
         <MorrisBoard
           :board="shown"
           :interactive="myTurn"
@@ -518,7 +539,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       </div>
       <div class="status-box">
         <p class="status" :class="{ mine: myTurn && !message, warn: !!message }">{{ status }}</p>
-        <p v-if="myTurn && !placing && canFly(state, opSide)" class="tip">{{ T.flyTip }}</p>
+        <p v-if="myTurn && !placing && canFly(state, foe)" class="tip">{{ T.flyTip }}</p>
       </div>
       <div class="act">
         <template v-if="phase === 'over'">
@@ -546,13 +567,13 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       </div>
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="final t-slab"><span class="c0">{{ countOf(state.board, 0) + state.hand[0] }}</span> : <span class="c1">{{ countOf(state.board, 1) + state.hand[1] }}</span></p>
       <p class="text-[0.95rem]">{{ reasonText }}</p>
-      <p v-if="!watching" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
+      <p v-if="!watching && !hot" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses, record.draws) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
