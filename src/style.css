@@ -240,6 +240,27 @@ button {
   z-index: 700;
 }
 
+/* 同機雙打：玩家 2 的選單按鈕在右下角、倒過來（從對面看是在他的左上角） */
+.corner.p2 {
+  left: auto;
+  top: auto;
+  right: 0.9rem;
+  bottom: 0.7rem;
+  rotate: 180deg;
+}
+/* 同機雙打（面對面坐）：右邊玩家 2 的面板整塊轉 180 度；上面（轉過去是下面）讓出玩家 2 選單按鈕的位置 */
+.hot-room > .side.right {
+  rotate: 180deg;
+}
+/* 兩套面板上面都讓出選單按鈕的位置；面板裡不放步數和空白的提示列，小螢幕才放得下 */
+.hot-room > .side {
+  /* 各玩法自己的 .right 也設了上邊距（scoped 樣式比較優先），這裡要蓋過去 */
+  padding-top: 3.3rem !important;
+}
+.hot-room > .side :is(.moves, .hint) {
+  display: none;
+}
+
 /* 開機加載畫面還在時，主畫面的進場動畫先停在起點；接手時主畫面的插圖先藏起來（由加載畫面飛過來的那份代替） */
 .booting .rise,
 .booting .mask > span,

@@ -9,7 +9,8 @@ import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
 import { watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents } from '@/core/opponents'
-import { hotOpponent, isHot } from '@/core/hotseat'
+import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { createReusable } from '@/ui/reuse'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -49,6 +50,15 @@ const bn = props.resume
 const watching = !!bn?.watching
 /** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
 const hot = isHot(props.options)
+/** 同機雙打的兩套面板（左邊玩家 1 正著、右邊玩家 2 倒過來）：狀態＋按鈕同一段畫面放兩份 */
+const Pane = createReusable()
+/** 這一套面板（0＝玩家 1、1＝玩家 2）現在輪到它（輪到才按得到走棋的按鈕）；平常只有右邊一套，永遠算 */
+const mineAt = (pane: number) => !hot || (pane === 0) === (state.value.turn === human.value)
+/** 打開暫停選單：玩家 2 按的就倒過來給他看 */
+function openMenu(face: 0 | 1) {
+  hotFace.value = face
+  menuOpen.value = true
+}
 const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
@@ -282,12 +292,16 @@ function swap() {
 
 // 認輸並結算：要按兩次
 const resignArmed = ref(false)
+/** 按了第一下認輸的是哪一套面板 */
+const armedPane = ref(1)
 const undoArmed = ref(false)
 let resignTimer = 0
-function resign() {
+/** pane：哪一套面板按的（同機雙打時就是那一位認輸） */
+function resign(pane = 1) {
   if (phase.value !== 'playing' || watching) return
-  if (!resignArmed.value) {
+  if (!resignArmed.value || armedPane.value !== pane) {
     resignArmed.value = true
+    armedPane.value = pane
     window.clearTimeout(resignTimer)
     resignTimer = window.setTimeout(() => (resignArmed.value = false), 2500)
     return
@@ -300,7 +314,7 @@ function resign() {
   thinking.value = false
   acted.value = true
   // 同機雙打：輪到的那一位認輸
-  const r = applyHex(state.value, { type: 'resign', side: hot ? state.value.turn : human.value })
+  const r = applyHex(state.value, { type: 'resign', side: hot ? ((pane === 0 ? human.value : 1 - human.value) as typeof human.value) : human.value })
   if (r.ok) state.value = r.state
   finish(260)
 }
@@ -388,11 +402,12 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 </script>
 
 <template>
-  <section class="gm" :style="{ '--ar': aspect }">
+  <section class="gm" :class="{ 'hot-room': hot }" :style="{ '--ar': aspect }">
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
-    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
+    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
+    <div v-if="hot" class="corner p2"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(1)" /></div>
 
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
@@ -401,6 +416,7 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
       <p class="nm t-black"><span class="dotc" :class="`c${human}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
       <p v-if="phase !== 'rps'" class="t-label need">{{ T.left(leftOf(human)) }}</p>
+      <Pane.Reuse v-if="hot" :pane="0" />
     </aside>
 
     <div class="board-wrap">
@@ -425,33 +441,37 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
       <p class="nm t-black"><span class="dotc" :class="`c${opSide}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(opSide) }}</template></p>
       <p v-if="phase !== 'rps'" class="t-label need">{{ T.left(leftOf(opSide)) }}</p>
-      <div class="status-box">
-        <p class="status" :class="{ mine: myTurn && !message, warn: !!message }">{{ status }}</p>
-      </div>
-      <div class="act">
-        <template v-if="phase === 'over'">
-          <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
-          <RematchBtn v-else tone="ink" block />
-          <div class="end2 mt-[0.8rem] grid grid-cols-2 gap-x-[0.4rem] gap-y-[0.7rem]">
-            <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
-            <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
-          </div>
-        </template>
-        <template v-else-if="!watching">
-          <Transition name="swapbtn">
-            <Btn v-if="swapOk" class="swap" tone="yellow" size="sm" block @click="swap">{{ T.swap }}</Btn>
-          </Transition>
-          <Btn tone="red" icon="check" block :disabled="!myTurn || chosen < 0" @click="confirmCell">{{ T.placeHere }}</Btn>
-          <div class="pair" :class="{ undoWide: undoArmed || !!bn?.undoAsked.value, resignWide: resignArmed }">
-            <div class="slot u">
-              <UndoBtn block :disabled="!canUndo" :used="usedUndo" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="undo" @armed="(on) => (undoArmed = on)" />
+      <!-- 狀態＋按鈕：平常只在右邊一份；同機雙打時左邊（玩家 1）再放一份 -->
+      <Pane.Define v-slot="{ pane }">
+        <div class="status-box">
+          <p class="status" :class="{ mine: myTurn && mineAt(pane) && !message, warn: !!message }">{{ status }}</p>
+        </div>
+        <div class="act">
+          <template v-if="phase === 'over'">
+            <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+            <RematchBtn v-else tone="ink" block />
+            <div class="end2 mt-[0.8rem] grid grid-cols-2 gap-x-[0.4rem] gap-y-[0.7rem]">
+              <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
+              <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
             </div>
-            <div class="slot r">
-              <Btn size="sm" block :tone="resignArmed ? 'yellow' : 'plain'" :disabled="phase !== 'playing'" @click="resign">{{ resignArmed ? T.resignAgain : T.resign }}</Btn>
+          </template>
+          <template v-else-if="!watching">
+            <Transition name="swapbtn">
+              <Btn v-if="swapOk" class="swap" tone="yellow" size="sm" block :disabled="!mineAt(pane)" @click="swap">{{ T.swap }}</Btn>
+            </Transition>
+            <Btn tone="red" icon="check" block :disabled="!myTurn || !mineAt(pane) || chosen < 0" @click="confirmCell">{{ T.placeHere }}</Btn>
+            <div class="pair" :class="{ undoWide: undoArmed || !!bn?.undoAsked.value, resignWide: resignArmed }">
+              <div class="slot u">
+                <UndoBtn block :disabled="!canUndo" :used="usedUndo" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="undo" @armed="(on) => (undoArmed = on)" />
+              </div>
+              <div class="slot r">
+                <Btn size="sm" block :tone="resignArmed && armedPane === pane ? 'yellow' : 'plain'" :disabled="phase !== 'playing'" @click="resign(pane)">{{ resignArmed && armedPane === pane ? T.resignAgain : T.resign }}</Btn>
+              </div>
             </div>
-          </div>
-        </template>
-      </div>
+          </template>
+        </div>
+      </Pane.Define>
+      <Pane.Reuse :pane="1" />
     </aside>
 
     <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
@@ -488,6 +508,10 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
   flex-shrink: 0;
   animation: rise 520ms var(--ease-out) both;
 }
+/* 同機雙打：左右兩邊都有一套按鈕（各至少 10.2rem），棋盤再讓一點 */
+.hot-room > .board-wrap {
+  width: min(calc(100vw - 26rem - var(--cut-l) - var(--cut-r)), calc((100vh - 1.4rem - var(--cut-t) - var(--cut-b)) * var(--ar)));
+}
 .side {
   display: flex;
   min-width: 0;
@@ -502,6 +526,10 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 .side.right {
   min-width: 10.2rem;
   padding-top: 0.4rem;
+}
+/* 同機雙打：左邊玩家 1 也有一套按鈕，一樣寬才放得下 */
+.hot-room > .side.left {
+  min-width: 10.2rem;
 }
 .who {
   position: relative;

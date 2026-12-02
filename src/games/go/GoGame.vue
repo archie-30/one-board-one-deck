@@ -7,7 +7,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { opponentById, pickOpponents } from '@/core/opponents'
-import { hotOpponent, isHot } from '@/core/hotseat'
+import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
 import { recordResult, stats } from '@/core/settings'
@@ -67,6 +68,15 @@ const bn = props.resume
 const watching = !!bn?.watching
 /** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
 const hot = isHot(props.options)
+/** 同機雙打的兩套面板（左邊玩家 1 正著、右邊玩家 2 倒過來）：狀態＋按鈕同一段畫面放兩份 */
+const Pane = createReusable()
+/** 這一套面板（0＝玩家 1、1＝玩家 2）現在輪到它（輪到才按得到走棋的按鈕）；平常只有右邊一套，永遠算 */
+const mineAt = (pane: number) => !hot || (pane === 0) === (state.value.turn === human.value)
+/** 打開暫停選單：玩家 2 按的就倒過來給他看 */
+function openMenu(face: 0 | 1) {
+  hotFace.value = face
+  menuOpen.value = true
+}
 const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
 const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
@@ -533,12 +543,21 @@ function onTimeout() {
   void act({ type: 'pass' }, mover()).then(() => (message.value = S.common.timedOut))
 }
 
+/** 同機雙打：哪一位要認輸（確認視窗倒過來給玩家 2 看） */
+let resignPane = 0
+function askResign(pane: number) {
+  resignPane = pane
+  hotFace.value = pane === 1 && hot ? 1 : 0
+  resignOpen.value = true
+}
 function resign() {
   resignOpen.value = false
   if (bn) return phase.value === 'playing' && bn.resign()
-  // 同機雙打：輪到的那一位認輸
-  if (phase.value === 'playing' && hot) void act({ type: 'resign' }, mover())
-  else if (phase.value === 'playing' && state.value.turn === human.value) void act({ type: 'resign' }, 0)
+  // 同機雙打：按的那一位認輸
+  if (phase.value === 'playing' && hot) {
+    state.value = { ...state.value, phase: 'over', resigned: resignPane === 0 ? human.value : ai.value }
+    finish()
+  } else if (phase.value === 'playing' && state.value.turn === human.value) void act({ type: 'resign' }, 0)
   else {
     // 不在自己回合也能認輸
     state.value = { ...state.value, phase: 'over', resigned: human.value }
@@ -554,12 +573,13 @@ const resultLine = computed(() => {
 </script>
 
 <template>
-  <section ref="sectionEl" class="gm">
+  <section ref="sectionEl" class="gm" :class="{ 'hot-room': hot }">
     <!-- 輪到誰：那個人那一側淡淡亮起 -->
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !flying && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
-    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
+    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
+    <div v-if="hot" class="corner p2"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(1)" /></div>
 
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
@@ -568,11 +588,12 @@ const resultLine = computed(() => {
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ colorName(human) }} · {{ T.captured(state.captures[human]) }}</p>
-      <div class="small-acts">
+      <div v-if="!hot" class="small-acts">
         <Btn v-if="!watching" size="sm" :tone="passArmed ? 'yellow' : 'plain'" :disabled="!myTurn || !!bn?.sending.value" @click="pass">{{ passArmed ? T.passConfirm : T.pass }}</Btn>
-        <Btn v-if="!watching" size="sm" :disabled="phase !== 'playing'" @click="resignOpen = true">{{ T.resign }}</Btn>
+        <Btn v-if="!watching" size="sm" :disabled="phase !== 'playing'" @click="askResign(0)">{{ T.resign }}</Btn>
         <UndoBtn v-if="!watching" :disabled="!canUndo" :used="undoUsed" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="void undo()" />
       </div>
+      <Pane.Reuse v-if="hot" :pane="0" />
     </aside>
 
     <div ref="boardEl" class="board-wrap">
@@ -600,21 +621,31 @@ const resultLine = computed(() => {
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === ai }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ colorName(ai) }} · {{ T.captured(state.captures[ai]) }}</template></p>
-      <div class="status-box">
-        <p class="t-slab moves">{{ phase !== 'rps' ? String(state.moves).padStart(3, '0') : '' }}</p>
-        <p class="status" :class="{ mine: myTurn && !message, warn: !!message && phase === 'playing' }">{{ status }}</p>
-        <p class="hint">{{ phase === 'scoring' ? T.scoringLead : myTurn && !message ? T.previewHint : '' }}</p>
-      </div>
-      <div class="act">
-        <template v-if="phase === 'scoring'">
-          <Btn v-if="disputed" tone="red" block @click="resumePlay">{{ T.resume }}</Btn>
-          <Btn v-else tone="red" size="lg" arrow block @click="confirmScore">{{ T.confirm }}</Btn>
-          <Btn class="mt-[0.5rem]" size="sm" block @click="disputed ? acceptOpponent() : resumePlay()">{{ disputed ? T.byOpponent : T.resume }}</Btn>
-        </template>
-        <Btn v-else-if="phase === 'over' && !bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
-        <RematchBtn v-else-if="phase === 'over'" tone="ink" block />
-        <Btn v-else-if="!watching" tone="red" size="lg" arrow block :disabled="!myTurn || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
-      </div>
+      <!-- 狀態＋按鈕：平常只在右邊一份；同機雙打時左邊（玩家 1）再放一份 -->
+      <Pane.Define v-slot="{ pane }">
+        <div class="status-box">
+          <p class="t-slab moves">{{ phase !== 'rps' ? String(state.moves).padStart(3, '0') : '' }}</p>
+          <p class="status" :class="{ mine: myTurn && mineAt(pane) && !message, warn: !!message && phase === 'playing' }">{{ status }}</p>
+          <p class="hint">{{ phase === 'scoring' ? T.scoringLead : myTurn && !message ? T.previewHint : '' }}</p>
+        </div>
+        <div class="act">
+          <template v-if="phase === 'scoring'">
+            <Btn v-if="disputed" tone="red" block @click="resumePlay">{{ T.resume }}</Btn>
+            <Btn v-else tone="red" size="lg" arrow block @click="confirmScore">{{ T.confirm }}</Btn>
+            <Btn class="mt-[0.5rem]" size="sm" block @click="disputed ? acceptOpponent() : resumePlay()">{{ disputed ? T.byOpponent : T.resume }}</Btn>
+          </template>
+          <Btn v-else-if="phase === 'over' && !bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+          <RematchBtn v-else-if="phase === 'over'" tone="ink" block />
+          <Btn v-else-if="!watching" tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
+        </div>
+        <!-- 同機雙打：虛手、認輸、悔棋跟著各自的面板 -->
+        <div v-if="hot" class="small-acts">
+          <Btn size="sm" :tone="passArmed && mineAt(pane) ? 'yellow' : 'plain'" :disabled="!myTurn || !mineAt(pane)" @click="pass">{{ passArmed && mineAt(pane) ? T.passConfirm : T.pass }}</Btn>
+          <Btn size="sm" :disabled="phase !== 'playing'" @click="askResign(pane)">{{ T.resign }}</Btn>
+          <UndoBtn :disabled="!canUndo" :used="undoUsed" @undo="void undo()" />
+        </div>
+      </Pane.Define>
+      <Pane.Reuse :pane="1" />
     </aside>
 
     <div ref="flier" class="flier"><svg viewBox="-12 -12 26 26"><Stone :cx="0" :cy="0" :r="10" :black="flierBlack" /></svg></div>

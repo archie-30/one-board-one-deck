@@ -10,7 +10,7 @@ import { leaveRoom, online } from '@/core/online'
 import { leaveMid, liveMatch, liveOver, rejoinMatch } from '@/core/onlineMatch'
 import { runTurbo } from '@/core/turbo'
 import { GRACE_AFTER_MS } from '@/core/grace'
-import { canHotseat, hotseatPick } from '@/core/hotseat'
+import { canHotseat, hotFace, hotseatPick } from '@/core/hotseat'
 import { clearResume, flushResume, getResume, resumeSlot, setResume } from '@/core/resume'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
@@ -120,6 +120,8 @@ function onExit() {
   else void leave()
 }
 onBeforeUnmount(() => (leaveMid.value = null))
+// 同機雙打結束：之後的視窗都正著打開
+onBeforeUnmount(() => (hotFace.value = 0))
 async function leaveRoomHome() {
   leaveMid.value = null
   if (leaving) return

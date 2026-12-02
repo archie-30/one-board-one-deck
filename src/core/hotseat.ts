@@ -12,6 +12,13 @@ export const canHotseat = (gameId: string) => HOTSEAT_GAMES.includes(gameId)
 /** 模式選單上目前選的是兩人 */
 export const hotseatPick = ref(false)
 
+/**
+ * 同機雙打時兩人可能面對面坐（橫放在桌上，玩家 1 在下、玩家 2 在上）：
+ * 右邊的面板轉 180 度給玩家 2 看；玩家 2 按出來的視窗（選單、認輸、升變）也轉 180 度。
+ * hotFace＝接下來打開的視窗朝向誰（0＝玩家 1、1＝玩家 2）；視窗打開的那一刻記下來。
+ */
+export const hotFace = ref<0 | 1>(0)
+
 /** 這一局是同機雙打 */
 export const isHot = (options: Record<string, unknown>) => options.hotseat === true
 
