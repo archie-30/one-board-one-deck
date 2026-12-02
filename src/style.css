@@ -244,6 +244,8 @@ button {
 /* 「換方向」開著（面對面坐）才轉；關掉＝兩人坐同一邊，兩套都正著 */
 .hot-room > .side.right {
   transition: rotate 450ms var(--ease-out);
+  /* 跟左邊面板底下留一樣的空白，兩套按鈕才對齊 */
+  padding-bottom: 0.6rem;
 }
 .hot-face > .side.right {
   rotate: 180deg;
