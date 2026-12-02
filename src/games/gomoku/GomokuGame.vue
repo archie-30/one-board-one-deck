@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { opponentById, pickOpponents } from '@/core/opponents'
-import { hotFace, hotOpponent, isHot } from '@/core/hotseat'
+import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
@@ -397,7 +397,7 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
 </script>
 
 <template>
-  <section ref="sectionEl" class="gm" :class="{ 'hot-room': hot }">
+  <section ref="sectionEl" class="gm" :class="{ 'hot-room': hot, 'hot-face': hot && hotFlip }">
     <!-- 輪到誰：那個人那一側淡淡亮起 -->
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />

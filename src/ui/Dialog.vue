@@ -4,14 +4,14 @@
 // cover：暫停用——後面整片蓋住，看不到牌和棋（不能拿暫停來多想）。
 // closeX：右上角放一顆 ✕ 關閉鈕（取代底下的「關閉」按鈕，內容可以多顯示一些）。
 import { computed } from 'vue'
-import { hotFace } from '@/core/hotseat'
+import { hotFace, hotFlip } from '@/core/hotseat'
 import { S } from '@/data/strings'
 import IconBtn from './IconBtn.vue'
 
 const props = defineProps<{ open: boolean; title?: string; label?: string; wide?: boolean; tone?: 'red' | 'blue' | 'yellow' | 'ink'; flip?: boolean; cover?: boolean; closeX?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 /** 同機雙打：朝向玩家二的視窗整個倒過來（從對面看是正的）；結算視窗（flip）兩個人一起看，一律正著 */
-const turned = computed(() => hotFace.value === 1 && !props.flip)
+const turned = computed(() => hotFace.value === 1 && hotFlip.value && !props.flip)
 </script>
 
 <template>

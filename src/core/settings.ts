@@ -37,6 +37,8 @@ interface Settings {
   modeView: 'deck' | 'list'
   /** 棋類 3D 視角（預設關；所有棋類共用，記住上次用 2D 還是 3D；角度不記，每次開都是預設視角） */
   board3d?: boolean
+  /** 同機雙打「換方向」：開＝面對面坐（玩家二的面板、棋子倒過來）；沒存過＝開 */
+  hotFlip?: boolean
 }
 
 interface Stats {
