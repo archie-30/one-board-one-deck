@@ -712,6 +712,10 @@ const resultLine = computed(() => {
 .right {
   padding-top: 0.4rem;
 }
+/* 同機雙打：右邊那套底下跟左邊留一樣的空白（圍棋左邊是 0.4rem） */
+.hot-room > .side.right {
+  padding-bottom: 0.4rem;
+}
 .who {
   position: relative;
   width: 6.2rem;
