@@ -103,13 +103,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </div>
           <div class="row rise" style="--i: 4">
             <div>
-              <p class="t-black lb">{{ T.theme }}</p>
-              <p class="help">{{ T.themeHelp }}</p>
-            </div>
-            <Tabs :choices="T.themes" :value="settings.theme ?? 'light'" :aria-label="T.theme" @change="(v) => (settings.theme = v as 'light' | 'dark')" />
-          </div>
-          <div class="row rise" style="--i: 4">
-            <div>
               <p class="t-black lb">{{ T.liteFx }}</p>
               <p class="help">{{ T.liteFxHelp }}</p>
             </div>
