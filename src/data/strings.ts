@@ -342,6 +342,7 @@ export const S = {
     /** 難度那一排的小字 */
     note: '觀賞模式不記戰績',
     noteStrong: '雙方都是最強的電腦',
+    solved: (n: number) => `電腦走了 ${n} 步，解完這一局了。`,
     pause: '暫停',
     resume: '繼續',
     back: '上一步',
