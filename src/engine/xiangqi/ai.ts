@@ -2,7 +2,7 @@
 import type { ChessStyle } from '../common/personas'
 import type { RngState } from '../common/rng'
 import { chooseMove, MATE, type SearchGame } from '../common/search'
-import { basicLegal, colOf, inCheck, legalMoves, makeMove, rowOf, sideOf, typeOf, type XiangqiState, type XMove } from './rules'
+import { basicLegal, colOf, inCheck, legalMoves, makeMove, rowOf, sideOf, typeOf, type XiangqiState, type XMove, positionKey } from './rules'
 
 export const VALUE: Record<string, number> = { K: 0, A: 200, B: 200, N: 400, R: 900, C: 450, P: 100 }
 
@@ -49,6 +49,10 @@ export const xiangqiGame: SearchGame<XiangqiState, XMove> = {
   },
   // 象棋沒有步可走就是輸（被將死或困斃）
   noMoves: () => -MATE,
+  seen: (s, m) => {
+    const k = positionKey(makeMove(s, m))
+    return s.history.filter((h) => h === k).length
+  },
 }
 
 export function chooseXiangqiMove(s: XiangqiState, style: ChessStyle, rng: RngState): [XMove | null, RngState] {

@@ -55,6 +55,7 @@ function search(ctx: Ctx, s: OthelloState, me: Player, depth: number, alpha: num
     return d * 10000
   }
   if ((!exact && depth <= 0) || ctx.nodes > ctx.limit) return evaluateOthello(s.board, me, ctx.st)
+  if (exact && depth <= -60) return evaluateOthello(s.board, me, ctx.st)
   const sign = s.turn === me ? 1 : -1
   const ms = legalMoves(s.board, s.turn).sort((a, b) => W[b] - W[a])
   let best = sign > 0 ? -Infinity : Infinity
@@ -88,15 +89,48 @@ export function chooseOthelloMove(state: OthelloState, st: OthelloStyle, rng: Rn
     return [ms[k], rng]
   }
   const empties = state.board.filter((d) => d === 0).length
-  const exact = (st.solve ?? 0) >= empties
-  const ctx: Ctx = { st, nodes: 0, limit: st.nodes ?? 40000 }
-  const depth = Math.max(1, Math.round(st.depth))
-  const scored = ms.map((m) => {
-    const after = applyOthello(state, { type: 'play', index: m })
-    return { m, v: after.ok ? search(ctx, after.state, me, depth - 1, -Infinity, Infinity, exact) : -Infinity }
-  })
+  const margin0 = 4 + st.noise * 60
+  /**
+   * 算一輪：每一步都算完才算數（想到局面上限就回 null）。
+   * 不然只有排在前面的步算得深，後面的步只看了局面分數，會亂選。
+   */
+  const round = (ctx: Ctx, order: number[], depth: number, exact: boolean): { m: number; v: number }[] | null => {
+    const out: { m: number; v: number }[] = []
+    let top = -Infinity
+    const margin = exact ? 0 : margin0
+    for (const m of order) {
+      const after = applyOthello(state, { type: 'play', index: m })
+      if (!after.ok) continue
+      // 比目前最好的差太多的步不必算準
+      const v = search(ctx, after.state, me, depth - 1, top - margin, Infinity, exact)
+      if (ctx.nodes > ctx.limit) return null
+      out.push({ m, v })
+      if (v > top) top = v
+    }
+    return out
+  }
+  let order = [...ms].sort((a, b) => W[b] - W[a])
+  let scored: { m: number; v: number }[] | null = null
+  let exact = false
+  // 剩下的空格不多：直接算到底（算不完就照一般的算法）
+  if ((st.solve ?? 0) >= empties) {
+    scored = round({ st, nodes: 0, limit: (st.nodes ?? 40000) * 2 }, order, 64, true)
+    exact = !!scored
+  }
+  if (!scored) {
+    // 一層一層往深算，局面上限內算完的最深那一輪才算數
+    const ctx: Ctx = { st, nodes: 0, limit: st.nodes ?? 40000 }
+    const depth = Math.max(1, Math.round(st.depth))
+    for (let d = 1; d <= depth; d++) {
+      const r = round(ctx, order, d, false)
+      if (!r) break
+      scored = r
+      order = [...r].sort((a, b) => b.v - a.v).map((x) => x.m)
+    }
+    if (!scored) scored = ms.map((m) => ({ m, v: W[m] }))
+  }
   const best = Math.max(...scored.map((x) => x.v))
-  const margin = exact ? 0 : 4 + st.noise * 60
+  const margin = exact ? 0 : margin0
   const good = scored.filter((x) => x.v >= best - margin)
   ;[r, rng] = nextRandom(rng)
   if (r < 1 - st.noise) return [scored.find((x) => x.v === best)!.m, rng]

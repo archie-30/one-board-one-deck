@@ -189,7 +189,7 @@ const OTHELLO: Record<Level, Pick<OthelloStyle, 'depth' | 'noise' | 'blunder' | 
   low: { depth: 1, noise: 0.8, blunder: 0.25, solve: 0 },
   mid: { depth: 2, noise: 0.35, blunder: 0.06, solve: 0 },
   high: { depth: 4, noise: 0.1, blunder: 0.01, solve: 6 },
-  master: { depth: 5, noise: 0, blunder: 0, solve: 9, nodes: 40000 },
+  master: { depth: 5, noise: 0, blunder: 0, solve: 12, nodes: 60000 },
 }
 export const othelloAt = (st: OthelloStyle, level: Level, who = -1): OthelloStyle => {
   const out = othelloHabit({ ...st, ...OTHELLO[level] }, habitOf(who, level))

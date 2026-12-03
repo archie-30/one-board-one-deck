@@ -330,3 +330,6 @@ export function perft(s: ChessState, depth: number): number {
   }
   return n
 }
+
+/** 局面代碼（電腦用來避開重複局面） */
+export const positionKey = (s: Parameters<typeof key>[0]) => key(s)
