@@ -351,7 +351,9 @@ function autoBack() {
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newGame" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="ended ? T.stuckResult : T.win" :label="T.resultLabel" tone="red" @close="closeResult">
-      <table class="score">
+      <!-- 觀賞電腦玩：不幫電腦算分，只說解完了 -->
+      <p v-if="auto" class="solved rise" style="--i: 1">{{ S.autoplay.solved(state.moves) }}</p>
+      <table v-else class="score">
         <tbody>
           <!-- 步數：只是讓你看走了幾步，不算進分數 -->
           <tr class="rise info" style="--i: 1"><td>{{ T.moves }}</td><td class="t-slab">{{ state.moves }}</td></tr>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 對局中的選單：繼續、規則說明、重新開始、保存進度並退出、離開
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { isAuto, pauseAutoplay } from '@/core/autoplay'
 import { hotFlip } from '@/core/hotseat'
 import { online } from '@/core/online'
 import { gamePrefs, settings } from '@/core/settings'
@@ -38,6 +39,8 @@ watch(
     if (open) {
       showRules.value = false
       showOptions.value = false
+      // 看電腦玩：打開選單就跟著暫停（關掉選單後右下角是「繼續」）
+      if (isAuto(props.options)) pauseAutoplay()
     }
     quitArmed.value = false
     restartArmed.value = false

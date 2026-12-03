@@ -38,8 +38,17 @@ export interface Autoplay {
   reset: () => void
 }
 
+/** 正在看的這一局（打開暫停選單時要跟著暫停） */
+const live = new Set<Ref<boolean>>()
+/** 打開暫停選單（☰）：看電腦玩也跟著暫停，關掉選單後要按「繼續」才往下走（使用者要的） */
+export function pauseAutoplay() {
+  for (const p of live) p.value = true
+}
+
 export function useAutoplay(): Autoplay {
   const paused = ref(false)
+  live.add(paused)
+  onBeforeUnmount(() => live.delete(paused))
   const tape: unknown[] = []
   let pos = 0
   return {

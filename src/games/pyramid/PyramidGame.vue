@@ -273,7 +273,9 @@ const total = computed(() => scoreOf(state.value) + bonus.value)
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newGame" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="ended ? S.solitaire.stuckResult : S.solitaire.win" :label="T.resultLabel" tone="red" @close="closeResult">
-      <table class="score">
+      <!-- 觀賞電腦玩：不幫電腦算分，只說解完了 -->
+      <p v-if="auto" class="solved rise" style="--i: 1">{{ S.autoplay.solved(state.moves) }}</p>
+      <table v-else class="score">
         <tbody>
           <tr class="rise info" style="--i: 1"><td>{{ S.solitaire.moves }}</td><td class="t-slab">{{ state.moves }}</td></tr>
           <tr class="rise" style="--i: 2"><td>{{ T.rowCards(state.gone.length) }}</td><td class="t-slab">+{{ state.gone.length * CARD_SCORE }}</td></tr>
@@ -283,7 +285,7 @@ const total = computed(() => scoreOf(state.value) + bonus.value)
           <tr class="rise total" style="--i: 5"><td class="t-black">{{ S.solitaire.rowTotal }}</td><td class="t-slab red">{{ total }}</td></tr>
         </tbody>
       </table>
-      <p class="t-label best rise" style="--i: 6">{{ S.solitaire.best(bestAt('pyramid', level)) }}</p>
+      <p v-if="!auto" class="t-label best rise" style="--i: 6">{{ S.solitaire.best(bestAt('pyramid', level)) }}</p>
       <template #actions>
         <Btn icon="exit" size="sm" @click="emit('exit')">{{ S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="closeResult">{{ S.common.viewBoard }}</Btn>
