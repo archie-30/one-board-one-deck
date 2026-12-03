@@ -270,7 +270,11 @@ function pickCell(i: number) {
     </g>
     <!-- 牆 -->
     <TransitionGroup name="wall" tag="g">
-      <rect v-for="w in walls" :key="w.key" v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="wall" :style="{ fill: w.color }" :class="{ fresh: isLastWall(w.at, w.o) }" />
+      <!-- 牆外面墊一圈米白：藍色的牆放在鈷藍的溝裡也看得清楚 -->
+      <g v-for="w in walls" :key="w.key" class="wall" :class="{ fresh: isLastWall(w.at, w.o) }">
+        <rect v-bind="{ x: wallRect(w.at, w.o).x - 0.55, y: wallRect(w.at, w.o).y - 0.55, width: wallRect(w.at, w.o).w + 1.1, height: wallRect(w.at, w.o).h + 1.1 }" rx="0.9" class="halo" />
+        <rect v-bind="{ x: wallRect(w.at, w.o).x, y: wallRect(w.at, w.o).y, width: wallRect(w.at, w.o).w, height: wallRect(w.at, w.o).h }" rx="0.5" class="body" :style="{ fill: w.color }" />
+      </g>
     </TransitionGroup>
     <!-- 教學要放的牆 -->
     <rect v-if="hintWall" v-bind="{ x: wallRect(hintWall.at, hintWall.o).x, y: wallRect(hintWall.at, hintWall.o).y, width: wallRect(hintWall.at, hintWall.o).w, height: wallRect(hintWall.at, hintWall.o).h }" rx="0.5" class="wall-hint" />
@@ -356,11 +360,16 @@ function pickCell(i: number) {
   animation: breathe 1.6s ease-in-out infinite;
 }
 .wall {
-  fill: var(--color-yellow);
-  stroke: var(--color-ink);
-  stroke-width: 0.45;
   transform-box: fill-box;
   transform-origin: center;
+}
+.wall .halo {
+  fill: var(--color-card);
+}
+.wall .body {
+  fill: var(--color-yellow);
+  stroke: var(--color-ink);
+  stroke-width: 0.5;
 }
 .wall.fresh {
   animation: drop 360ms var(--ease-back) both;

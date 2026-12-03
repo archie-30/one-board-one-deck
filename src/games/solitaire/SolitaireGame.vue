@@ -27,6 +27,7 @@ import StuckBtn from './StuckBtn.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import CursorGlow from '@/ui/CursorGlow.vue'
+import { liteFx } from '@/core/fx'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import SolitaireTable from './SolitaireTable.vue'
@@ -346,7 +347,7 @@ function autoBack() {
     <!-- 選單按鈕：每個遊戲都在左上角同一個位置 -->
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
-    <CursorGlow />
+    <CursorGlow v-if="!liteFx" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newGame" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="ended ? T.stuckResult : T.win" :label="T.resultLabel" tone="red" @close="closeResult">

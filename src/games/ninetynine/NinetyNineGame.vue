@@ -25,6 +25,7 @@ import type { Mood } from '@/ui/art/look'
 import Btn from '@/ui/Btn.vue'
 import RematchBtn from '@/ui/RematchBtn.vue'
 import CursorGlow from '@/ui/CursorGlow.vue'
+import { liteFx } from '@/core/fx'
 import Dialog from '@/ui/Dialog.vue'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
@@ -707,7 +708,7 @@ const outIndex = (p: number) => state.value.out.indexOf(p)
       </template>
     </div>
 
-    <CursorGlow />
+    <CursorGlow v-if="!liteFx" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="newRound" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="watching ? S.online.watchWin(won.map((p) => names[p]).join('、')) : won.includes(ME) ? (won.length > 1 ? T.tie : T.win) : T.lose" :label="T.resultLabel" tone="red" wide @close="resultOpen = false">

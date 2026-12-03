@@ -17,9 +17,13 @@ interface Settings {
   games: Record<string, GamePrefs>
   /** 每個分類上次選的遊戲 */
   lastGame: Record<string, string>
-  /** 減少動畫（系統沒開「減少動態」時也可以在遊戲裡自己關） */
+  /** 舊的減少動畫開關（不再使用，留著不報錯；現在的是 liteFx） */
   reduceMotion: boolean
-  /** 切走分頁／App、離開視窗時自動暫停並保存進度 */
+  /** 減少動畫效果：開＝改用比較不吃效能的動畫；沒動過＝照裝置判斷（liteAuto） */
+  liteFx?: boolean
+  /** 開機時判斷這台裝置要不要減少動畫效果（只判斷一次） */
+  liteAuto?: boolean
+  /** 切走分頁／App、離開視窗時自動暫停（進度一定會自動保存） */
   autoPause: boolean
   /** 開遊戲後第一次點畫面就自動全螢幕（瀏覽器規定要先點一下才能全螢幕） */
   fullscreen: boolean

@@ -19,6 +19,7 @@ import StuckBtn from '@/games/solitaire/StuckBtn.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import CursorGlow from '@/ui/CursorGlow.vue'
+import { liteFx } from '@/core/fx'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import SpiderTable from './SpiderTable.vue'
@@ -280,7 +281,7 @@ const deals = computed(() => Math.ceil(state.value.stock.length / 10))
     <p v-if="message" :key="message" class="toast pop">{{ message }}</p>
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
-    <CursorGlow />
+    <CursorGlow v-if="!liteFx" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newGame" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="ended ? S.solitaire.stuckResult : S.solitaire.win" :label="T.resultLabel" tone="red" @close="closeResult">

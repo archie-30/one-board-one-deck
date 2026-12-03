@@ -4,6 +4,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { fullscreenSupported, isFullscreen, setFullscreen } from '@/core/fullscreen'
 import { resetStats, settings } from '@/core/settings'
+import { liteFx } from '@/core/fx'
 import { clearAllResume } from '@/core/resume'
 import { buzz, canVibrate } from '@/core/haptics'
 import { isApp } from '@/core/native'
@@ -106,6 +107,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
               <p class="help">{{ T.themeHelp }}</p>
             </div>
             <Tabs :choices="T.themes" :value="settings.theme ?? 'light'" :aria-label="T.theme" @change="(v) => (settings.theme = v as 'light' | 'dark')" />
+          </div>
+          <div class="row rise" style="--i: 4">
+            <div>
+              <p class="t-black lb">{{ T.liteFx }}</p>
+              <p class="help">{{ T.liteFxHelp }}</p>
+            </div>
+            <Switch :on="liteFx" :label="T.liteFx" @change="(v) => (settings.liteFx = v)" />
           </div>
           <div class="row rise" style="--i: 4">
             <div>

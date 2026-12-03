@@ -27,6 +27,7 @@ import type { GameCategory } from '@/games/types'
 import Icon from '@/ui/art/Icon.vue'
 import { canHotseat, hotseatPick } from '@/core/hotseat'
 import { autoplayPick, canAutoplay } from '@/core/autoplay'
+import { liteFx } from '@/core/fx'
 import Btn from '@/ui/Btn.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
@@ -92,6 +93,8 @@ const duoOk = computed(() => canHotseat(game.value.id) || canAutoplay(game.value
 const duo = computed(() => canHotseat(game.value.id) && hotseatPick.value)
 /** 這個玩法現在是觀賞電腦 */
 const auto = computed(() => canAutoplay(game.value.id) && autoplayPick.value && !duo.value)
+/** 觀賞電腦對戰的棋類不用選難度（兩邊都是最強的電腦）；接龍類照樣選（會影響發牌） */
+const autoStrong = computed(() => auto.value && game.value.category === 'board')
 const pickMode = computed(() => (duo.value ? 'duo' : auto.value ? 'auto' : 'solo'))
 const modeIcon = computed(() => (duo.value ? 'people' : auto.value ? 'robot' : 'person') as 'people' | 'robot' | 'person')
 const modeLabel = computed(() => (duo.value ? S.hotseat.two : auto.value ? S.autoplay.btn : S.hotseat.one))
@@ -623,7 +626,7 @@ function cardStyle(k: number) {
   }
   // 看不到的卡片（左右第三張以後）：整張藏起來、不加模糊，不佔圖形記憶體
   if (op <= 0.01) return { ...style, opacity: 0, visibility: 'hidden' }
-  if (mist > 0.02 && !lowGpu) style.filter = `blur(${(mist * 2.4).toFixed(2)}px)`
+  if (mist > 0.02 && !lowGpu && !liteFx.value) style.filter = `blur(${(mist * 2.4).toFixed(2)}px)`
   return style
 }
 
@@ -744,7 +747,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <section class="mode" :class="[`c-${category}`, { locked, swapping, calm: returning }]">
+  <section class="mode" :class="[`c-${category}`, { locked, swapping, calm: returning, lite: liteFx }]">
     <div class="corner"><IconBtn icon="home" :label="S.common.home" @click="back()" /></div>
     <header class="head">
       <h1 class="t-black title"><span class="mask"><span>{{ S.category[category].title }}</span></span></h1>
@@ -878,11 +881,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <!-- 難度：固定在「開始遊戲」上面 -->
           <p v-if="inRoom" class="recent rise solo" style="--i: 3">{{ seatsOf(game) > 1 ? S.online.seatsFor(seatsOf(game)) : S.online.solo }}</p>
           <!-- 同機雙打：沒有電腦，難度反灰；右邊小字換成雙打說明（整排位置不變，下面的按鈕不會跳） -->
-          <div v-else-if="quick" class="quick rise" style="--i: 3" :class="{ off: duo }" :title="quick.help">
+          <div v-else-if="quick" class="quick rise" style="--i: 3" :class="{ off: duo || autoStrong }" :title="quick.help">
             <span class="t-label">{{ quick.label }}</span>
             <Tabs class="small" :choices="quick.choices" :value="quickValue" hot="master" @change="setQuick" />
             <!-- 近百場戰況：放在難度右邊同一排，不多佔一行（不然下面的小按鈕會被擠出畫面） -->
-            <span class="recent" :class="{ 'duo-note': duo || auto }">{{ duo ? S.hotseat.note : auto ? S.autoplay.note : recent }}</span>
+            <span class="recent" :class="{ 'duo-note': duo || auto }">{{ duo ? S.hotseat.note : autoStrong ? S.autoplay.noteStrong : auto ? S.autoplay.note : recent }}</span>
           </div>
           <p v-else class="recent rise solo" :class="{ 'duo-note': duo || auto }" style="--i: 3">{{ duo ? S.hotseat.note : auto ? S.autoplay.note : recent }}</p>
           <Btn v-if="inRoom" class="rise" style="--i: 3" :tone="roomAction === 'change' ? 'red' : roomAction === 'recommend' ? 'blue' : 'plain'" size="lg" :arrow="roomAction === 'change'" :icon="roomAction === 'recommend' ? 'online' : undefined" block :disabled="roomAction === 'solo' || roomAction === 'current' || recommendedId === game.id" @click="roomPick">{{ roomLabel }}</Btn>
@@ -1397,6 +1400,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 /* 沒選中的調暗、褪色一點，一眼看出選了哪個 */
 .row:not(.front) {
   filter: brightness(0.86) saturate(0.6);
+}
+/* 減少動畫效果：不用濾鏡（每一格畫面都要重算），改成淡一點 */
+.mode.lite .row {
+  transition:
+    transform 420ms cubic-bezier(0.22, 0.8, 0.24, 1),
+    box-shadow 420ms cubic-bezier(0.22, 0.8, 0.24, 1),
+    background-color 320ms ease,
+    opacity 320ms ease;
+}
+.mode.lite .row:not(.front) {
+  filter: none;
+  opacity: 0.74;
 }
 /* 選中的那一列：變高、插圖和字放大、陰影拉長、底色帶一點分類色（不往右推：左邊跟其他列對齊成一條線） */
 .row.front {
