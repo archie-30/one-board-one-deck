@@ -424,6 +424,7 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
           :preview="preview"
           :last="state.last && state.last.cell >= 0 ? state.last.cell : null"
           :line="state.line"
+          :turned="hot && hotFlip && phase === 'playing' && state.turn !== human"
           @pick="pick"
           @hover="(c) => (hovered = c)"
         />

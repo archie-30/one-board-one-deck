@@ -3,9 +3,9 @@
 // 剛下的子從棋盤上面掉下來、落地彈一下；中間有個小點標上一步。連成四顆的那一串亮黃圈。
 // 操作：點一行（整行都能點）先出現淡淡的子（落在哪一格）、整行淡淡亮起來，再點同一行（或按「下這裡」）才丟下去；滑鼠移上去也有預覽。
 // 純畫面：點了哪一行往外丟，規則由外面決定。
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { COLS, ROWS, landingRow } from '@/engine/connect4/rules'
-import { cssColor, useScene3D } from '@/ui/three/useScene'
+import { useScene3D } from '@/ui/three/useScene'
 
 const props = defineProps<{
   cells: readonly number[]
@@ -18,6 +18,8 @@ const props = defineProps<{
   line?: readonly number[]
   /** 教學：要亮起來的行 */
   hints?: readonly number[]
+  /** 同機雙打面對面坐：輪到坐對面的人時整個棋盤轉半圈朝向他（子往他那邊掉） */
+  turned?: boolean
 }>()
 const emit = defineEmits<{ pick: [col: number]; hover: [col: number | null] }>()
 
@@ -40,48 +42,62 @@ const ghost = computed(() => {
 /** 掉下來的時間：照落下的距離算 */
 const fall = (i: number) => `${Math.round(220 + Math.sqrt(Math.floor(i / COLS) + 1) * 110)}ms`
 
-// ── 3D 視角：一塊平放的板子、一格格圓洞，子是有厚度的圓餅 ──
+// ── 3D 視角：像真的四子棋一樣立起來的木框（前後兩片挖洞的板子夾一道縫、插在底座上），子在縫裡、從上面掉下去 ──
 const svgEl = ref<SVGSVGElement>()
 const SIDE = ['#b8340f', '#1c2f9e']
 const TOPC = ['var(--color-red)', 'var(--color-blue)']
+/** 板子厚度、每片板子多厚、子多厚（半徑的幾倍）：子沉到縫的正中間 */
+const THICK = 4.4
+const DISC_H = 0.34
+const FLOOR = -THICK / 2 - (DISC_H * R) / 2
+/** 板子正面（記號貼在這裡才不會被板子擋住） */
+const FRONT = -FLOOR + 0.15
+/** 子的正面 */
+const FACE = DISC_H * R + 0.05
+const WOOD = '#e6c896'
 useScene3D(() => {
   const marks = []
-  for (const c of props.hints ?? []) marks.push({ x: c * C + C / 2, y: (ROWS * C) / 2, r: C / 2, w: C * 0.92, h: ROWS * C - 1, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.4, pulse: true })
-  for (const i of props.line ?? []) marks.push({ x: cx(i), y: cy(i), r: R * 1.18, kind: 'ring' as const, color: 'var(--color-yellow)', up: R * 0.34 })
+  for (const c of props.hints ?? []) marks.push({ x: c * C + C / 2, y: (ROWS * C) / 2, r: C / 2, w: C * 0.92, h: ROWS * C - 1, kind: 'cell' as const, color: 'var(--color-yellow)', alpha: 0.4, pulse: true, up: FRONT })
+  if (ghost.value) marks.push({ x: ghost.value.col * C + C / 2, y: (ROWS * C) / 2, r: C / 2, w: C * 0.92, h: ROWS * C - 1, kind: 'cell' as const, color: TOPC[ghost.value.side], alpha: 0.18, up: FRONT })
+  for (const i of props.line ?? []) marks.push({ x: cx(i), y: cy(i), r: R * 0.8, kind: 'ring' as const, color: 'var(--color-yellow)', up: FACE, pulse: true })
   return {
     space: svgEl.value,
     board: {
       rect: [-1.2, -1.2, COLS * C + 2.4, ROWS * C + 2.4] as [number, number, number, number],
-      thick: 4,
-      grain: 'paper' as const,
-      key: 'c4',
+      round: 1.6,
+      thick: THICK,
+      floor: FLOOR,
+      grain: 'wood' as const,
+      key: 'c4up',
+      upright: { holes: all.map((i) => [cx(i), cy(i)] as [number, number]), r: R * 0.93, panel: 1.1, tray: 5, base: '#c49a5c' },
       paint: (c: CanvasRenderingContext2D) => {
-        c.fillStyle = cssColor('var(--color-card)')
+        c.fillStyle = WOOD
         c.fillRect(-4, -4, COLS * C + 8, ROWS * C + 8)
-        c.fillStyle = cssColor('var(--color-paper-2)')
-        c.strokeStyle = cssColor('var(--color-ink)')
-        c.lineWidth = 0.7
-        for (const i of all) {
-          c.beginPath()
-          c.arc(cx(i), cy(i), R, 0, Math.PI * 2)
-          c.fill()
-          c.stroke()
-        }
       },
     },
     pieces: [
       ...all
         .filter((i) => props.cells[i] >= 0)
-        .map((i) => ({ id: `c${i}`, x: cx(i), y: cy(i), r: R, look: { k: 'disc' as const, top: TOPC[props.cells[i]], side: SIDE[props.cells[i]], h: 0.34 } })),
-      ...(ghost.value ? [{ id: 'pv', x: cx(ghost.value.cell), y: cy(ghost.value.cell), r: R, ghost: true, look: { k: 'disc' as const, top: TOPC[ghost.value.side], side: SIDE[ghost.value.side], h: 0.34 } }] : []),
+        .map((i) => ({ id: `c${i}`, x: cx(i), y: cy(i), r: R, look: { k: 'disc' as const, top: TOPC[props.cells[i]], side: SIDE[props.cells[i]], h: DISC_H, ring: 'rgba(0,0,0,0.22)' } })),
+      ...(ghost.value ? [{ id: 'pv', x: cx(ghost.value.cell), y: cy(ghost.value.cell), r: R, ghost: true, look: { k: 'disc' as const, top: TOPC[ghost.value.side], side: SIDE[ghost.value.side], h: DISC_H, ring: 'rgba(0,0,0,0.22)' } }] : []),
     ],
-    last: props.last !== null && props.last !== undefined && props.last >= 0 && props.cells[props.last] >= 0 ? [{ x: cx(props.last), y: cy(props.last), r: R, from: [] }] : [],
     marks,
   }
 })
 
+/** 轉向中（等剛下的子落地再轉、轉完之前）不收點擊：不然點到的行是轉之前的位置 */
+const spinning = ref(false)
+let spinTimer = 0
+watch(
+  () => props.turned,
+  () => {
+    spinning.value = true
+    window.clearTimeout(spinTimer)
+    spinTimer = window.setTimeout(() => (spinning.value = false), 900)
+  },
+)
 function pick(c: number) {
-  if (props.interactive && props.cells[c] < 0) emit('pick', c)
+  if (props.interactive && !spinning.value && props.cells[c] < 0) emit('pick', c)
 }
 function hover(c: number | null, e?: PointerEvent) {
   if (e && e.pointerType !== 'mouse') return
@@ -90,7 +106,7 @@ function hover(c: number | null, e?: PointerEvent) {
 </script>
 
 <template>
-  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="cb" :class="{ live: interactive }" @pointerleave="hover(null)">
+  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="cb" :class="{ live: interactive, turned }" @pointerleave="hover(null)">
     <!-- 板子：實心陰影＋米白板面 -->
     <rect :x="0.8" :y="0.8" :width="COLS * C" :height="ROWS * C" rx="2.2" class="shadow" />
     <rect x="0" y="0" :width="COLS * C" :height="ROWS * C" rx="2.2" class="panel" />
@@ -124,6 +140,13 @@ function hover(c: number | null, e?: PointerEvent) {
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+/* 等剛下的子落地（約 0.4 秒）再轉過去 */
+.cb {
+  transition: rotate 0.45s cubic-bezier(0.4, 0, 0.2, 1) 0.4s;
+}
+.cb.turned {
+  rotate: 180deg;
 }
 .cb.live {
   touch-action: none;
