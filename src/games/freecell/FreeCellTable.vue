@@ -393,14 +393,14 @@ defineExpose({ layout: L })
   place-items: center;
   border: 0;
   border-radius: 0.45rem;
-  background: rgb(20 20 20 / 0.05);
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
   padding: 0;
-  color: rgb(20 20 20 / 0.18);
+  color: color-mix(in srgb, var(--color-ink) 18%, transparent);
 }
 /* 暫存格：虛線框 */
 .cell {
-  background: rgb(20 20 20 / 0.03);
-  border: 0.12rem dashed rgb(20 20 20 / 0.2);
+  background: color-mix(in srgb, var(--color-ink) 3%, transparent);
+  border: 0.12rem dashed color-mix(in srgb, var(--color-ink) 20%, transparent);
 }
 .suit {
   width: 46%;

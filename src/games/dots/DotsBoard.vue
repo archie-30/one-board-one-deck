@@ -90,7 +90,7 @@ function hover(l: number | null, e?: PointerEvent) {
 </script>
 
 <template>
-  <svg ref="svgEl" :viewBox="`-4 -4 ${W + 8} ${W + 8}`" class="db" :class="{ live: interactive }" @pointerleave="hover(null)">
+  <svg ref="svgEl" :viewBox="`-4 -4 ${W + 8} ${W + 8}`" class="obj db" :class="{ live: interactive }" @pointerleave="hover(null)">
     <rect :x="-4 + 0.9" :y="-4 + 1.1" :width="W + 8" :height="W + 8" fill="var(--color-ink)" />
     <rect x="-4" y="-4" :width="W + 8" :height="W + 8" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.8" />
     <!-- 圍住的格子 -->

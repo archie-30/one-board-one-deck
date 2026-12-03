@@ -276,7 +276,7 @@ const hint = computed(() => (!solved.value && misses.value >= 2 ? (lesson.value.
   gap: 0.25rem;
   padding: 0.7rem 0.6rem 0.5rem;
   border: 0.14rem solid var(--color-ink);
-  background-image: radial-gradient(rgb(20 20 20 / 0.1) 30%, transparent 32%);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 10%, transparent) 30%, transparent 32%);
   background-size: 0.5rem 0.5rem;
 }
 .lab {

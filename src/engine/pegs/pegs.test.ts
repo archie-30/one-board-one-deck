@@ -77,3 +77,16 @@ describe('孔明棋', () => {
     expect(isPerfect(s)).toBe(true)
   }, 60000)
 })
+
+describe('孔明棋：電腦解題（觀賞用）', () => {
+  it('開局找得到剩一顆在正中間的解；8 種對稱換過去也照樣能走完', async () => {
+    const { solvePegs, symHole } = await import('./rules')
+    const plan = solvePegs(createPegs())!
+    expect(plan.length).toBe(31)
+    for (let k = 0; k < 8; k++) {
+      let s = createPegs()
+      for (const m of plan) s = apply(s, { from: symHole(m.from, k), to: symHole(m.to, k) })
+      expect(isPerfect(s)).toBe(true)
+    }
+  })
+})

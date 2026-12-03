@@ -47,6 +47,7 @@ function lines(t: string): string[] {
   border-bottom: 0.14rem solid var(--color-ink);
   background-color: var(--color-yellow);
   --dot: rgb(20 20 20 / 0.14);
+  color: var(--on-yellow);
 }
 .n {
   font-size: 1rem;

@@ -333,6 +333,28 @@ export const S = {
     /** 暫停選單上方那一條 */
     label: (game: string) => `${game}・同機雙打`,
   },
+  /** 觀賞電腦對戰（模式選單方形按鈕的第三段；接龍類是第二段） */
+  autoplay: {
+    btn: '觀賞電腦對戰',
+    /** 模式選單遊戲名稱上面那一行 */
+    players: '觀賞電腦對戰',
+    soloPlayers: '觀賞電腦玩',
+    /** 難度那一排的小字 */
+    note: '觀賞模式不記戰績',
+    pause: '暫停',
+    resume: '繼續',
+    back: '上一步',
+    speed: '速度',
+    speeds: [
+      { value: 'slow', label: '慢' },
+      { value: 'mid', label: '中' },
+      { value: 'fast', label: '快' },
+    ],
+    paused: '暫停中',
+    /** 暫停選單上方那一條 */
+    label: (game: string) => `${game}・觀賞電腦對戰`,
+    solving: '電腦在想怎麼解…',
+  },
   lobby: {
     recent: (n: number, w: number, l: number, d: number) => `近 ${n} 場　勝 ${w}　負 ${l}${d ? `　和 ${d}` : ''}`,
     recentSolo: (n: number, w: number, l: number) => `近 ${n} 局　過關 ${w}　沒過 ${l}`,
@@ -513,6 +535,12 @@ export const S = {
       { value: 'off', label: '關' },
       { value: 'low', label: '低' },
       { value: 'mid', label: '中' },
+    ],
+    theme: '外觀',
+    themeHelp: '深色適合晚上玩，畫面不刺眼；棋子、牌和棋盤的顏色不變。',
+    themes: [
+      { value: 'light', label: '淺色' },
+      { value: 'dark', label: '深色' },
     ],
     keepAwake: '保持螢幕恆亮',
     keepAwakeHelp: '開著遊戲時螢幕不會自動變暗、鎖住，想很久也不怕；切到別的 App 就照手機原本的設定。',

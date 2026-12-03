@@ -106,7 +106,7 @@ function hover(c: number | null, e?: PointerEvent) {
 </script>
 
 <template>
-  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="cb" :class="{ live: interactive, turned }" @pointerleave="hover(null)">
+  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="obj cb" :class="{ live: interactive, turned }" @pointerleave="hover(null)">
     <!-- 板子：實心陰影＋米白板面 -->
     <rect :x="0.8" :y="0.8" :width="COLS * C" :height="ROWS * C" rx="2.2" class="shadow" />
     <rect x="0" y="0" :width="COLS * C" :height="ROWS * C" rx="2.2" class="panel" />

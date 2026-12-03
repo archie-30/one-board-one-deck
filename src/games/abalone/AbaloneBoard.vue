@@ -186,7 +186,7 @@ function pickDir(d: number) {
 </script>
 
 <template>
-  <svg ref="root" :viewBox="`${-OUT - 1} ${-OUT * 0.88 - 1} ${OUT * 2 + 2} ${OUT * 1.76 + 2}`" class="ab" :class="{ live: interactive }">
+  <svg ref="root" :viewBox="`${-OUT - 1} ${-OUT * 0.88 - 1} ${OUT * 2 + 2} ${OUT * 1.76 + 2}`" class="obj ab" :class="{ live: interactive }">
     <!-- 板子（右下實心陰影）、溝、裡面 -->
     <polygon :points="pts(OUT)" transform="translate(1 1.3)" fill="var(--color-ink)" />
     <polygon :points="pts(OUT)" class="plate" />

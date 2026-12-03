@@ -754,7 +754,7 @@ const outIndex = (p: number) => state.value.out.indexOf(p)
 .table-box {
   position: absolute;
   border: 0.14rem solid var(--color-ink);
-  background-image: radial-gradient(rgb(20 20 20 / 0.1) 30%, transparent 32%);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 10%, transparent) 30%, transparent 32%);
   background-size: 0.5rem 0.5rem;
   animation: rise 520ms var(--ease-out) both;
 }
@@ -814,6 +814,7 @@ const outIndex = (p: number) => state.value.out.indexOf(p)
   background: var(--color-yellow);
   border: 0.12rem solid var(--color-ink);
   font-size: 0.85rem;
+  color: var(--on-yellow);
 }
 .fx-enter-active {
   animation: fx-in 360ms var(--ease-back);

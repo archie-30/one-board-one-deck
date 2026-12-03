@@ -171,7 +171,7 @@ defineExpose({ aspect: () => box.value.w / box.value.h })
 </script>
 
 <template>
-  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="hb" :class="{ live: interactive }" @pointerleave="hover(null)">
+  <svg ref="svgEl" :viewBox="`${box.x} ${box.y} ${box.w} ${box.h}`" class="obj hb" :class="{ live: interactive }" @pointerleave="hover(null)">
     <!-- 四條邊 -->
     <polyline :points="edges.left" class="edge e1" />
     <polyline :points="edges.right" class="edge e1" />

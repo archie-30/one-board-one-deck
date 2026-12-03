@@ -40,15 +40,15 @@ withDefaults(defineProps<{ tone?: 'yellow' | 'red' | 'blue' | 'ink'; size?: stri
 }
 .b-yellow {
   --bg: var(--color-yellow);
-  color: var(--color-ink);
+  color: var(--on-yellow);
 }
 .b-red {
   --bg: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .b-blue {
   --bg: var(--color-blue);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .txt {
   position: relative;

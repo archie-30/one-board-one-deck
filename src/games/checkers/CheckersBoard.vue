@@ -192,7 +192,7 @@ const colorClass = (c: Cell) => (ownerOf(c) === 0 ? 'dark' : 'red')
 </script>
 
 <template>
-  <div ref="root" class="ck" :class="{ live: interactive && !!canDrag }" @pointerleave="hover = -1" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
+  <div ref="root" class="obj ck" :class="{ live: interactive && !!canDrag }" @pointerleave="hover = -1" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
     <button
       v-for="(i, k) in cells"
       :key="k"

@@ -26,6 +26,7 @@ import { gamesIn, getGame, seatsOf } from '@/games/registry'
 import type { GameCategory } from '@/games/types'
 import Icon from '@/ui/art/Icon.vue'
 import { canHotseat, hotseatPick } from '@/core/hotseat'
+import { autoplayPick, canAutoplay } from '@/core/autoplay'
 import Btn from '@/ui/Btn.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
@@ -83,14 +84,24 @@ function setQuick(v: string) {
   quickTick.value++
 }
 /** 近百場戰況：跟著目前選的難度（沒有難度的玩法看全部） */
-/** 同機雙打的方形按鈕：棋盤類才有（星形跳棋、孔明棋暫不支援，按鈕反灰） */
-const duoShown = computed(() => props.category === 'board')
-const duoOk = computed(() => canHotseat(game.value.id))
+/** 方形按鈕：一個人（對電腦）→ 兩個人（同機雙打，棋盤類）→ 觀賞電腦對戰 → 一個人。
+ *  撲克牌只有四種接龍能看電腦玩（一個人 ↔ 觀賞電腦），其他反灰；棋盤類星形跳棋、孔明棋沒有兩個人那一段 */
+const duoShown = computed(() => true)
+const duoOk = computed(() => canHotseat(game.value.id) || canAutoplay(game.value.id))
 /** 這個玩法現在是兩人 */
-const duo = computed(() => duoOk.value && hotseatPick.value)
+const duo = computed(() => canHotseat(game.value.id) && hotseatPick.value)
+/** 這個玩法現在是觀賞電腦 */
+const auto = computed(() => canAutoplay(game.value.id) && autoplayPick.value && !duo.value)
+const pickMode = computed(() => (duo.value ? 'duo' : auto.value ? 'auto' : 'solo'))
+const modeIcon = computed(() => (duo.value ? 'people' : auto.value ? 'robot' : 'person') as 'people' | 'robot' | 'person')
+const modeLabel = computed(() => (duo.value ? S.hotseat.two : auto.value ? S.autoplay.btn : S.hotseat.one))
 function toggleDuo() {
   if (!duoOk.value) return
-  hotseatPick.value = !hotseatPick.value
+  const id = game.value.id
+  const order = (['solo', 'duo', 'auto'] as const).filter((m) => m === 'solo' || (m === 'duo' ? canHotseat(id) : canAutoplay(id)))
+  const next = order[(order.indexOf(pickMode.value) + 1) % order.length]
+  hotseatPick.value = next === 'duo'
+  autoplayPick.value = next === 'auto'
   playSound('tap')
 }
 const recent = computed(() => {
@@ -852,7 +863,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <aside ref="panelRoot" class="panel">
         <div :key="game.id" class="detail" :class="{ calm: game.id === calmId }">
-          <p class="t-label rise">{{ duo ? S.hotseat.players : game.players }}</p>
+          <p class="t-label rise">{{ duo ? S.hotseat.players : auto ? (game.seats === 1 ? S.autoplay.soloPlayers : S.autoplay.players) : game.players }}</p>
           <h2 class="t-black name"><span class="mask"><span>{{ game.name }}</span></span></h2>
           <p class="summary rise" style="--i: 2">{{ game.summary }}</p>
           <div v-if="game.best && !inRoom" class="stats rise" style="--i: 3">
@@ -871,16 +882,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <span class="t-label">{{ quick.label }}</span>
             <Tabs class="small" :choices="quick.choices" :value="quickValue" hot="master" @change="setQuick" />
             <!-- 近百場戰況：放在難度右邊同一排，不多佔一行（不然下面的小按鈕會被擠出畫面） -->
-            <span class="recent" :class="{ 'duo-note': duo }">{{ duo ? S.hotseat.note : recent }}</span>
+            <span class="recent" :class="{ 'duo-note': duo || auto }">{{ duo ? S.hotseat.note : auto ? S.autoplay.note : recent }}</span>
           </div>
-          <p v-else class="recent rise solo" :class="{ 'duo-note': duo }" style="--i: 3">{{ duo ? S.hotseat.note : recent }}</p>
+          <p v-else class="recent rise solo" :class="{ 'duo-note': duo || auto }" style="--i: 3">{{ duo ? S.hotseat.note : auto ? S.autoplay.note : recent }}</p>
           <Btn v-if="inRoom" class="rise" style="--i: 3" :tone="roomAction === 'change' ? 'red' : roomAction === 'recommend' ? 'blue' : 'plain'" size="lg" :arrow="roomAction === 'change'" :icon="roomAction === 'recommend' ? 'online' : undefined" block :disabled="roomAction === 'solo' || roomAction === 'current' || recommendedId === game.id" @click="roomPick">{{ roomLabel }}</Btn>
           <div v-else class="go rise" style="--i: 3">
             <Btn tone="red" size="lg" arrow block @click="launch">{{ S.lobby.start }}</Btn>
-            <!-- 同機雙打：一個人 ↔ 兩個人 -->
-            <button v-if="duoShown" type="button" class="duo" :class="{ on: duo }" :disabled="!duoOk" :aria-pressed="duo" :aria-label="duo ? S.hotseat.two : S.hotseat.one" :title="duo ? S.hotseat.two : S.hotseat.one" @click="toggleDuo">
+            <!-- 一個人 → 兩個人（同機雙打）→ 觀賞電腦對戰 -->
+            <button v-if="duoShown" type="button" class="duo" :class="{ on: duo, auto }" :disabled="!duoOk" :aria-pressed="pickMode !== 'solo'" :aria-label="modeLabel" :title="modeLabel" @click="toggleDuo">
               <!-- 圖示切換：舊的轉著縮小淡掉、新的同時轉進來彈一下（兩個疊在同一格，不留空檔） -->
-              <Transition name="duo-ic"><Icon :key="duo ? 'people' : 'person'" :name="duo ? 'people' : 'person'" class="ic" /></Transition>
+              <Transition name="duo-ic"><Icon :key="modeIcon" :name="modeIcon" class="ic" /></Transition>
             </button>
           </div>
           <div class="minor rise" style="--i: 4">
@@ -1032,6 +1043,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   font-size: 0.8rem;
   line-height: 1.35;
   pointer-events: none;
+  color: var(--on-yellow);
 }
 .room-hint::before {
   content: '';
@@ -1276,6 +1288,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .front .tag {
   background: var(--color-yellow);
+  color: var(--on-yellow);
 }
 /* ── 條列：一列一列，上下滑動 ── */
 .list-box {
@@ -1656,7 +1669,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .duo.on {
   background: var(--color-blue);
-  color: var(--color-card);
+  color: var(--on-accent);
+}
+.duo.auto {
+  background: var(--color-yellow);
+  color: var(--on-yellow);
 }
 .duo:disabled {
   border-color: var(--color-ink-3);
@@ -1722,6 +1739,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   }
   .arrow:hover:not(:disabled) {
     background: var(--color-yellow);
-  }
+  color: var(--on-yellow);
+}
 }
 </style>

@@ -4,6 +4,7 @@
 import { checkDeadEnd } from '@/core/deadEnd'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
+import { isAuto, useAutoplay, useAutoRunner } from '@/core/autoplay'
 import { bestAt, recordBest, recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { seedRng } from '@/engine/common/rng'
@@ -20,7 +21,8 @@ import {
   type SolitaireState,
 } from '@/engine/solitaire/rules'
 import type { GameDef } from '@/games/types'
-import { dealWinnable } from '@/engine/solitaire/solver'
+import { dealWinnable, solveSolitaire } from '@/engine/solitaire/solver'
+import WatchBar from '@/ui/WatchBar.vue'
 import StuckBtn from './StuckBtn.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
@@ -44,10 +46,21 @@ const saved = (props.resume ?? null) as Saved | null
 const T = S.solitaire
 
 const draw = computed(() => (props.options.difficulty === 'hard' ? 3 : 1))
+/** 觀賞電腦玩：電腦照解法一步步玩（發牌時就算好） */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+let autoPlan: SolitaireAction[] = []
+let autoAt = 0
 function fresh(): SolitaireState {
   const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
   // 只發確定解得開的牌（電腦先自己玩過一遍）
-  return dealWinnable(seedRng(seed), draw.value)[0]
+  const s = dealWinnable(seedRng(seed), draw.value)[0]
+  if (auto) {
+    autoPlan = solveSolitaire(s) ?? []
+    autoAt = 0
+    ap.reset()
+  }
+  return s
 }
 
 const finishing = ref(false)
@@ -117,7 +130,7 @@ function act(action: SolitaireAction) {
   canUndo.value = true
   state.value = r.state
   startClock()
-  if (!counted) {
+  if (!counted && !auto) {
     counted = true
     stats.solitaire.played++
   }
@@ -135,7 +148,7 @@ function checkStuck(now = false) {
   window.clearTimeout(stuckTimer)
   stuck.value = false
   const s = state.value
-  if (plan.value || s.won) return
+  if (plan.value || s.won || auto) return
   if (isStuck(s)) {
     stuckTimer = window.setTimeout(() => (stuck.value = true), now ? 0 : 700)
     return
@@ -148,6 +161,7 @@ function checkStuck(now = false) {
 function onReady() {
   ready.value = true
   checkStuck()
+  if (auto) runner.start()
 }
 /** 卡關並結算：這一局到此為止，照目前的分數結算（沒過關，沒有快速過關獎勵） */
 function settleStuck() {
@@ -209,6 +223,12 @@ const total = ref(0)
 function win() {
   stopClock()
   total.value = finalScore(scoreOf(state.value), seconds.value, true)
+  if (auto) {
+    // 觀賞：不記戰績
+    playSound('win')
+    window.setTimeout(() => (resultOpen.value = true), 900)
+    return
+  }
   stats.solitaire.wins++
   recordBest('solitaire', String(props.options.difficulty ?? 'easy'), total.value)
   // 表現：越快過關越高（3 分鐘內滿分）
@@ -219,6 +239,7 @@ function win() {
 }
 
 function restartWith(next: SolitaireState) {
+  if (auto) runner.stop()
   stopClock()
   window.clearTimeout(finishTimer)
   window.clearTimeout(stuckTimer)
@@ -242,7 +263,7 @@ function newGame() {
 }
 
 // ── 保存進度並退出 ──
-const canSave = computed(() => !state.value.won && !ended.value && !finishing.value && state.value.moves > 0)
+const canSave = computed(() => !auto && !state.value.won && !ended.value && !finishing.value && state.value.moves > 0)
 /** 目前的進度（可以存檔時才有；還沒動過、已經結束就是 null） */
 function snapshot(): Saved | null {
   if (!canSave.value) return null
@@ -258,6 +279,22 @@ defineExpose({ pause: () => !state.value.won && !ended.value && !resultOpen.valu
 if (saved && saved.state.moves > 0) startClock()
 
 const bonus = computed(() => timeBonus(seconds.value))
+
+// ── 觀賞電腦玩：暫停／繼續、上一步（退一步並暫停，不扣分；繼續時照原本那一步走） ──
+const runner = useAutoRunner(ap, () => {
+  if (state.value.won) return false
+  const a = ap.take(() => autoPlan[autoAt++])
+  if (!a) return false
+  act(a)
+  return !state.value.won
+})
+function autoBack() {
+  if (!history.length || state.value.won || !ap.back()) return
+  runner.stop()
+  state.value = history.pop()!
+  canUndo.value = history.length > 0
+  playSound('tap')
+}
 </script>
 
 <template>
@@ -265,7 +302,7 @@ const bonus = computed(() => timeBonus(seconds.value))
     <SolitaireTable
       :state="state"
       :deal-key="dealKey"
-      :interactive="!finishing && !state.won && !ended"
+      :interactive="!auto && !finishing && !state.won && !ended"
       @action="act"
       @invalid="playSound('error')"
       @ready="onReady"
@@ -282,7 +319,8 @@ const bonus = computed(() => timeBonus(seconds.value))
             <div><dt class="t-label">{{ T.time }}</dt><dd class="t-slab">{{ clock }}</dd></div>
             <div><dt class="t-label">{{ T.moves }}</dt><dd class="t-slab">{{ state.moves }}</dd></div>
           </dl>
-          <template v-if="!reviewing">
+          <WatchBar v-if="auto && !reviewing && !state.won" compact :paused="ap.paused.value" :can-back="ready && canUndo" @toggle="runner.toggle" @back="autoBack" />
+          <template v-else-if="!reviewing">
           <Btn v-if="plan || finishing" class="pop" tone="yellow" size="sm" block :disabled="finishing || !ready" @click="autoFinish">{{ T.autoFinish }}</Btn>
           <div v-else class="tools">
             <Btn size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ T.undo }}<small class="cost">−{{ UNDO_PENALTY[state.draw] }}</small></Btn>
@@ -322,7 +360,7 @@ const bonus = computed(() => timeBonus(seconds.value))
           <tr class="rise total" style="--i: 5"><td class="t-black">{{ T.rowTotal }}</td><td class="t-slab red">{{ total }}</td></tr>
         </tbody>
       </table>
-      <p class="t-label best rise" style="--i: 6">{{ T.best(bestAt('solitaire', String(props.options.difficulty ?? 'easy'))) }}</p>
+      <p v-if="!auto" class="t-label best rise" style="--i: 6">{{ T.best(bestAt('solitaire', String(props.options.difficulty ?? 'easy'))) }}</p>
       <template #actions>
         <Btn icon="exit" size="sm" @click="emit('exit')">{{ S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="closeResult">{{ S.common.viewBoard }}</Btn>

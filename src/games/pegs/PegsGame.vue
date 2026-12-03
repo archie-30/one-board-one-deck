@@ -4,10 +4,12 @@
 // 返回上一步不限次數（結束了也可以退回去再試）。紀錄：最少剩幾顆。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
+import { isAuto, useAutoplay } from '@/core/autoplay'
+import { pickOpponents } from '@/core/opponents'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
-import { applyPegs, createPegs, isPerfect, jumpsFrom, remaining, type PegsMove, type PegsState } from '@/engine/pegs/rules'
+import { applyPegs, createPegs, isPerfect, jumpsFrom, remaining, solvePegs, symHole, type PegsMove, type PegsState } from '@/engine/pegs/rules'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
 import type { Mood } from '@/ui/art/look'
@@ -16,6 +18,7 @@ import Dialog from '@/ui/Dialog.vue'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import Board3D from '@/ui/Board3D.vue'
+import WatchBar from '@/ui/WatchBar.vue'
 import PegsBoard, { type PegsFx } from './PegsBoard.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -29,6 +32,19 @@ interface Saved {
   recorded?: 'w' | 'l' | null
 }
 const saved = (props.resume ?? null) as Saved | null
+/** 觀賞電腦玩：電腦照解法一步步跳（解法開局先算好，8 種對稱隨便挑一種，每局看起來不一樣） */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+const cpu = ref(auto ? pickOpponents(1)[0] : null)
+let plan: PegsMove[] = []
+/** 下一步要走解法的第幾步 */
+let planAt = 0
+function makePlan() {
+  const k = Math.floor(Math.random() * 8)
+  plan = (solvePegs(createPegs()) ?? []).map((m) => ({ from: symHole(m.from, k), to: symHole(m.to, k) }))
+  planAt = 0
+  ap.reset()
+}
 
 const state = shallowRef<PegsState>(saved ? saved.state : createPegs())
 /** 走過的每一步之前的局面（返回上一步用，不限次數） */
@@ -46,7 +62,9 @@ const timers = new Set<number>()
 const later = (fn: () => void, ms: number) => {
   const id = window.setTimeout(() => {
     timers.delete(id)
-    fn()
+    // 觀賞：暫停中就等繼續
+    if (auto && (ap.paused.value || menuOpen.value)) later(fn, 250)
+    else fn()
   }, ms)
   timers.add(id)
 }
@@ -60,6 +78,7 @@ const resultLead = computed(() => (state.value.status === 'won' ? (isPerfect(sta
 const status = computed(() => {
   if (message.value) return message.value
   if (!playing.value) return resultTitle.value
+  if (auto) return ap.paused.value ? S.autoplay.paused : S.autoplay.solving
   return selected.value >= 0 ? T.pickTarget : T.pickPeg
 })
 
@@ -76,6 +95,12 @@ function restart() {
   fx.value = null
   recorded.value = null
   acted.value = false
+  if (auto) {
+    makePlan()
+    autoWaiting = false
+    autoStalled = false
+    autoNext()
+  }
 }
 
 /** 跳一步 */
@@ -103,6 +128,15 @@ function finish() {
   const s = state.value
   const won = s.status === 'won'
   const n = remaining(s)
+  if (auto) {
+    // 觀賞：不記戰績
+    mood.value = won ? 'happy' : 'sad'
+    later(() => {
+      playSound(won ? 'win' : 'lose')
+      resultOpen.value = true
+    }, 700)
+    return
+  }
   if (!record.fewest || n < record.fewest) record.fewest = n
   if (won && isPerfect(s)) record.perfect++
   if (!recorded.value) {
@@ -174,7 +208,7 @@ watch(menuOpen, (o) => o && (selected.value = -1))
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => playing.value && acted.value)
+const canSave = computed(() => !auto && playing.value && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, hist: hist.value, recorded: recorded.value }
@@ -184,6 +218,41 @@ function saveAndExit() {
   if (data) emit('save', data)
 }
 defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.value = true), snapshot })
+
+// ── 觀賞電腦玩：暫停／繼續、上一步（退一步並暫停；繼續時照原本那一步走） ──
+let autoWaiting = false
+let autoStalled = false
+function autoNext() {
+  if (!auto || !playing.value || autoWaiting) return
+  autoWaiting = true
+  later(() => {
+    autoWaiting = false
+    if (!playing.value) return
+    const m = ap.take(() => plan[planAt++])
+    if (!m) return
+    jump(m)
+    autoNext()
+  }, ap.pace(900, 1200))
+}
+function autoToggle() {
+  ap.paused.value = !ap.paused.value
+  if (!ap.paused.value && autoStalled && !autoWaiting) {
+    autoStalled = false
+    autoNext()
+  }
+}
+function autoBack() {
+  if (!hist.value.length || !ap.back()) return
+  timers.forEach((t) => window.clearTimeout(t))
+  timers.clear()
+  autoWaiting = false
+  autoStalled = true
+  undo()
+}
+if (auto) {
+  makePlan()
+  later(autoNext, 400)
+}
 </script>
 
 <template>
@@ -192,15 +261,15 @@ defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.valu
 
     <aside class="side left">
       <div class="who rise">
-        <span class="av"><Avatar :look="myLook()" :mood="mood" /></span>
+        <span class="av"><Avatar :look="cpu ? cpu.look : myLook()" :mood="mood" /></span>
       </div>
-      <p class="nm t-black">{{ S.common.you }}</p>
+      <p class="nm t-black">{{ cpu ? cpu.name : S.common.you }}</p>
     </aside>
 
     <div class="board-wrap">
       <div class="board-box">
         <Board3D>
-          <PegsBoard :pegs="state.pegs" :interactive="playing" :selected="selected" :targets="targets" :fx="fx" :can-drag="canDrag" @pick="pick" @grab="grab" @drop="drop" />
+          <PegsBoard :pegs="state.pegs" :interactive="playing && !auto" :selected="selected" :targets="targets" :fx="fx" :can-drag="canDrag" @pick="pick" @grab="grab" @drop="drop" />
         </Board3D>
       </div>
     </div>
@@ -211,7 +280,7 @@ defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.valu
         <span :key="left" class="num">{{ left }}</span><span class="unit t-black">{{ T.pegsUnit }}</span>
       </p>
       <p class="t-label mv">{{ T.moves(state.moves) }}</p>
-      <p class="t-label best">{{ T.fewest(record.fewest) }}</p>
+      <p v-if="!auto" class="t-label best">{{ T.fewest(record.fewest) }}</p>
       <div class="status-box">
         <p class="status" :class="{ mine: playing && !message, warn: !!message }">{{ status }}</p>
       </div>
@@ -223,7 +292,8 @@ defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.valu
             <Btn size="sm" block @click="emit('exit')">{{ S.common.quit }}</Btn>
           </div>
         </template>
-        <Btn class="mt-[0.8rem]" size="sm" icon="back" block :disabled="!hist.length" @click="undo">{{ T.undo }}</Btn>
+        <WatchBar v-if="auto && playing" :paused="ap.paused.value" :can-back="hist.length > 0" @toggle="autoToggle" @back="autoBack" />
+        <Btn v-else class="mt-[0.8rem]" size="sm" icon="back" block :disabled="!hist.length" @click="auto ? autoBack() : undo()">{{ T.undo }}</Btn>
       </div>
     </aside>
 
@@ -233,10 +303,10 @@ defineExpose({ pause: () => playing.value && !resultOpen.value && (menuOpen.valu
       <p class="final t-slab">{{ left }}<span class="t-black"> {{ T.pegsUnit }}</span></p>
       <p class="text-[0.95rem]">{{ T.resultLead(left, state.moves) }}</p>
       <p class="text-[0.9rem] text-ink-2">{{ resultLead }}</p>
-      <p class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.perfect) }}</p>
+      <p v-if="!auto" class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.perfect) }}</p>
       <template #actions>
         <Btn size="sm" icon="exit" @click="emit('exit')">{{ S.common.quit }}</Btn>
-        <Btn size="sm" icon="back" @click="undo">{{ T.undo }}</Btn>
+        <Btn size="sm" icon="back" @click="auto ? autoBack() : undo()">{{ T.undo }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
         <Btn tone="red" icon="again" @click="restart">{{ S.common.again }}</Btn>
       </template>

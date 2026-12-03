@@ -318,10 +318,11 @@ const totals = computed(() => {
   text-align: center;
   font-size: 0.95rem;
   line-height: 1.1;
+  color: var(--on-yellow);
 }
 .lvb.max {
   background: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .name {
   width: 100%;
@@ -348,7 +349,7 @@ const totals = computed(() => {
 }
 .cur {
   background: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
   padding: 0.05rem 0.5rem;
   font-size: 0.8rem;
   white-space: nowrap;
@@ -554,7 +555,7 @@ const totals = computed(() => {
   top: -0.55rem;
   right: 0.3rem;
   background: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
   padding: 0 0.3rem;
   font-size: 0.55rem;
 }

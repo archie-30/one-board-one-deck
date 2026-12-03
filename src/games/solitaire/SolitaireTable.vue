@@ -485,9 +485,9 @@ defineExpose({ layout: L })
   place-items: center;
   border: 0;
   border-radius: 0.45rem;
-  background: rgb(20 20 20 / 0.05);
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
   padding: 0;
-  color: rgb(20 20 20 / 0.18);
+  color: color-mix(in srgb, var(--color-ink) 18%, transparent);
 }
 .stock-slot {
   cursor: pointer;

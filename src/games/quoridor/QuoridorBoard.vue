@@ -243,7 +243,7 @@ function pickCell(i: number) {
 </script>
 
 <template>
-  <svg ref="svg" :viewBox="`-1.2 -1.2 ${N * S + 2.4} ${N * S + 2.4}`" class="qb" :class="{ live: interactive, walling: interactive && wallMode }" @click="onClick" @pointermove="onMove" @pointerleave="emit('hover', null)">
+  <svg ref="svg" :viewBox="`-1.2 -1.2 ${N * S + 2.4} ${N * S + 2.4}`" class="obj qb" :class="{ live: interactive, walling: interactive && wallMode }" @click="onClick" @pointermove="onMove" @pointerleave="emit('hover', null)">
     <rect :x="-1.2 + 0.9" :y="-1.2 + 1.1" :width="N * S + 2.4" :height="N * S + 2.4" fill="var(--color-ink)" />
     <rect x="-1.2" y="-1.2" :width="N * S + 2.4" :height="N * S + 2.4" fill="var(--color-blue)" stroke="var(--color-ink)" stroke-width="1" />
     <!-- 格子 -->

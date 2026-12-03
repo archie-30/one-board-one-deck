@@ -358,7 +358,7 @@ defineExpose({ layout: L })
   place-items: center;
   border: 0;
   border-radius: 0.45rem;
-  background: rgb(20 20 20 / 0.05);
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
   padding: 0;
 }
 .stock-slot.again {
@@ -367,14 +367,14 @@ defineExpose({ layout: L })
 .stock-slot svg {
   width: 42%;
   fill: none;
-  stroke: rgb(20 20 20 / 0.35);
+  stroke: color-mix(in srgb, var(--color-ink) 35%, transparent);
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .gone-slot {
   background: none;
-  border: 0.1rem dashed rgb(20 20 20 / 0.14);
+  border: 0.1rem dashed color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
 .hint-spot {
   position: absolute;

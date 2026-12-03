@@ -304,6 +304,7 @@ async function create() {
   background: var(--color-yellow);
   transform: translate(0.16rem, 0.16rem);
   box-shadow: 0 0 0 var(--color-ink);
+  color: var(--on-yellow);
 }
 .key:disabled {
   opacity: 0.4;
@@ -329,6 +330,7 @@ async function create() {
   border: 0.13rem solid var(--color-ink);
   background: var(--color-yellow);
   padding: 0.45rem 0.55rem 0.45rem 0.7rem;
+  color: var(--on-yellow);
 }
 .nt {
   flex: 1;

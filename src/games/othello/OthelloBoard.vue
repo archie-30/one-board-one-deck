@@ -127,7 +127,7 @@ const ghost = computed(() => {
 </script>
 
 <template>
-  <svg ref="svgEl" class="board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
+  <svg ref="svgEl" class="obj board" :class="{ interactive }" :viewBox="`0 0 ${total} ${total}`" @click="onClick" @pointermove="onMove" @pointerleave="hoverAt = -1">
     <rect x="2" y="2.4" :width="total - 1" :height="total - 1" fill="var(--color-ink)" />
     <rect x="0.5" y="0.5" :width="total - 1.6" :height="total - 1.6" fill="#2e8b57" stroke="var(--color-ink)" stroke-width="0.9" />
     <g stroke="var(--color-ink)" stroke-width="0.4">

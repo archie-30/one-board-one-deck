@@ -70,7 +70,7 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
 </script>
 
 <template>
-  <svg ref="root" class="avatar" :class="[`m-${mood}`, { flip }]" viewBox="-2 -2 66 66" aria-hidden="true">
+  <svg ref="root" class="obj avatar" :class="[`m-${mood}`, { flip }]" viewBox="-2 -2 66 66" aria-hidden="true">
     <defs>
       <pattern :id="`dt${id}`" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1" :fill="light ? 'rgb(251 248 241 / .4)' : 'rgb(20 20 20 / .25)'" /></pattern>
       <pattern :id="`st${id}`" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="6" :fill="light ? 'rgb(251 248 241 / .3)' : 'rgb(20 20 20 / .2)'" /></pattern>
@@ -80,7 +80,7 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
     </defs>
     <g class="body">
       <path :d="SHAPES[look.shape]" fill="var(--color-ink)" transform="translate(3 3)" />
-      <path :d="SHAPES[look.shape]" :fill="fill" stroke="var(--color-ink)" stroke-width="2.4" stroke-linejoin="round" />
+      <path :d="SHAPES[look.shape]" :fill="fill" stroke="var(--av-line, var(--color-ink))" stroke-width="2.4" stroke-linejoin="round" />
       <rect v-if="look.fill === 'split'" x="0" y="31" width="60" height="30" :fill="shade" :clip-path="`url(#cl${id})`" />
       <path v-else-if="look.fill !== 'solid'" :d="SHAPES[look.shape]" :fill="`url(#${({ dots: 'dt', stripes: 'st', checker: 'ck', grid: 'gr' } as Record<string, string>)[look.fill]}${id})`" />
       <g class="eyes" :fill="eye" :stroke="eye" stroke-width="2.4" stroke-linecap="round">

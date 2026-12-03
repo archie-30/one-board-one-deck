@@ -133,7 +133,7 @@ const isFlip = (i: number) => !rewound.value && props.lastMove?.flip && props.la
 </script>
 
 <template>
-  <div ref="root" class="bq" :class="{ turned }" :style="{ '--cols': COLS }">
+  <div ref="root" class="obj bq" :class="{ turned }" :style="{ '--cols': COLS }">
     <button
       v-for="c in cells"
       :key="c.i"

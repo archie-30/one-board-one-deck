@@ -4,10 +4,15 @@
 import { checkDeadEnd } from '@/core/deadEnd'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
+import { isAuto, useAutoplay, useAutoRunner } from '@/core/autoplay'
+import WatchBar from '@/ui/WatchBar.vue'
 import { bestAt, recordBest, recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { seedRng } from '@/engine/common/rng'
 import { SPIDER_DEALS } from '@/data/spiderDeals'
+import { SPIDER_AUTO_DEALS } from '@/data/spiderAutoDeals'
+import { fromAutoBank } from '@/engine/spider/autoBank'
+import { solveSpider } from '@/engine/spider/solver'
 import { applySpider, dealFromBank, dealSpider, isStuck, RUN_SCORE, scoreOf, START_SCORE, UNDO_PENALTY, undoTo, type SpiderAction, type SpiderState, type SuitCount } from '@/engine/spider/rules'
 import type { GameDef } from '@/games/types'
 import StuckBtn from '@/games/solitaire/StuckBtn.vue'
@@ -31,9 +36,33 @@ const T = S.spider
 const level = computed(() => String(props.options.difficulty ?? 'easy'))
 const SUITS: Record<string, SuitCount> = { easy: 1, normal: 2, hard: 4 }
 
+/** 觀賞電腦玩：電腦照解法一步步玩（發牌時就算好） */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+let autoPlan: SpiderAction[] = []
+let autoAt = 0
 function fresh(): SpiderState {
-  const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
   const suits = SUITS[level.value] ?? 1
+  if (auto) {
+    ap.reset()
+    autoAt = 0
+    // 觀賞：2 種、4 種花色從事先算好解法的牌局裡挑；1 種花色當場解（解不開就換一副）
+    if (suits !== 1) {
+      const bank = SPIDER_AUTO_DEALS[suits]
+      const got = fromAutoBank(bank[Math.floor(Math.random() * bank.length)], suits)
+      autoPlan = got.path
+      return got.state
+    }
+    for (let tries = 0; ; tries++) {
+      const s = dealSpider(seedRng((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0), 1)[0]
+      const p = solveSpider(s, 30000)
+      if (p || tries >= 5) {
+        autoPlan = p ?? []
+        return s
+      }
+    }
+  }
+  const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
   // 2 種、4 種花色：從保證解得開的發牌裡挑（使用者要的）；1 種花色隨便洗幾乎都解得開
   if (suits !== 1) return dealFromBank(SPIDER_DEALS[suits], seedRng(seed), suits)[0]
   return dealSpider(seedRng(seed), suits)[0]
@@ -96,7 +125,7 @@ function act(action: SpiderAction) {
   canUndo.value = true
   state.value = r.state
   startClock()
-  if (!counted) {
+  if (!counted && !auto) {
     counted = true
     stats.spider.played++
   }
@@ -113,7 +142,7 @@ function checkStuck() {
   window.clearTimeout(stuckTimer)
   stuck.value = false
   const s = state.value
-  if (s.won) return
+  if (s.won || auto) return
   if (isStuck(s)) {
     stuckTimer = window.setTimeout(() => (stuck.value = true), 700)
     return
@@ -126,6 +155,7 @@ function checkStuck() {
 function onReady() {
   ready.value = true
   checkStuck()
+  if (auto) runner.start()
 }
 function settleStuck() {
   if (!stuck.value || ended.value) return
@@ -149,6 +179,12 @@ function undo() {
 
 function win() {
   stopClock()
+  if (auto) {
+    // 觀賞：不記戰績
+    playSound('win')
+    window.setTimeout(() => (resultOpen.value = true), 1100)
+    return
+  }
   stats.spider.wins++
   recordBest('spider', level.value, scoreOf(state.value))
   // 表現：分數越高越好（約 1100 分以上滿分）
@@ -158,6 +194,7 @@ function win() {
 }
 
 function newGame() {
+  if (auto) runner.stop()
   stopClock()
   window.clearTimeout(stuckTimer)
   menuOpen.value = false
@@ -174,7 +211,23 @@ function newGame() {
   dealKey.value++
 }
 
-const canSave = computed(() => !state.value.won && !ended.value && state.value.moves > 0)
+const canSave = computed(() => !auto && !state.value.won && !ended.value && state.value.moves > 0)
+
+// ── 觀賞電腦玩：暫停／繼續、上一步（退一步並暫停，不扣分；繼續時照原本那一步走） ──
+const runner = useAutoRunner(ap, () => {
+  if (state.value.won) return false
+  const a = ap.take(() => autoPlan[autoAt++])
+  if (!a) return false
+  act(a)
+  return !state.value.won
+})
+function autoBack() {
+  if (!history.length || state.value.won || !ap.back()) return
+  runner.stop()
+  state.value = history.pop()!
+  canUndo.value = history.length > 0
+  playSound('tap')
+}
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, history: history.slice(-40), seconds: seconds.value }
@@ -194,7 +247,7 @@ const deals = computed(() => Math.ceil(state.value.stock.length / 10))
 
 <template>
   <section class="game">
-    <SpiderTable :state="state" :deal-key="dealKey" :interactive="!state.won && !ended" @action="act" @invalid="playSound('error')" @ready="onReady">
+    <SpiderTable :state="state" :deal-key="dealKey" :interactive="!auto && !state.won && !ended" @action="act" @invalid="playSound('error')" @ready="onReady">
       <template #default="{ layout: L }">
         <div class="hud" :style="{ left: `${L.hud.x}px`, top: `${L.hud.y}px`, width: `${L.hud.w}px` }">
           <div class="score-box">
@@ -207,7 +260,8 @@ const deals = computed(() => Math.ceil(state.value.stock.length / 10))
             <div><dt class="t-label">{{ T.runs }}</dt><dd class="t-slab">{{ state.done.length }}/8</dd></div>
             <div><dt class="t-label">{{ T.deals }}</dt><dd class="t-slab">{{ deals }}</dd></div>
           </dl>
-          <Btn v-if="!reviewing" size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ S.solitaire.undo }}<small class="cost">−{{ UNDO_PENALTY }}</small></Btn>
+          <WatchBar v-if="auto && !reviewing && !state.won" compact :paused="ap.paused.value" :can-back="ready && canUndo" @toggle="runner.toggle" @back="autoBack" />
+          <Btn v-else-if="!reviewing" size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ S.solitaire.undo }}<small class="cost">−{{ UNDO_PENALTY }}</small></Btn>
           <!-- 結算視窗關掉（點背景或「查看棋盤」）之後：看結果、再來一局、離開對局 -->
           <div v-if="reviewing" class="after">
             <Btn class="rise" tone="ink" size="sm" arrow block @click="resultOpen = true">{{ S.common.showResult }}</Btn>

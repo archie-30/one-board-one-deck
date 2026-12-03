@@ -204,7 +204,7 @@ watch(
 </script>
 
 <template>
-  <svg ref="root" viewBox="-118 -132 236 264" class="star" :class="{ live: interactive }" @pointerleave="hover = -1">
+  <svg ref="root" viewBox="-118 -132 236 264" class="obj star" :class="{ live: interactive }" @pointerleave="hover = -1">
     <g ref="layer" :transform="`rotate(${rot})`">
       <!-- 星星底色 -->
       <g class="base">

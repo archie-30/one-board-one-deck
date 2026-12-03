@@ -11,6 +11,7 @@ import { leaveMid, liveMatch, liveOver, rejoinMatch } from '@/core/onlineMatch'
 import { runTurbo } from '@/core/turbo'
 import { GRACE_AFTER_MS } from '@/core/grace'
 import { canHotseat, hotFace, hotseatPick } from '@/core/hotseat'
+import { autoplayPick, canAutoplay } from '@/core/autoplay'
 import { clearResume, flushResume, getResume, resumeSlot, setResume } from '@/core/resume'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
@@ -24,10 +25,14 @@ const game = getGame(props.gameId)
 const onlineMatch = !!online.room
 /** 同機雙打（模式選單選了兩人、這個玩法支援、不在連線房間裡）：不問、不存「沒玩完的紀錄」；步步為營只有兩人 */
 const hot = !onlineMatch && hotseatPick.value && canHotseat(props.gameId)
-const options = ref<Record<string, string | boolean>>(hot ? { ...resolveOptions(game), hotseat: true, ...(props.gameId === 'quoridor' ? { players: '2' } : {}) } : resolveOptions(game))
+/** 觀賞電腦對戰：兩邊都是電腦，只能看（不問、不存「沒玩完的紀錄」、不記戰績、沒有倒數） */
+const auto = !onlineMatch && !hot && autoplayPick.value && canAutoplay(props.gameId)
+const options = ref<Record<string, string | boolean>>(
+  hot ? { ...resolveOptions(game), hotseat: true, ...(props.gameId === 'quoridor' ? { players: '2' } : {}) } : auto ? { ...resolveOptions(game), autoplay: true, timer: false } : resolveOptions(game),
+)
 /** 存檔的格子：同一個玩法不同難度各自一份 */
 const slot = resumeSlot(props.gameId, options.value.difficulty)
-const saved = onlineMatch || hot ? null : getResume(slot)
+const saved = onlineMatch || hot || auto ? null : getResume(slot)
 
 // 暫停選單裡改了「不影響公平」的選項（例如棋子樣式）：馬上套用到這一局；其他選項要下一局才生效
 watch(

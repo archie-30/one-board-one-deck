@@ -332,3 +332,25 @@ describe('接龍：只發解得開的牌', async () => {
     expect(solvable(s)).toBe(false)
   })
 })
+
+describe('接龍：電腦解題（觀賞用）', () => {
+  it('發出來的牌都找得到走法，照規則真的能收完', async () => {
+    const { dealWinnable, solveSolitaire } = await import('./solver')
+    const { applySolitaire } = await import('./rules')
+    const { seedRng } = await import('@/engine/common/rng')
+    for (const draw of [1, 3] as const) {
+      for (let k = 1; k <= 4; k++) {
+        const [start] = dealWinnable(seedRng(k * 31 + draw), draw)
+        const path = solveSolitaire(start)
+        expect(path).not.toBeNull()
+        let s = start
+        for (const a of path!) {
+          const r = applySolitaire(s, a)
+          expect(r.ok).toBe(true)
+          if (r.ok) s = r.state
+        }
+        expect(s.won).toBe(true)
+      }
+    }
+  })
+})

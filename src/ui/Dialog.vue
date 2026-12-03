@@ -46,11 +46,11 @@ const turned = computed(() => hotFace.value === 1 && hotFlip.value && !props.fli
   z-index: 2;
 }
 .backdrop {
-  background: rgb(239 233 220 / 0.82);
+  background: color-mix(in srgb, var(--color-paper) 82%, transparent);
 }
 .backdrop.cover {
   background-color: var(--color-paper);
-  background-image: radial-gradient(rgb(20 20 20 / 0.07) 18%, transparent 20%);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 7%, transparent) 18%, transparent 20%);
   background-size: 0.9rem 0.9rem;
 }
 .sheet {
@@ -73,15 +73,16 @@ const turned = computed(() => hotFace.value === 1 && hotFlip.value && !props.fli
 }
 .b-red {
   background-color: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .b-blue {
   background-color: var(--color-blue);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .b-yellow {
   background-color: var(--color-yellow);
   --dot: rgb(20 20 20 / 0.15);
+  color: var(--on-yellow);
 }
 .body {
   display: flex;

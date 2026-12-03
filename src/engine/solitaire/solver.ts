@@ -45,8 +45,8 @@ const isRedSuit = (suit: number) => suit === 1 || suit === 2
 
 const mv = (from: Source, to: Target): SolitaireAction => ({ type: 'move', from, to })
 
-/** 先把一定安全的牌都收上去 */
-function autoPlay(s: SolitaireState): SolitaireState {
+/** 先把一定安全的牌都收上去（out：收的每一步記下來） */
+function autoPlay(s: SolitaireState, out?: SolitaireAction[]): SolitaireState {
   for (let moved = true; moved; ) {
     moved = false
     const srcs: Source[] = []
@@ -55,8 +55,10 @@ function autoPlay(s: SolitaireState): SolitaireState {
     for (const from of srcs) {
       const card = from.pile === 'waste' ? s.waste[s.waste.length - 1] : s.tableau[(from as { col: number }).col].up.slice(-1)[0]
       if (!safeToFoundation(s, card)) continue
-      const r = applySolitaire(s, { type: 'move', from, to: { pile: 'foundation', slot: foundationSlot(card) } })
+      const a: SolitaireAction = { type: 'move', from, to: { pile: 'foundation', slot: foundationSlot(card) } }
+      const r = applySolitaire(s, a)
       if (r.ok) {
+        out?.push(a)
         s = r.state
         moved = true
         break
@@ -122,25 +124,44 @@ function candidates(s: SolitaireState): SolitaireAction[] {
 
 /** 這副牌（照目前局面）解不解得開；試的局面超過 budget 就當成解不開 */
 export function solvable(start: SolitaireState, budget = SOLVE_BUDGET): boolean {
+  return solveSolitaire(start, budget) !== null
+}
+
+/** 找一組收完的走法（觀賞電腦玩用）；試的局面超過 budget 就當成解不開，回傳 null */
+export function solveSolitaire(start: SolitaireState, budget = SOLVE_BUDGET): SolitaireAction[] | null {
   const seen = new Set<string>()
+  const path: SolitaireAction[] = []
   let nodes = 0
   const go = (s0: SolitaireState, depth: number): boolean => {
-    const s = autoPlay(s0)
+    const mark = path.length
+    const s = autoPlay(s0, path)
     if (s.won) return true
     // 桌面都翻開了、只靠收牌和翻牌堆就收得完
-    if (!s.tableau.some((c) => c.down.length) && finishPlan(s)) return true
+    if (!s.tableau.some((c) => c.down.length)) {
+      const fin = finishPlan(s)
+      if (fin) {
+        path.push(...fin)
+        return true
+      }
+    }
     const k = keyOf(s)
-    if (seen.has(k)) return false
+    if (seen.has(k) || ++nodes > budget || depth > 600) {
+      path.length = mark
+      return false
+    }
     seen.add(k)
-    if (++nodes > budget || depth > 600) return false
     for (const a of candidates(s)) {
       const r = applySolitaire(s, a)
-      if (r.ok && go(r.state, depth + 1)) return true
-      if (nodes > budget) return false
+      if (!r.ok) continue
+      path.push(a)
+      if (go(r.state, depth + 1)) return true
+      path.pop()
+      if (nodes > budget) break
     }
+    path.length = mark
     return false
   }
-  return go(start, 0)
+  return go(start, 0) ? path : null
 }
 
 /** 發一副確定解得開的牌：發一副、自己試著玩，解不開就重洗（同一個亂數種子每次發出一樣的牌） */

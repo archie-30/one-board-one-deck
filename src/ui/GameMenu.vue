@@ -105,6 +105,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', disarm, true))
 /** 選單上方那一條：玩法名稱＋難度（連線時照房主的難度；沒有難度的玩法只寫名稱） */
 const label = computed(() => {
   if (props.options.hotseat === true) return S.hotseat.label(props.game.name)
+  if (props.options.autoplay === true) return S.autoplay.label(props.game.name)
   const def = props.game.settings.find((d) => d.key === 'difficulty')
   if (!def || def.type !== 'choice') return props.game.name
   const room = online.room?.rules

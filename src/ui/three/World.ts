@@ -838,7 +838,8 @@ export class World {
   }
   private remove(l: Live) {
     this.forget(l)
-    if (this.reduce) {
+    // 預覽的淡子直接消失（不然立著的棋盤上它會往上抽出去，跟真的子落下來交叉，看起來像子先飄上去再掉下來）
+    if (this.reduce || l.piece.ghost) {
       this.pieceGroup.remove(l.obj)
       return
     }

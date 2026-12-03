@@ -246,7 +246,7 @@ useScene3D(() => {
 <template>
   <svg
     ref="svgEl"
-    class="board"
+    class="obj board"
     :class="{ interactive, draggable: !!canDrag }"
     :viewBox="`0 0 ${W} ${H}`"
     @click="onClick"
