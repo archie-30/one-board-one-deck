@@ -16,6 +16,7 @@ import { route, go } from './core/nav'
 import { useOnlineService } from './core/online'
 import { createWsService, resumeOnline } from './core/onlineWs'
 import { settings } from './core/settings'
+import { liteFx, probeFx } from '@/core/fx'
 import { isStaleChunk, reloadForUpdate, takeReopen } from './core/staleReload'
 import { getGame } from './games/registry'
 import './style.css'
@@ -70,6 +71,10 @@ watchEffect(() => {
   document.documentElement.classList.toggle('dark', dark)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#191816' : '#F4F0E6')
 })
+
+// 減少動畫效果：html 加 lite（樣式裡換成比較不吃效能的做法）；沒設定過就照裝置判斷一次
+probeFx()
+watchEffect(() => document.documentElement.classList.toggle('lite', liteFx.value))
 
 // Android App：全螢幕、恆亮、返回鍵、鏡頭範圍由 App 外殼處理（core/native.ts）
 if (isApp) {

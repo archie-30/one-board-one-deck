@@ -13,6 +13,9 @@ export interface View {
   spin: number
   /** 拉近拉遠（1＝剛好放得下） */
   zoom: number
+  /** 兩指平移：整個畫面往右、往下移幾 css px（0＝置中） */
+  panX?: number
+  panY?: number
 }
 
 interface Live {
@@ -99,18 +102,19 @@ export class World {
   /** 第一次照場景擺好之後才播「落下」動畫（剛切到 3D 時棋子要跟 2D 一模一樣地接上） */
   private settled = false
 
-  constructor(canvas: HTMLCanvasElement, opts: { lowGpu: boolean }) {
+  /** lite：設定「減少動畫效果」開著——解析度再低一點、影子用比較便宜的算法 */
+  constructor(canvas: HTMLCanvasElement, opts: { lowGpu: boolean; lite?: boolean }) {
     this.canvas = canvas
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lowGpu ? 1.5 : 2))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lite ? 1.25 : opts.lowGpu ? 1.5 : 2))
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = opts.lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap
     this.renderer.setClearColor(0x000000, 0)
     // 光：天空光＋一盞從左上方照過來的太陽（棋子的影子落在右下，跟 2D 的實心偏移陰影同一個方向）
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfbb, 1.35))
     const sun = new THREE.DirectionalLight(0xffffff, 2.2)
     sun.castShadow = true
-    sun.shadow.mapSize.set(opts.lowGpu ? 1024 : 2048, opts.lowGpu ? 1024 : 2048)
+    sun.shadow.mapSize.set(opts.lowGpu || opts.lite ? 1024 : 2048, opts.lowGpu || opts.lite ? 1024 : 2048)
     sun.shadow.bias = -0.0006
     sun.shadow.normalBias = 0.02
     sun.shadow.radius = 3
@@ -217,6 +221,16 @@ export class World {
     const d = (flat + (fit.d - flat) * easeInOut(t)) / zoom
     const c = this.center.copy(this.flatCenter()).lerp(fit.c, easeInOut(t))
     this.place(elev, spin, d, c)
+    // 平移：相機往反方向挪（手指往右拉＝棋盤往右走），換算成這個距離下一個 css px 是多少
+    const px = this.view.panX ?? 0
+    const py = this.view.panY ?? 0
+    if (px || py) {
+      const per = (2 * d * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.H
+      const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
+      this.camera.position.addScaledVector(right, -px * per).addScaledVector(up, py * per)
+      this.camera.updateMatrixWorld()
+    }
   }
   /** 跟 2D 一模一樣的時候相機對準的點：棋盤表面、畫布正中間（立著的棋盤要轉過去） */
   private flatCenter() {

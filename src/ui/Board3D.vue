@@ -10,6 +10,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { setProjector } from '@/core/board3d'
+import { liteFx } from '@/core/fx'
 import { reducedMotion } from '@/core/motion'
 import { settings } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -19,9 +20,9 @@ import type { View, World } from './three/World'
 
 /** off：同機雙打不支援 3D（不放切換按鈕、不接成 3D，一直是 2D 棋盤） */
 const props = defineProps<{ off?: boolean }>()
-const FLAT_DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25 }
+const FLAT_DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25, panX: 0, panY: 0 }
 /** 立著的棋盤（四子棋）：從正前方稍微高一點看（仰角 76＝往下看 14 度） */
-const UPRIGHT_DEFAULT: View = { elev: 76, spin: 0, zoom: 0.95 }
+const UPRIGHT_DEFAULT: View = { elev: 76, spin: 0, zoom: 0.95, panX: 0, panY: 0 }
 const defView = () => (world?.upright ? UPRIGHT_DEFAULT : FLAT_DEFAULT)
 const ELEV: [number, number] = [22, 89]
 const ZOOM: [number, number] = [0.75, 2.6]
@@ -85,7 +86,7 @@ async function ensureWorld() {
   if (world) return world
   worldMod ??= await import('./three/World')
   if (!canvas.value || !stage.value) return null
-  world = new worldMod.World(canvas.value, { lowGpu })
+  world = new worldMod.World(canvas.value, { lowGpu, lite: liteFx.value })
   world.reduce = reducedMotion()
   syncSize()
   setProjector((x, y) => {
@@ -141,7 +142,15 @@ function tween(to: View, ms: number, ease = easeInOut): Promise<void> {
     const step = (t: number) => {
       const x = Math.min(1, (t - t0) / ms)
       const e = ease(x)
-      w.setView({ elev: from.elev + (to.elev - from.elev) * e, spin: from.spin + ds * e, zoom: from.zoom + (to.zoom - from.zoom) * e })
+      const fx = from.panX ?? 0
+      const fy = from.panY ?? 0
+      w.setView({
+        elev: from.elev + (to.elev - from.elev) * e,
+        spin: from.spin + ds * e,
+        zoom: from.zoom + (to.zoom - from.zoom) * e,
+        panX: fx + ((to.panX ?? 0) - fx) * e,
+        panY: fy + ((to.panY ?? 0) - fy) * e,
+      })
       syncDefault()
       if (x < 1) raf = requestAnimationFrame(step)
       else done()
@@ -152,7 +161,7 @@ function tween(to: View, ms: number, ease = easeInOut): Promise<void> {
 function syncDefault() {
   const v = world?.view
   const d = defView()
-  atDefault.value = !v || (Math.abs(v.elev - d.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - d.zoom) < 0.01)
+  atDefault.value = !v || (Math.abs(v.elev - d.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - d.zoom) < 0.01 && Math.abs(v.panX ?? 0) < 1 && Math.abs(v.panY ?? 0) < 1)
 }
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
@@ -167,7 +176,7 @@ async function turn(v: boolean) {
     const w = await ensureWorld()
     if (!w || id !== turnId) return
     syncSize()
-    w.setView({ elev: 90, spin: 0, zoom: 1 })
+    w.setView({ elev: 90, spin: 0, zoom: 1, panX: 0, panY: 0 })
     await nextTick()
     if (scene.value) applyScene(scene.value)
     await frame()
@@ -190,7 +199,7 @@ async function turn(v: boolean) {
     }
     mode.value = 'to2d'
     // 轉回正上方、跟 2D 一樣大，再淡出換回 2D
-    await tween({ elev: 90, spin: 0, zoom: 1 }, 620)
+    await tween({ elev: 90, spin: 0, zoom: 1, panX: 0, panY: 0 }, 620)
     if (id !== turnId) return
     shown.value = false
     await wait(reducedMotion() ? 0 : 220)
@@ -237,7 +246,7 @@ function patchCapture(v: boolean) {
 }
 
 interface Gesture {
-  kind: 'board' | 'orbit' | 'pinch'
+  kind: 'board' | 'orbit' | 'pinch' | 'pan'
   /** 在等 2D 棋盤更新畫面，看它有沒有拿起棋子 */
   checking?: boolean
   id: number
@@ -253,9 +262,13 @@ interface Gesture {
   vx?: number
   vy?: number
   t?: number
-  /** 雙指 */
+  /** 雙指：一開始的距離、縮放；兩指中點、平移（兩指一起滑＝移動棋盤） */
   d0?: number
   z0?: number
+  cx?: number
+  cy?: number
+  p0x?: number
+  p0y?: number
 }
 let g: Gesture | null = null
 const pts = new Map<number, { x: number; y: number }>()
@@ -328,9 +341,16 @@ const dragShown = () => !!layer.value?.querySelector('.floating, .dragging, .lif
 
 function onDown(e: PointerEvent) {
   if (mode.value !== 'd3' || !world) return
-  if (e.pointerType === 'mouse' && e.button !== 0) return
+  if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return
   e.preventDefault()
   const { x, y } = local(e)
+  // 滑鼠右鍵拖＝移動棋盤（手機是兩指一起滑）
+  if (e.pointerType === 'mouse' && e.button === 2) {
+    origSet.call(canvas.value!, e.pointerId)
+    cancelAnimationFrame(raf)
+    g = { kind: 'pan', id: e.pointerId, x, y, cx: x, cy: y, p0x: world.view.panX ?? 0, p0y: world.view.panY ?? 0 }
+    return
+  }
   pts.set(e.pointerId, { x, y })
   origSet.call(canvas.value!, e.pointerId)
   if (pts.size === 2) {
@@ -340,7 +360,19 @@ function onDown(e: PointerEvent) {
       if (g.piece) world.hold(g.piece, null)
     }
     const [a, b] = [...pts.values()]
-    g = { kind: 'pinch', id: e.pointerId, x, y, d0: Math.hypot(a.x - b.x, a.y - b.y), z0: world.view.zoom }
+    cancelAnimationFrame(raf)
+    g = {
+      kind: 'pinch',
+      id: e.pointerId,
+      x,
+      y,
+      d0: Math.hypot(a.x - b.x, a.y - b.y),
+      z0: world.view.zoom,
+      cx: (a.x + b.x) / 2,
+      cy: (a.y + b.y) / 2,
+      p0x: world.view.panX ?? 0,
+      p0y: world.view.panY ?? 0,
+    }
     return
   }
   if (pts.size > 2) return
@@ -361,8 +393,13 @@ function onMove(e: PointerEvent) {
     if (pts.size < 2) return
     const [a, b] = [...pts.values()]
     const d = Math.hypot(a.x - b.x, a.y - b.y)
-    world.setView({ zoom: clamp(g.z0! * (d / Math.max(1, g.d0!)), ZOOM) })
-    syncDefault()
+    // 兩指一起滑：棋盤跟著移動；兩指張開、捏合：縮放
+    panTo(g.p0x! + (a.x + b.x) / 2 - g.cx!, g.p0y! + (a.y + b.y) / 2 - g.cy!, clamp(g.z0! * (d / Math.max(1, g.d0!)), ZOOM))
+    return
+  }
+  if (g?.kind === 'pan') {
+    if (e.pointerId !== g.id) return
+    panTo(g.p0x! + x - g.cx!, g.p0y! + y - g.cy!)
     return
   }
   if (g && e.pointerId !== g.id) return
@@ -442,8 +479,8 @@ function onUp(e: PointerEvent) {
     if (pts.size === 0) g = null
     return
   }
-  if (g.kind === 'pinch') {
-    if (pts.size === 0) g = null
+  if (g.kind === 'pinch' || g.kind === 'pan') {
+    if (pts.size === 0 || g.kind === 'pan') g = null
     return
   }
   if (e.pointerId !== g.id) return
@@ -494,6 +531,13 @@ function onWheel(e: WheelEvent) {
   syncDefault()
 }
 const clamp = (v: number, [a, b]: [number, number]) => Math.min(b, Math.max(a, v))
+/** 移動棋盤（不能整個移出畫面：最多移到畫面大小的一半，放大時可以移比較多） */
+function panTo(px: number, py: number, zoom = world?.view.zoom ?? 1) {
+  if (!world) return
+  const k = Math.max(1, zoom)
+  world.setView({ zoom, panX: clamp(px, [-world.W * 0.5 * k, world.W * 0.5 * k]), panY: clamp(py, [-world.H * 0.5 * k, world.H * 0.5 * k]) })
+  syncDefault()
+}
 function rotateBy(dx: number, dy: number) {
   if (!world) return
   world.setView({ spin: world.view.spin - dx * 0.4, elev: clamp(world.view.elev + dy * 0.3, ELEV) })
@@ -552,16 +596,19 @@ onBeforeUnmount(() => {
         @contextmenu.prevent
       />
     </Teleport>
-    <!-- 左上角：選單（☰）跟「2D｜3D」滑軌、回到預設視角做成同一顆膠囊（第一格就是選單；原本的圓形選單按鈕藏起來，按這格＝按它） -->
+    <!-- 左上角：選單（☰）、2D／3D、回到預設視角三格一樣大，做成同一顆膠囊（第一格就是選單；原本的圓形選單按鈕藏起來，按這格＝按它） -->
     <Teleport v-if="host" :to="host">
       <div class="b3-ctl" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
         <button class="menu" :aria-label="S.common.menu" @click="openMenu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12" /></svg>
         </button>
         <span class="bar" aria-hidden="true" />
-        <span class="knob" aria-hidden="true" />
-        <button class="opt" :class="{ cur: !on }" :aria-pressed="!on" @click="set(false)">{{ S.board3d.d2 }}</button>
-        <button class="opt" :class="{ cur: on }" :aria-pressed="on" @click="set(true)">{{ S.board3d.d3 }}</button>
+        <!-- 2D／3D 一顆：寫著現在是哪一個，點一下字翻過去換成另一個 -->
+        <button class="dim" :aria-label="S.board3d.toggle" :aria-pressed="on" @click="set(!on)">
+          <Transition name="dim">
+            <span :key="on ? 'd3' : 'd2'" class="dtx" :class="{ d3: on }">{{ on ? S.board3d.d3 : S.board3d.d2 }}</span>
+          </Transition>
+        </button>
         <span class="bar" aria-hidden="true" />
         <button class="rst" :class="{ idle: !on || atDefault || mode !== 'd3' }" :aria-label="S.board3d.reset" :title="S.board3d.reset" @click="reset">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 9.5A7.3 7.3 0 1 1 4.8 14" /><path d="M4.4 4.6v5.2h5.2" /></svg>
@@ -606,6 +653,10 @@ onBeforeUnmount(() => {
 .b3-host.b3-shown > aside :is(button, [role='button']) {
   text-shadow: none;
 }
+/* 減少動畫效果：光暈只畫一層 */
+html.lite .b3-host.b3-shown > aside {
+  text-shadow: 0 0 0.4rem var(--color-paper);
+}
 .b3-host.b3-shown > aside :is(button, a, input, label, [role='button'], [tabindex]) {
   pointer-events: auto;
 }
@@ -644,7 +695,7 @@ onBeforeUnmount(() => {
   z-index: 700;
   display: grid;
   height: 2.4rem;
-  grid-template-columns: 2.55rem 0.13rem 2.45rem 2.45rem 0.13rem 2.3rem;
+  grid-template-columns: 2.5rem 0.13rem 2.5rem 0.13rem 2.5rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
   /* 圓角長方形（使用者要的） */
@@ -667,7 +718,7 @@ onBeforeUnmount(() => {
 .b3-ctl .menu {
   display: grid;
   place-items: center;
-  padding: 0 0 0 0.15rem;
+  padding: 0;
   border: 0;
   background: none;
 }
@@ -682,39 +733,46 @@ onBeforeUnmount(() => {
 .b3-ctl .menu:active svg {
   translate: 0.05rem 0.06rem;
 }
-/* 黃色的滑塊：在 2D、3D 兩格之間滑 */
-.b3-ctl .knob {
-  position: absolute;
-  top: 0.2rem;
-  bottom: 0.2rem;
-  left: calc(2.55rem + 0.13rem + 0.14rem);
-  width: calc(2.45rem - 0.28rem);
-  border: 0.12rem solid var(--color-ink);
-  border-radius: 0.45rem;
-  /* 墨黑的滑塊（不用黃色，使用者要的），選中的字反白 */
-  background: var(--color-ink);
-  box-shadow: 0.08rem 0.1rem 0 color-mix(in srgb, var(--color-ink) 45%, transparent);
-  transition: translate 380ms var(--ease-back);
-}
-.b3-ctl.on .knob {
-  translate: 2.45rem 0;
-}
-.b3-ctl .opt {
+/* 2D／3D：一顆按鈕寫著現在是哪個，點了字往上翻走、新的從下面翻上來 */
+.b3-ctl .dim {
   position: relative;
-  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
-  font-family: var(--font-slab);
-  font-size: 0.78rem;
-  color: var(--color-ink-3);
-  transition: color 220ms ease;
+  perspective: 6rem;
 }
-.b3-ctl .opt.cur {
-  color: var(--color-card);
-}
-.b3-ctl .opt:active {
+.b3-ctl .dim:active .dtx {
   translate: 0.05rem 0.06rem;
+}
+.b3-ctl .dtx {
+  grid-area: 1 / 1;
+  font-family: var(--font-slab);
+  font-size: 0.86rem;
+  color: var(--color-ink);
+}
+/* 3D 的字帶一點立體陰影，看起來就是 3D */
+.b3-ctl .dtx.d3 {
+  color: var(--color-red);
+  text-shadow:
+    0.05rem 0.05rem 0 var(--color-ink),
+    0.1rem 0.1rem 0 var(--color-ink);
+}
+.dim-enter-active,
+.dim-leave-active {
+  transition:
+    transform 420ms var(--ease-back),
+    opacity 260ms ease;
+}
+.dim-enter-from {
+  opacity: 0;
+  transform: translateY(70%) rotateX(-90deg);
+}
+.dim-leave-to {
+  opacity: 0;
+  transform: translateY(-70%) rotateX(90deg);
 }
 .b3-ctl .bar {
   background: var(--color-ink);
@@ -744,12 +802,13 @@ onBeforeUnmount(() => {
   opacity: 0.3;
   pointer-events: none;
 }
-.b3-ctl.busy .opt {
+.b3-ctl.busy .dim {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .b3-ctl,
-  .b3-ctl .knob,
+  .dim-enter-active,
+  .dim-leave-active,
   .b3-host > .b3-gl {
     animation: none;
     transition: none;

@@ -26,6 +26,7 @@ import Btn from '@/ui/Btn.vue'
 import RematchBtn from '@/ui/RematchBtn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import CursorGlow from '@/ui/CursorGlow.vue'
+import { liteFx } from '@/core/fx'
 import GameMenu from '@/ui/GameMenu.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
@@ -754,7 +755,7 @@ const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
       </section>
     </Transition>
 
-    <CursorGlow />
+    <CursorGlow v-if="!liteFx" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newRound" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="state.winner === ME && !watching ? T.result.win : T.result.lose(names[Math.max(0, state.winner)])" :label="T.result.label" tone="red" wide @close="resultOpen = false">

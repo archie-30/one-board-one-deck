@@ -27,8 +27,17 @@ const onlineMatch = !!online.room
 const hot = !onlineMatch && hotseatPick.value && canHotseat(props.gameId)
 /** 觀賞電腦對戰：兩邊都是電腦，只能看（不問、不存「沒玩完的紀錄」、不記戰績、沒有倒數） */
 const auto = !onlineMatch && !hot && autoplayPick.value && canAutoplay(props.gameId)
+/** 觀賞電腦對戰的棋類：不選難度，兩邊都用最強的電腦（難度選項的最後一個）；接龍類的難度會影響發牌，照模式選單選的 */
+const strongest = (): Record<string, string> => {
+  const d = game.settings.find((x) => x.key === 'difficulty')
+  return game.category === 'board' && d && d.type !== 'toggle' ? { difficulty: d.choices[d.choices.length - 1].value } : {}
+}
 const options = ref<Record<string, string | boolean>>(
-  hot ? { ...resolveOptions(game), hotseat: true, ...(props.gameId === 'quoridor' ? { players: '2' } : {}) } : auto ? { ...resolveOptions(game), autoplay: true, timer: false } : resolveOptions(game),
+  hot
+    ? { ...resolveOptions(game), hotseat: true, ...(props.gameId === 'quoridor' ? { players: '2' } : {}) }
+    : auto
+      ? { ...resolveOptions(game), ...strongest(), autoplay: true, timer: false }
+      : resolveOptions(game),
 )
 /** 存檔的格子：同一個玩法不同難度各自一份 */
 const slot = resumeSlot(props.gameId, options.value.difficulty)
@@ -59,12 +68,12 @@ function startNew() {
   clearResume(slot)
   ready.value = true
 }
-// ── 切走分頁、離開視窗、關掉分頁：自動暫停，並把進度存起來（下次開這個玩法會問要不要繼續） ──
+// ── 切走分頁、離開視窗、關掉分頁：把進度存起來（一定存，下次開這個玩法會問要不要繼續）；設定「自動暫停」開著才暫停 ──
 const gameRef = ref<{ pause?: () => void; snapshot?: () => unknown } | null>(null)
 function autoPause() {
   const g = gameRef.value
-  if (!g || leaving || !settings.autoPause) return
-  g.pause?.()
+  if (!g || leaving) return
+  if (settings.autoPause) g.pause?.()
   if (onlineMatch || hot) return
   const data = g.snapshot?.() ?? null
   if (data) setResume(slot, data, keep())

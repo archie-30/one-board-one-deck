@@ -41,6 +41,7 @@
       html.dark #boot .track { border-color: #ece5d4; background: #2b2926; box-shadow: 0.6vmin 0.6vmin 0 #ece5d4; }
       /* 手機直拿：先只顯示「請轉成橫向」，加載動畫停在開頭、藏起來；轉成橫向後才開始播（boot.ts 也會等到橫向才往下走） */
       #boot-rotate { display: none; position: fixed; inset: 0; z-index: 10000; place-items: center; background: #efe9dc; color: #141414; font: 900 7vw/1.3 'Noto Sans TC', system-ui, sans-serif; text-align: center; }
+      #boot-rotate small { display: block; margin-top: 0.8em; font: 500 3.4vw/1.3 'Alfa Slab One', 'Noto Sans TC', system-ui, sans-serif; opacity: 0.5; }
       @media (orientation: portrait) and (max-width: 700px) {
         #boot-rotate { display: grid; }
         #boot { visibility: hidden; }
@@ -84,7 +85,7 @@
       </div>
       <div class="bar"><div class="track"><div class="fill"></div></div><div class="lab"><span>ONE BOARD · ONE DECK</span><i>LOADING</i></div></div>
     </div>
-    <div id="boot-rotate">請把裝置轉成橫向</div>
+    <div id="boot-rotate"><div>請把裝置轉成橫向<small>%APP_VERSION%</small></div></div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

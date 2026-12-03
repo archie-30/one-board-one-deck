@@ -25,6 +25,7 @@ import Btn from '@/ui/Btn.vue'
 import RematchBtn from '@/ui/RematchBtn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import CursorGlow from '@/ui/CursorGlow.vue'
+import { liteFx } from '@/core/fx'
 import GameMenu from '@/ui/GameMenu.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
@@ -696,7 +697,7 @@ const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
       <Btn v-else-if="phase === 'over'" class="rise" tone="ink" size="lg" arrow block @click="resultOpen = true">{{ T.howTitle }}</Btn>
     </div>
 
-    <CursorGlow />
+    <CursorGlow v-if="!liteFx" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="newRound" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="red" wide @close="resultOpen = false">
