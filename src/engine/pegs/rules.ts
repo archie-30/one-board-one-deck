@@ -99,3 +99,38 @@ export function applyPegs(state: PegsState, m: PegsMove): Result<PegsState, Pegs
   pegs[to] = true
   return { ok: true, state: judge({ ...state, pegs, moves: state.moves + 1, last: { from, over, to } }) }
 }
+
+/**
+ * 找一組剩一顆停在正中間的解（觀賞電腦玩用）：深度優先、走過的局面不再走（開局約 0.1 秒）。
+ * 試超過 budget 個局面還沒找到就回傳 null。
+ */
+export function solvePegs(s: PegsState, budget = 400000): PegsMove[] | null {
+  const seen = new Set<string>()
+  const path: PegsMove[] = []
+  let tried = 0
+  const go = (st: PegsState): boolean => {
+    if (st.status === 'won') return st.pegs[CENTER]
+    if (st.status !== 'playing') return false
+    const key = st.pegs.map((p) => (p ? 1 : 0)).join('')
+    if (seen.has(key) || ++tried > budget) return false
+    seen.add(key)
+    for (const m of legalMoves(st)) {
+      const r = applyPegs(st, m)
+      if (!r.ok) continue
+      path.push(m)
+      if (go(r.state)) return true
+      path.pop()
+    }
+    return false
+  }
+  return go(s) ? path : null
+}
+
+/** 十字棋盤的 8 種對稱（轉 0／90／180／270 度，再看要不要左右翻）：k = 0～7，把一個孔換到對稱的位置 */
+export function symHole(i: number, k: number): number {
+  let r = Math.floor(i / N)
+  let c = i % N
+  if (k & 4) c = N - 1 - c
+  for (let t = 0; t < (k & 3); t++) [r, c] = [c, N - 1 - r]
+  return r * N + c
+}

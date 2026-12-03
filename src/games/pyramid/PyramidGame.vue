@@ -4,12 +4,14 @@
 import { checkDeadEnd } from '@/core/deadEnd'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
+import { isAuto, useAutoplay, useAutoRunner } from '@/core/autoplay'
+import WatchBar from '@/ui/WatchBar.vue'
 import { bestAt, recordBest, recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { seedRng } from '@/engine/common/rng'
 import { RANK_LABELS, rankOf } from '@/engine/bigtwo/cards'
 import { applyPyramid, CARD_SCORE, clearedRows, isStuck, PYRAMID, ROW_SCORE, scoreOf, timeBonus, UNDO_PENALTY, undoTo, type PyramidAction, type PyramidLevel, type PyramidState } from '@/engine/pyramid/rules'
-import { dealWinnable } from '@/engine/pyramid/solver'
+import { dealWinnable, solvePyramid } from '@/engine/pyramid/solver'
 import type { GameDef } from '@/games/types'
 import StuckBtn from '@/games/solitaire/StuckBtn.vue'
 import Btn from '@/ui/Btn.vue'
@@ -31,10 +33,21 @@ const saved = (props.resume ?? null) as Saved | null
 const T = S.pyramid
 const level = computed<PyramidLevel>(() => (props.options.difficulty === 'hard' ? 'hard' : 'easy'))
 
+/** 觀賞電腦玩：電腦照解法一步步玩（發牌時就算好） */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+let autoPlan: PyramidAction[] = []
+let autoAt = 0
 function fresh(): PyramidState {
   const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
   // 洗一副就讓電腦試，解不開就重洗（使用者要的「確定有解」）
-  return dealWinnable(seedRng(seed), level.value)[0]
+  const s = dealWinnable(seedRng(seed), level.value)[0]
+  if (auto) {
+    autoPlan = solvePyramid(s) ?? []
+    autoAt = 0
+    ap.reset()
+  }
+  return s
 }
 
 const state = shallowRef<PyramidState>(saved ? saved.state : fresh())
@@ -99,7 +112,7 @@ function act(action: PyramidAction) {
   canUndo.value = true
   state.value = r.state
   startClock()
-  if (!counted) {
+  if (!counted && !auto) {
     counted = true
     stats.pyramid.played++
   }
@@ -114,7 +127,7 @@ function checkStuck() {
   window.clearTimeout(stuckTimer)
   stuck.value = false
   const s = state.value
-  if (s.won) return
+  if (s.won || auto) return
   if (isStuck(s)) {
     stuckTimer = window.setTimeout(() => (stuck.value = true), 700)
     return
@@ -127,6 +140,7 @@ function checkStuck() {
 function onReady() {
   ready.value = true
   checkStuck()
+  if (auto) runner.start()
 }
 function settleStuck() {
   if (!stuck.value || ended.value) return
@@ -150,6 +164,12 @@ function undo() {
 
 function win() {
   stopClock()
+  if (auto) {
+    // 觀賞：不記戰績
+    playSound('win')
+    window.setTimeout(() => (resultOpen.value = true), 1100)
+    return
+  }
   stats.pyramid.wins++
   bonus.value = timeBonus(seconds.value)
   recordBest('pyramid', level.value, total.value)
@@ -160,6 +180,7 @@ function win() {
 }
 
 function newGame() {
+  if (auto) runner.stop()
   stopClock()
   window.clearTimeout(stuckTimer)
   menuOpen.value = false
@@ -177,7 +198,23 @@ function newGame() {
   dealKey.value++
 }
 
-const canSave = computed(() => !state.value.won && !ended.value && state.value.moves > 0)
+const canSave = computed(() => !auto && !state.value.won && !ended.value && state.value.moves > 0)
+
+// ── 觀賞電腦玩：暫停／繼續、上一步（退一步並暫停，不扣分；繼續時照原本那一步走） ──
+const runner = useAutoRunner(ap, () => {
+  if (state.value.won) return false
+  const a = ap.take(() => autoPlan[autoAt++])
+  if (!a) return false
+  act(a)
+  return !state.value.won
+})
+function autoBack() {
+  if (!history.length || state.value.won || !ap.back()) return
+  runner.stop()
+  state.value = history.pop()!
+  canUndo.value = history.length > 0
+  playSound('tap')
+}
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, history: history.slice(-40), seconds: seconds.value }
@@ -199,7 +236,7 @@ const total = computed(() => scoreOf(state.value) + bonus.value)
 
 <template>
   <section class="game">
-    <PyramidTable :state="state" :deal-key="dealKey" :interactive="!state.won && !ended" @action="act" @invalid="invalid" @ready="onReady">
+    <PyramidTable :state="state" :deal-key="dealKey" :interactive="!auto && !state.won && !ended" @action="act" @invalid="invalid" @ready="onReady">
       <template #default="{ layout: L }">
         <div class="hud" :style="{ left: `${L.hud.x}px`, top: `${L.hud.y}px`, width: `${L.hud.w}px` }">
           <div class="score-box">
@@ -212,7 +249,8 @@ const total = computed(() => scoreOf(state.value) + bonus.value)
             <div><dt class="t-label">{{ T.left }}</dt><dd class="t-slab">{{ PYRAMID - taken }}</dd></div>
             <div><dt class="t-label">{{ T.redeal }}</dt><dd class="t-slab">{{ T.redealLeft(state.recyclesLeft) }}</dd></div>
           </dl>
-          <Btn v-if="!reviewing" size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ S.solitaire.undo }}<small class="cost">−{{ UNDO_PENALTY }}</small></Btn>
+          <WatchBar v-if="auto && !reviewing && !state.won" compact :paused="ap.paused.value" :can-back="ready && canUndo" @toggle="runner.toggle" @back="autoBack" />
+          <Btn v-else-if="!reviewing" size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ S.solitaire.undo }}<small class="cost">−{{ UNDO_PENALTY }}</small></Btn>
           <!-- 結算視窗關掉（點背景或「查看棋盤」）之後：看結果、再來一局、離開對局 -->
           <div v-if="reviewing" class="after">
             <Btn class="rise" tone="ink" size="sm" arrow block @click="resultOpen = true">{{ S.common.showResult }}</Btn>

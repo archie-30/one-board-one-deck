@@ -39,3 +39,22 @@ describe('蜘蛛接龍：保證解得開的發牌', () => {
     expect(s.won).toBe(true)
   })
 })
+
+describe('蜘蛛接龍：觀賞電腦玩的牌局', () => {
+  it('每一副照附的解法都走得到過關', async () => {
+    const { SPIDER_AUTO_DEALS } = await import('@/data/spiderAutoDeals')
+    const { fromAutoBank } = await import('./autoBank')
+    for (const suits of [2, 4] as const) {
+      expect(SPIDER_AUTO_DEALS[suits].length).toBeGreaterThanOrEqual(10)
+      for (const entry of SPIDER_AUTO_DEALS[suits]) {
+        let { state: s } = fromAutoBank(entry, suits)
+        for (const a of fromAutoBank(entry, suits).path) {
+          const r = applySpider(s, a)
+          expect(r.ok).toBe(true)
+          if (r.ok) s = r.state
+        }
+        expect(s.won).toBe(true)
+      }
+    }
+  })
+})

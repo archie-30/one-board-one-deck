@@ -10,6 +10,7 @@ import { pathMs } from './hop'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
+import { isAuto, useAutoplay } from '@/core/autoplay'
 import { joinLiveMatch, matchPlayers, sendAct, watchSeats } from '@/core/onlineMatch'
 import { opponentById, pickOpponents, type Opponent } from '@/core/opponents'
 import { myLook } from '@/core/profile'
@@ -31,6 +32,7 @@ import RematchBtn from '@/ui/RematchBtn.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import WatchBar from '@/ui/WatchBar.vue'
 import Board3D from '@/ui/Board3D.vue'
 import StarBoard from './StarBoard.vue'
 
@@ -49,6 +51,9 @@ const saved = (props.resume ?? null) as Saved | null
 /** 連線對局：伺服器當裁判；沒有就是一般的單人對電腦 */
 const net = saved ? null : joinLiveMatch('starcheckers')
 const watching = !!net && net.seat < 0
+/** 觀賞電腦對戰：三個座位都是電腦（下面那位是 cpu[2]），右下角換成暫停／上一步／速度 */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
 /** 自己是幾號座位（棋盤轉到自己在下面；觀戰時從 0 號看） */
 const me = net ? Math.max(0, net.seat) : 0
 const rules = net ? { ...props.options, ...net.opts } : props.options
@@ -66,13 +71,15 @@ function firstSeat() {
 const state = shallowRef<StarState>(net ? (net.start as StarState) : saved ? saved.state : createStar(opts, firstSeat()))
 /** 每個座位（自己的視角：0 自己、1 左上、2 右上）是誰 */
 const players = ref<Opponent[]>(net ? matchPlayers(net) : [])
-const cpu = ref<Opponent[]>(net ? [] : saved ? saved.opponents.map(opponentById) : pickOpponents(2))
+const cpu = ref<Opponent[]>(net ? [] : saved ? saved.opponents.map(opponentById) : pickOpponents(auto ? 3 : 2))
+/** 自己的視角第 l 位的電腦（觀賞時下面那位是 cpu[2]） */
+const cpuAt = (l: number) => cpu.value[l === 0 ? 2 : l - 1]
 if (net) watchSeats(net, (ps) => (players.value = ps))
 /** 伺服器座位 → 自己的視角 */
 const local = (seat: number) => (seat - me + 3) % 3
-const nameOf = (seat: number) => (local(seat) === 0 && !watching ? S.common.you : net ? players.value[local(seat)].name : cpu.value[local(seat) - 1].name)
-const lookOf = (seat: number) => (local(seat) === 0 && !watching ? myLook() : net ? players.value[local(seat)].look : cpu.value[local(seat) - 1].look)
-const tagOf = (seat: number) => (net ? players.value[local(seat)].tag : local(seat) === 0 ? '' : cpu.value[local(seat) - 1].tag)
+const nameOf = (seat: number) => (local(seat) === 0 && !watching && !auto ? S.common.you : net ? players.value[local(seat)].name : cpuAt(local(seat)).name)
+const lookOf = (seat: number) => (local(seat) === 0 && !watching && !auto ? myLook() : net ? players.value[local(seat)].look : cpuAt(local(seat)).look)
+const tagOf = (seat: number) => (net ? players.value[local(seat)].tag : local(seat) === 0 && !auto ? '' : cpuAt(local(seat)).tag)
 const seatAt = (l: number) => (me + l) % 3
 const grace = useGrace(props.options, state, () => state.value.turn === me)
 
@@ -114,10 +121,14 @@ const rewind = ref<{ key: number; paths: number[][] } | null>(null)
 /** 每一步之前的局面、誰走的、走了哪裡（悔棋倒帶用） */
 const hist: { state: StarState; seat: number; path: number[] | null }[] = []
 const timers = new Set<number>()
+/** 觀賞：每一步走之前的局面（上一步用） */
+const autoPrev: StarState[] = []
+/** 觀賞：電腦正在等著走下一步 */
+let autoWaiting = false
 const later = (fn: () => void, ms: number) => {
   const id = window.setTimeout(() => {
     timers.delete(id)
-    if (menuOpen.value && !net) later(fn, 250)
+    if ((menuOpen.value && !net) || ap.paused.value) later(fn, 250)
     else fn()
   }, ms)
   timers.add(id)
@@ -127,7 +138,7 @@ onBeforeUnmount(() => {
   if (net) net.onEvent = net.onReject = null
 })
 
-const myTurn = computed(() => !watching && phase.value === 'playing' && !thinking.value && !rewinding.value && !sending.value && state.value.turn === me && !state.value.over)
+const myTurn = computed(() => !watching && !auto && phase.value === 'playing' && !thinking.value && !rewinding.value && !sending.value && state.value.turn === me && !state.value.over)
 const targets = computed(() => {
   if (!myTurn.value) return []
   if (moving.value) return nextHops(state.value, moving.value)
@@ -145,12 +156,13 @@ const status = computed(() => {
 function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
-  if (state.value.turn === me && !watching) return T.yourTurn
+  if (auto && ap.paused.value) return S.autoplay.paused
+  if (state.value.turn === me && !watching && !auto) return T.yourTurn
   return T.cpuTurn(nameOf(state.value.turn))
 }
 const resultTitle = computed(() => {
   const first = state.value.out[0]
-  if (watching) return T.watchFirst(nameOf(first))
+  if (watching || auto) return first === undefined ? '' : T.watchFirst(nameOf(first))
   return first === me ? T.win : T.place(placeOf(me) || 3)
 })
 
@@ -173,6 +185,7 @@ function commit(path: number[], seat: number, animate = true): boolean {
     return false
   }
   hist.push({ state: before, seat, path })
+  if (auto) autoPrev.push(before)
   if (seat === me) acted.value = true
   last.value = path
   state.value = r.state
@@ -190,15 +203,15 @@ function afterMove(before: StarState) {
   for (const seat of s.out.slice(before.out.length)) {
     if (s.over && !s.out.slice(0, 2).includes(seat)) continue
     flash(seat, 'happy', 1800)
-    message.value = seat === me && !watching ? T.youArrived(s.out.indexOf(seat) + 1) : T.arrived(nameOf(seat), s.out.indexOf(seat) + 1)
+    message.value = seat === me && !watching && !auto ? T.youArrived(s.out.indexOf(seat) + 1) : T.arrived(nameOf(seat), s.out.indexOf(seat) + 1)
   }
   if (s.over) return finish()
   // 單人：自己到齊、拿到名次了就不用看電腦下完，直接結算（另外兩個照還差多遠排名次）
-  if (!net && !watching && s.out.slice(before.out.length).includes(me)) {
+  if (!net && !watching && !auto && s.out.slice(before.out.length).includes(me)) {
     later(settleNow, 1600 + pathMs(last.value ?? [], true))
     return
   }
-  if (!net) later(nextTurn, 500 + pathMs(last.value ?? [], s.turn === me))
+  if (!net) later(nextTurn, 500 + pathMs(last.value ?? [], s.turn === me && !auto))
 }
 /** 直接結算：還沒到齊的照還差多遠排名次，認輸的排最後 */
 function settleNow() {
@@ -214,25 +227,32 @@ function settleNow() {
 function nextTurn() {
   const s = state.value
   if (s.over || phase.value !== 'playing') return
-  if (s.turn === me) return
+  if (s.turn === me && !auto) return
+  if (auto && autoWaiting) return
   thinking.value = true
   const l = local(s.turn)
   moods.value[l] = 'think'
-  const opp = cpu.value[l - 1]
+  const opp = cpuAt(l)
   const st = starAt(opp.persona.chess, level)
   // 你到齊之後：電腦下快一點
-  const fast = s.out.includes(me) ? 0.45 : 1
+  const fast = s.out.includes(me) && !auto ? 0.45 : 1
+  const think = (700 + extraThink(level) * 0.6 + Math.random() * 500) * fast
+  autoWaiting = auto
   later(
     () => {
+      autoWaiting = false
       thinking.value = false
       if (moods.value[l] === 'think') moods.value[l] = 'idle'
       const seat = state.value.turn
-      let m
-      ;[m, rng] = chooseStarMove(state.value, st, rng)
+      const m = ap.take(() => {
+        let x
+        ;[x, rng] = chooseStarMove(state.value, st, rng)
+        return x
+      })
       if (m) commit(m.path, seat)
       else timeoutTurn()
     },
-    (700 + extraThink(level) * 0.6 + Math.random() * 500) * fast,
+    auto ? ap.pace(think) : think,
   )
 }
 /** 這一步跳過（時間到；電腦沒步可走） */
@@ -241,6 +261,7 @@ function timeoutTurn() {
   const r = applyStar(before, { type: 'timeout' })
   if (!r.ok) return
   hist.push({ state: before, seat: before.turn, path: null })
+  if (auto) autoPrev.push(before)
   state.value = r.state
   afterMove(before)
 }
@@ -259,7 +280,7 @@ function finish() {
   phase.value = 'over'
   const s = state.value
   const place = s.out.indexOf(me) + 1
-  if (!watching) {
+  if (!watching && !auto) {
     record.games++
     if (place === 1) record.firsts++
     // 表現：第一名看贏多少（第二名還差多遠）；沒拿第一看自己走了多遠
@@ -268,7 +289,7 @@ function finish() {
   }
   s.out.forEach((seat, k) => (moods.value[local(seat)] = k === 0 ? 'happy' : k === 2 ? 'sad' : 'idle'))
   later(() => {
-    playSound(place === 1 && !watching ? 'win' : place === 2 ? 'draw' : 'lose')
+    playSound(auto ? 'win' : place === 1 && !watching ? 'win' : place === 2 ? 'draw' : 'lose')
     resultOpen.value = true
   }, 900)
 }
@@ -279,7 +300,9 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   resignOpen.value = false
-  cpu.value = pickOpponents(2)
+  cpu.value = pickOpponents(auto ? 3 : 2)
+  ap.reset()
+  autoPrev.length = 0
   state.value = createStar(opts, firstSeat())
   hist.length = 0
   last.value = null
@@ -290,7 +313,7 @@ function restart() {
   undoUsed.value = false
   acted.value = false
   phase.value = 'playing'
-  message.value = state.value.turn === me ? '' : T.cpuTurn(nameOf(state.value.turn))
+  message.value = state.value.turn === me || auto ? '' : T.cpuTurn(nameOf(state.value.turn))
   nextTurn()
 }
 
@@ -388,7 +411,10 @@ function undo() {
 }
 /** 退回到 seat 上一手之前（中間別人走的一起退；彈珠沿原路跳回去） */
 function revertSeat(seat: number) {
-  const k = hist.map((h) => h.seat).lastIndexOf(seat)
+  revertAt(hist.map((h) => h.seat).lastIndexOf(seat))
+}
+/** 退回到第 k 步之前 */
+function revertAt(k: number) {
   if (k < 0) return
   moving.value = null
   const target = hist[k].state
@@ -504,7 +530,7 @@ function pump() {
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !net && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !net && !auto && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, opponents: cpu.value.map((o) => o.id), rng, undoUsed: undoUsed.value }
@@ -518,12 +544,40 @@ defineExpose({ pause: () => phase.value === 'playing' && !resultOpen.value && (m
 // 開局
 if (net) later(pump, 600)
 else later(nextTurn, saved ? 500 : 700)
+
+// ── 觀賞電腦對戰：暫停／繼續、上一步（退一步並暫停；繼續時照原本那一步走） ──
+let autoStalled = false
+function autoToggle() {
+  ap.paused.value = !ap.paused.value
+  if (!ap.paused.value && phase.value === 'playing' && !autoWaiting && autoStalled) {
+    autoStalled = false
+    nextTurn()
+  }
+}
+const autoCanBack = computed(() => {
+  void state.value
+  return auto && autoPrev.length > 0 && !rewinding.value
+})
+function autoBack() {
+  if (!autoCanBack.value || !ap.back()) return
+  timers.forEach((t) => window.clearTimeout(t))
+  timers.clear()
+  autoWaiting = false
+  autoStalled = true
+  thinking.value = false
+  if (phase.value === 'over') {
+    phase.value = 'playing'
+    resultOpen.value = false
+  }
+  autoPrev.pop()
+  revertAt(hist.length - 1)
+}
 const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
 </script>
 
 <template>
   <section class="gm">
-    <TurnGlow v-for="l in [0, 1, 2]" :key="`g${l}`" :me="l === 0" :side="(['bottom', 'left', 'right'] as const)[l]" :on="phase === 'playing' && local(state.turn) === l" />
+    <TurnGlow v-for="l in [0, 1, 2]" :key="`g${l}`" :me="l === 0 && !auto" :side="(['bottom', 'left', 'right'] as const)[l]" :on="phase === 'playing' && local(state.turn) === l" />
     <TurnTimer v-if="timed" :side="side(state.turn)" :active="phase === 'playing' && !(grace && state.turn === me)" :paused="!net && menuOpen" :seconds="TURN_SECONDS.checkers" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
@@ -571,6 +625,7 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
           </div>
         </template>
         <!-- 一步一步跳：走到一半時右下角是「結束」＋「取消移動」 -->
+        <WatchBar v-else-if="auto" :paused="ap.paused.value" :can-back="autoCanBack" @toggle="autoToggle" @back="autoBack" />
         <template v-else-if="moving && !watching">
           <Btn class="pop" tone="red" size="lg" icon="check" block :disabled="moving.length < 2 || sending" @click="endMove">{{ T.endMove }}</Btn>
           <Btn class="mt-[0.5rem] pop" size="sm" icon="back" block :disabled="sending" @click="cancelMove">{{ T.cancelMove }}</Btn>

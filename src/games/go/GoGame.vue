@@ -8,6 +8,7 @@ import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { opponentById, pickOpponents } from '@/core/opponents'
 import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
+import { isAuto, useAutoplay } from '@/core/autoplay'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
@@ -34,6 +35,7 @@ import { TURN_SECONDS } from '@/data/timer'
 import IconBtn from '@/ui/IconBtn.vue'
 import RpsDuel from '@/ui/RpsDuel.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import WatchBar from '@/ui/WatchBar.vue'
 import Board3D from '@/ui/Board3D.vue'
 import GoBoard from './GoBoard.vue'
 
@@ -68,6 +70,16 @@ const bn = props.resume
 const watching = !!bn?.watching
 /** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
 const hot = isHot(props.options)
+/** 觀賞電腦對戰：兩邊都是電腦（左邊那位坐在原本玩家的位置），右下角換成暫停／上一步／速度 */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+const leftCpu = auto ? pickOpponents(1)[0] : null
+/** 右邊的電腦（觀賞時不跟左邊那位重複） */
+function pickRight() {
+  if (!leftCpu) return pickOpponents(1)[0]
+  const [a, b] = pickOpponents(2)
+  return a.id === leftCpu.id ? b : a
+}
 /** 同機雙打的兩套面板（左邊玩家 1 正著、右邊玩家 2 倒過來）：狀態＋按鈕同一段畫面放兩份 */
 const Pane = createReusable()
 /** 這一套面板（0＝玩家 1、1＝玩家 2）現在輪到它（輪到才按得到走棋的按鈕）；平常只有右邊一套，永遠算 */
@@ -77,8 +89,8 @@ function openMenu(face: 0 | 1) {
   hotFace.value = face
   menuOpen.value = true
 }
-const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
-const meLook = () => (bn?.watching ? bn.left.look : myLook())
+const meName = bn?.watching ? bn.left.name : leftCpu ? leftCpu.name : hot ? S.hotseat.p1 : S.common.you
+const meLook = () => (bn?.watching ? bn.left.look : leftCpu ? leftCpu.look : myLook())
 
 /** 規則設定：連線時照房主的 */
 const rules = bn ? { ...props.options, ...bn.net.opts } : props.options
@@ -89,7 +101,7 @@ const size = (Number(rules.size) || 19) as GoSize
 
 const state = ref<GoState>(createGo({ size }))
 const human = ref<Color>(1)
-const opponent = ref(bn ? bn.opponent : (hot ? hotOpponent() : pickOpponents(1)[0]))
+const opponent = ref(bn ? bn.opponent : (hot ? hotOpponent() : pickRight()))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'counting' | 'scoring' | 'over'>('rps')
@@ -114,11 +126,15 @@ let rng = seedRng(Date.now())
 const undoFrom = shallowRef<GoState | null>(null)
 const undoUsed = ref(false)
 const timers = new Set<number>()
+/** 觀賞：每一步電腦走之前的局面（上一步用） */
+const autoPrev: (typeof state.value)[] = []
+/** 觀賞：電腦正在等著走下一步 */
+let autoWaiting = false
 const later = (fn: () => void, ms: number) => {
   const id = window.setTimeout(() => {
     timers.delete(id)
     // 暫停中（選單打開）：電腦也停下來，等繼續再走
-    if (menuOpen.value && !bn) later(fn, 250)
+    if ((menuOpen.value && !bn) || ap.paused.value) later(fn, 250)
     else fn()
   }, ms)
   timers.add(id)
@@ -129,11 +145,11 @@ onBeforeUnmount(() => {
 })
 
 const ai = computed<Color>(() => other(human.value))
-const myTurn = computed(() => !watching && phase.value === 'playing' && !flying.value && (hot || state.value.turn === human.value))
+const myTurn = computed(() => !watching && !auto && phase.value === 'playing' && !flying.value && (hot || state.value.turn === human.value))
 /** 這一步是誰下的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
 const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
 const score = computed(() => scoreGo(state.value, dead.value))
-const resultTitle = computed(() => (score.value.winner === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (score.value.winner === human.value ? (watching || hot || auto ? S.online.watchWin(meName) : T.win) : watching || hot || auto ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const colorName = (c: Color) => (c === 1 ? T.black : T.white)
 const status = computed(() => {
   const t = statusText()
@@ -144,6 +160,7 @@ function statusText() {
   if (phase.value === 'counting') return T.bothPassed
   if (phase.value === 'scoring' || phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (auto) return ap.paused.value ? S.autoplay.paused : T.cpuTurn(state.value.turn === human.value ? meName : opponent.value.name)
   if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   return state.value.turn === human.value ? (watching ? T.cpuTurn(meName) : T.yourTurn) : T.cpuTurn(opponent.value.name)
 }
@@ -197,13 +214,15 @@ function fly(who: 0 | 1, index: number, black: boolean, back = false): Promise<v
 
 // ── 流程 ──
 function startAfterRps(playerWins: boolean) {
+  ap.reset()
+  autoPrev.length = 0
   human.value = playerWins ? 1 : 2
   state.value = createGo({ size })
   undoFrom.value = null
   undoUsed.value = false
   phase.value = 'playing'
   if (bn) return bn.next()
-  if (!playerWins) scheduleCpu()
+  if (!playerWins || auto) scheduleCpu()
 }
 
 function restart() {
@@ -214,7 +233,7 @@ function restart() {
   menuOpen.value = false
   resultOpen.value = false
   resignOpen.value = false
-  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
+  opponent.value = (hot ? hotOpponent() : pickRight())
   state.value = createGo({ size })
   preview.value = -1
   message.value = ''
@@ -224,7 +243,7 @@ function restart() {
   undoFrom.value = null
   undoUsed.value = false
   phase.value = 'rps'
-  if (hot) startAfterRps(Math.random() < 0.5)
+  if (hot || auto) startAfterRps(Math.random() < 0.5)
 }
 
 async function act(action: GoAction, who: 0 | 1) {
@@ -244,6 +263,7 @@ async function act(action: GoAction, who: 0 | 1) {
   const before = state.value
   const r = applyGo(state.value, action)
   if (!r.ok) return
+  if (auto) autoPrev.push(before)
   revived.value = null
   if ((who === 0 || hot) && action.type !== 'resign') undoFrom.value = before
   state.value = r.state
@@ -263,7 +283,7 @@ async function act(action: GoAction, who: 0 | 1) {
     message.value = T.passed(who === 0 ? meName : opponent.value.name)
   }
   if (r.state.phase === 'over') return endGame()
-  if (r.state.turn === ai.value && !bn) scheduleCpu()
+  if ((r.state.turn === ai.value || auto) && !bn) scheduleCpu()
   else moods.value = ['idle', 'idle']
 }
 
@@ -281,15 +301,27 @@ function flash(who: 0 | 1, mood: Mood) {
 }
 
 function scheduleCpu() {
-  if (hot) return
-  moods.value = [moods.value[0], 'think']
-  const st = goAt(opponent.value.persona.go, level, opponent.value.id)
-  later(() => {
-    let a: GoAction
-    ;[a, rng] = chooseGoMove(state.value, st, rng)
-    moods.value = [moods.value[0], 'idle']
-    void act(a, 1)
-  }, 650 + st.skill * 500 + extraThink(level) + Math.random() * 500)
+  if (hot || (auto && autoWaiting)) return
+  /** 觀賞時輪到左邊那位電腦 */
+  const left = auto && state.value.turn === human.value
+  const cpu = left ? leftCpu! : opponent.value
+  moods.value = left ? ['think', moods.value[1]] : [moods.value[0], 'think']
+  const st = goAt(cpu.persona.go, level, cpu.id)
+  const think = 650 + st.skill * 500 + extraThink(level) + Math.random() * 500
+  autoWaiting = auto
+  later(
+    () => {
+      autoWaiting = false
+      const a = ap.take(() => {
+        let x: GoAction
+        ;[x, rng] = chooseGoMove(state.value, st, rng)
+        return x
+      })
+      moods.value = ['idle', 'idle']
+      void act(a, left ? 0 : 1)
+    },
+    auto ? ap.pace(think) : think,
+  )
 }
 
 function endGame() {
@@ -302,6 +334,8 @@ function endGame() {
     ;[dead.value, rng] = estimateDead(state.value, rng)
     aiDead.value = dead.value
     disputed.value = false
+    // 觀賞：照電腦判斷的死活直接結算
+    if (auto) return finish()
     phase.value = 'scoring'
   }, 450)
 }
@@ -344,14 +378,14 @@ function finish() {
   message.value = ''
   phase.value = 'over'
   const win = score.value.winner === human.value
-  if (watching || hot) void 0 // 觀戰不記戰績
+  if (watching || hot || auto) void 0 // 觀戰不記戰績
   else if (win) stats.go.wins++
   else stats.go.losses++
   // 表現：贏或輸幾目（輸 40 目以上＝0）
   const m = score.value.margin
-  if (!watching && !hot) recordResult('go', level, win ? 'w' : 'l', win ? m / 40 : 1 - m / 40)
+  if (!watching && !hot && !auto) recordResult('go', level, win ? 'w' : 'l', win ? m / 40 : 1 - m / 40)
   moods.value = win ? ['happy', 'sad'] : ['sad', 'happy']
-  playSound(win || hot ? 'win' : 'lose')
+  playSound(win || hot || auto ? 'win' : 'lose')
   later(() => (resultOpen.value = true), 500)
 }
 
@@ -475,7 +509,7 @@ if (bn) watch(bn.undoRefused, () => (message.value = S.common.undoRefused(oppone
 // ── 保存進度並退出／讀回存檔 ──
 /** 玩家自己有沒有動過（還沒動過就離開：不必按兩次、也不需要存檔） */
 const acted = ref(!!props.resume)
-const canSave = computed(() => !bn && !hot && (phase.value === 'playing' || phase.value === 'scoring') && acted.value)
+const canSave = computed(() => !bn && !hot && !auto && (phase.value === 'playing' || phase.value === 'scoring') && acted.value)
 /** 目前的進度（可以存檔時才有；還沒動過、已經結束就是 null） */
 function snapshot(): Saved | null {
   if (!canSave.value) return null
@@ -502,7 +536,36 @@ if (props.resume) {
   if (d.phase === 'playing' && state.value.turn === ai.value) scheduleCpu()
 }
 // 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
-if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
+if (hot || auto) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
+
+// ── 觀賞電腦對戰：暫停／繼續、上一步（退一步並暫停；繼續時照原本那一步走） ──
+function autoToggle() {
+  ap.paused.value = !ap.paused.value
+  if (!ap.paused.value && phase.value === 'playing' && !autoWaiting && autoStalled) {
+    autoStalled = false
+    scheduleCpu()
+  }
+}
+/** 退回上一步之後還沒排下一步（繼續時要自己排） */
+let autoStalled = false
+const autoCanBack = computed(() => {
+  void state.value
+  return auto && autoPrev.length > 0 && !flying.value && phase.value !== 'counting'
+})
+function autoBack() {
+  if (!autoCanBack.value || !ap.back()) return
+  timers.forEach((t) => window.clearTimeout(t))
+  timers.clear()
+  autoWaiting = false
+  autoStalled = true
+  dead.value = []
+  if (phase.value === 'over') {
+    phase.value = 'playing'
+    resultOpen.value = false
+  }
+  const prev = autoPrev.pop()!
+  void revert(prev)
+}
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
 // 虛手要按兩次：第一次按下變成「再按一次虛手」，2.5 秒內再按才真的虛手
 const passArmed = ref(false)
@@ -577,7 +640,7 @@ const resultLine = computed(() => {
 <template>
   <section ref="sectionEl" class="gm" :class="{ 'hot-room': hot, 'hot-face': hot && hotFlip }">
     <!-- 輪到誰：那個人那一側淡淡亮起 -->
-    <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
+    <TurnGlow side="left" :me="!auto" :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !flying && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
@@ -640,6 +703,7 @@ const resultLine = computed(() => {
             </div>
           </template>
           <!-- 對局中：落子（大）→ 虛手 → 悔棋、認輸並排（跟步步為營、點格棋一樣，都在右邊這一欄、同一個寬度） -->
+          <WatchBar v-else-if="auto" :paused="ap.paused.value" :can-back="autoCanBack" @toggle="autoToggle" @back="autoBack" />
           <template v-else-if="!watching">
             <Btn tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
             <Btn class="mt-[0.6rem]" size="sm" block :tone="passArmed && mineAt(pane) ? 'yellow' : 'plain'" :disabled="!myTurn || !mineAt(pane) || !!bn?.sending.value" @click="pass">{{ passArmed && mineAt(pane) ? T.passConfirm : T.pass }}</Btn>
@@ -660,7 +724,7 @@ const resultLine = computed(() => {
 
     <div ref="flier" class="flier"><svg viewBox="-12 -12 26 26"><Stone :cx="0" :cy="0" :r="10" :black="flierBlack" /></svg></div>
 
-    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && !auto && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" :can-save="canSave" @save-exit="saveAndExit" />
     <Dialog :open="resignOpen" :title="T.resignAsk" :label="game.name" @close="resignOpen = false">
       <template #actions>

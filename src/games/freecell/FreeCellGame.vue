@@ -4,6 +4,7 @@
 import { checkDeadEnd } from '@/core/deadEnd'
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
+import { isAuto, useAutoplay, useAutoRunner } from '@/core/autoplay'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { seedRng } from '@/engine/common/rng'
@@ -16,6 +17,8 @@ import CursorGlow from '@/ui/CursorGlow.vue'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import FreeCellTable from './FreeCellTable.vue'
+import { solveFreeCell } from '@/engine/freecell/solver'
+import WatchBar from '@/ui/WatchBar.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -28,9 +31,24 @@ interface Saved {
 const saved = (props.resume ?? null) as Saved | null
 const T = S.freecell
 
+/** 觀賞電腦玩：電腦照解法一步步玩（發牌時就算好；這一副電腦解不開就換一副） */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+let autoPlan: FreeCellAction[] = []
+let autoAt = 0
 function fresh(): FreeCellState {
-  const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
-  return dealFreeCell(seedRng(seed))[0]
+  for (let tries = 0; ; tries++) {
+    const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
+    const s = dealFreeCell(seedRng(seed))[0]
+    if (!auto) return s
+    const p = solveFreeCell(s)
+    if (p || tries >= 5) {
+      autoPlan = p ?? []
+      autoAt = 0
+      ap.reset()
+      return s
+    }
+  }
 }
 
 const finishing = ref(false)
@@ -93,7 +111,7 @@ function commit(next: FreeCellState) {
   canUndo.value = true
   state.value = next
   startClock()
-  if (!counted) {
+  if (!counted && !auto) {
     counted = true
     stats.freecell.played++
   }
@@ -113,7 +131,7 @@ function checkStuck() {
   window.clearTimeout(stuckTimer)
   stuck.value = false
   const s = state.value
-  if (s.won) return
+  if (s.won || auto) return
   if (isStuck(s)) {
     stuckTimer = window.setTimeout(() => (stuck.value = true), 700)
     return
@@ -126,6 +144,7 @@ function checkStuck() {
 function onReady() {
   ready.value = true
   checkStuck()
+  if (auto) runner.start()
 }
 function settleStuck() {
   if (!stuck.value || ended.value) return
@@ -174,6 +193,12 @@ function autoFinish() {
 function win() {
   stopClock()
   const m = state.value.moves
+  if (auto) {
+    // 觀賞：不記戰績
+    playSound('win')
+    window.setTimeout(() => (resultOpen.value = true), 900)
+    return
+  }
   stats.freecell.wins++
   record.value = !stats.freecell.fewest || m < stats.freecell.fewest
   if (record.value) stats.freecell.fewest = m
@@ -184,6 +209,7 @@ function win() {
 }
 
 function newGame() {
+  if (auto) runner.stop()
   stopClock()
   window.clearTimeout(finishTimer)
   window.clearTimeout(stuckTimer)
@@ -203,7 +229,7 @@ function newGame() {
   dealKey.value++
 }
 
-const canSave = computed(() => !state.value.won && !ended.value && !finishing.value && state.value.moves > 0)
+const canSave = computed(() => !auto && !state.value.won && !ended.value && !finishing.value && state.value.moves > 0)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, history: history.slice(-40), seconds: seconds.value }
@@ -216,11 +242,27 @@ defineExpose({ pause: () => !state.value.won && !ended.value && !resultOpen.valu
 if (saved && saved.state.moves > 0) startClock()
 
 const collected = computed(() => state.value.foundations.flat().length)
+
+// ── 觀賞電腦玩：暫停／繼續、上一步（退一步並暫停；繼續時照原本那一步走） ──
+const runner = useAutoRunner(ap, () => {
+  if (state.value.won) return false
+  const a = ap.take(() => autoPlan[autoAt++])
+  if (!a) return false
+  act(a)
+  return !state.value.won
+})
+function autoBack() {
+  if (!history.length || state.value.won || !ap.back()) return
+  runner.stop()
+  state.value = history.pop()!
+  canUndo.value = history.length > 0
+  playSound('tap')
+}
 </script>
 
 <template>
   <section class="game">
-    <FreeCellTable :state="state" :deal-key="dealKey" :interactive="!finishing && !state.won && !ended" @action="act" @invalid="onInvalid" @ready="onReady">
+    <FreeCellTable :state="state" :deal-key="dealKey" :interactive="!auto && !finishing && !state.won && !ended" @action="act" @invalid="onInvalid" @ready="onReady">
       <template #default="{ layout: L }">
         <div class="hud" :style="{ left: `${L.hud.x}px`, top: `${L.hud.y}px`, width: `${L.hud.w}px` }">
           <div class="score-box">
@@ -231,7 +273,8 @@ const collected = computed(() => state.value.foundations.flat().length)
             <div><dt class="t-label">{{ S.solitaire.time }}</dt><dd class="t-slab">{{ clock }}</dd></div>
             <div><dt class="t-label">{{ T.collected }}</dt><dd class="t-slab">{{ collected }}</dd></div>
           </dl>
-          <template v-if="!reviewing">
+          <WatchBar v-if="auto && !reviewing && !state.won" compact :paused="ap.paused.value" :can-back="ready && canUndo" @toggle="runner.toggle" @back="autoBack" />
+          <template v-else-if="!reviewing">
           <Btn v-if="plan || finishing" class="pop" tone="yellow" size="sm" block :disabled="finishing || !ready" @click="autoFinish">{{ S.solitaire.autoFinish }}</Btn>
           <Btn v-else size="sm" block :disabled="!ready || !canUndo || state.won || ended" @click="undo">{{ S.solitaire.undo }}<small class="cost">{{ T.undoTag }}</small></Btn>
           </template>

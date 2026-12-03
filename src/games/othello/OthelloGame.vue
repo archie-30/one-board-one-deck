@@ -8,6 +8,7 @@ import { useGrace } from '@/core/grace'
 import { reducedMotion } from '@/core/motion'
 import { opponentById, pickOpponents } from '@/core/opponents'
 import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
+import { isAuto, useAutoplay } from '@/core/autoplay'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
 import { watchSeats } from '@/core/onlineMatch'
@@ -33,6 +34,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import UndoBtn from '@/ui/UndoBtn.vue'
+import WatchBar from '@/ui/WatchBar.vue'
 import Board3D from '@/ui/Board3D.vue'
 import OthelloBoard from './OthelloBoard.vue'
 
@@ -62,6 +64,16 @@ const bn = props.resume
 const watching = !!bn?.watching
 /** 同機雙打：兩邊都是真人，輪流用這台裝置下（不猜拳、沒有電腦、不記戰績、不存進度、沒有 3D） */
 const hot = isHot(props.options)
+/** 觀賞電腦對戰：兩邊都是電腦（左邊那位坐在原本玩家的位置），右下角換成暫停／上一步／速度 */
+const auto = isAuto(props.options)
+const ap = useAutoplay()
+const leftCpu = auto ? pickOpponents(1)[0] : null
+/** 右邊的電腦（觀賞時不跟左邊那位重複） */
+function pickRight() {
+  if (!leftCpu) return pickOpponents(1)[0]
+  const [a, b] = pickOpponents(2)
+  return a.id === leftCpu.id ? b : a
+}
 /** 同機雙打的兩套面板（左邊玩家 1 正著、右邊玩家 2 倒過來）：狀態＋按鈕同一段畫面放兩份 */
 const Pane = createReusable()
 /** 這一套面板（0＝玩家 1、1＝玩家 2）現在輪到它（輪到才按得到走棋的按鈕）；平常只有右邊一套，永遠算 */
@@ -71,8 +83,8 @@ function openMenu(face: 0 | 1) {
   hotFace.value = face
   menuOpen.value = true
 }
-const meName = bn?.watching ? bn.left.name : hot ? S.hotseat.p1 : S.common.you
-const meLook = () => (bn?.watching ? bn.left.look : myLook())
+const meName = bn?.watching ? bn.left.name : leftCpu ? leftCpu.name : hot ? S.hotseat.p1 : S.common.you
+const meLook = () => (bn?.watching ? bn.left.look : leftCpu ? leftCpu.look : myLook())
 
 /** 規則設定：連線時照房主的 */
 const rules = bn ? { ...props.options, ...bn.net.opts } : props.options
@@ -83,7 +95,7 @@ const T = S.othello
 
 const state = ref<OthelloState>(createOthello())
 const human = ref<Player>(1)
-const opponent = ref(bn ? bn.opponent : (hot ? hotOpponent() : pickOpponents(1)[0]))
+const opponent = ref(bn ? bn.opponent : (hot ? hotOpponent() : pickRight()))
 // 連線：對手離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
 if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'playing' | 'over'>('rps')
@@ -101,11 +113,15 @@ const undoFlip = ref<number[] | null>(null)
 const undoTick = ref(0)
 let rng = seedRng(Date.now())
 const timers = new Set<number>()
+/** 觀賞：每一步電腦走之前的局面（上一步用） */
+const autoPrev: (typeof state.value)[] = []
+/** 觀賞：電腦正在等著走下一步 */
+let autoWaiting = false
 const later = (fn: () => void, ms: number) => {
   const id = window.setTimeout(() => {
     timers.delete(id)
     // 暫停中（選單打開）：電腦也停下來，等繼續再走
-    if (menuOpen.value && !bn) later(fn, 250)
+    if ((menuOpen.value && !bn) || ap.paused.value) later(fn, 250)
     else fn()
   }, ms)
   timers.add(id)
@@ -116,14 +132,14 @@ onBeforeUnmount(() => {
 })
 
 const ai = computed<Player>(() => (human.value === 1 ? 2 : 1))
-const myTurn = computed(() => !watching && phase.value === 'playing' && !flying.value && (hot || state.value.turn === human.value))
+const myTurn = computed(() => !watching && !auto && phase.value === 'playing' && !flying.value && (hot || state.value.turn === human.value))
 /** 這一步是誰下的（0＝左邊、1＝右邊；同機雙打時兩邊都是真人） */
 const mover = (): 0 | 1 => (state.value.turn === human.value ? 0 : 1)
 const hints = computed(() => (myTurn.value ? legalMoves(state.value.board, hot ? state.value.turn : human.value) : []))
 const count = computed(() => countDiscs(state.value.board))
 const mine = computed(() => (human.value === 1 ? count.value.black : count.value.white))
 const theirs = computed(() => (human.value === 1 ? count.value.white : count.value.black))
-const resultTitle = computed(() => (state.value.winner === 3 ? T.draw : state.value.winner === human.value ? (watching || hot ? S.online.watchWin(meName) : T.win) : watching || hot ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (state.value.winner === 3 ? T.draw : state.value.winner === human.value ? (watching || hot || auto ? S.online.watchWin(meName) : T.win) : watching || hot || auto ? S.online.watchWin(opponent.value.name) : T.lose(opponent.value.name)))
 const status = computed(() => {
   const t = statusText()
   return watching ? S.online.watchingNow + (t ? '・' + t : '') : t
@@ -132,6 +148,7 @@ function statusText() {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
   if (phase.value === 'rps') return ''
+  if (auto) return ap.paused.value ? S.autoplay.paused : T.cpuTurn(state.value.turn === human.value ? meName : opponent.value.name)
   if (hot) return S.hotseat.turnOf(state.value.turn === human.value ? meName : opponent.value.name)
   return state.value.turn === human.value ? (watching ? T.cpuTurn(meName) : T.yourTurn) : T.cpuTurn(opponent.value.name)
 }
@@ -193,11 +210,13 @@ function reset() {
   undoUsed.value = false
 }
 function startAfterRps(playerWins: boolean) {
+  ap.reset()
+  autoPrev.length = 0
   human.value = playerWins ? 1 : 2
   reset()
   phase.value = 'playing'
   if (bn) return bn.next()
-  if (!playerWins) scheduleCpu()
+  if (!playerWins || auto) scheduleCpu()
 }
 
 function restart() {
@@ -207,10 +226,10 @@ function restart() {
   timers.clear()
   menuOpen.value = false
   resultOpen.value = false
-  opponent.value = (hot ? hotOpponent() : pickOpponents(1)[0])
+  opponent.value = (hot ? hotOpponent() : pickRight())
   reset()
   phase.value = 'rps'
-  if (hot) startAfterRps(Math.random() < 0.5)
+  if (hot || auto) startAfterRps(Math.random() < 0.5)
 }
 
 /** 下完（或逾時跳過）之後：輪空提示、結束判斷、換電腦 */
@@ -223,7 +242,7 @@ function after(prev: OthelloState) {
   }
   if (s.over) return finish()
   if (s.skipped) message.value = T.skipped(s.skipped === human.value ? meName : opponent.value.name)
-  if (s.turn === ai.value && !bn) scheduleCpu()
+  if ((s.turn === ai.value || auto) && !bn) scheduleCpu()
   else moods.value = ['idle', 'idle']
 }
 
@@ -237,6 +256,7 @@ async function commit(index: number, who: 0 | 1) {
   preview.value = -1
   message.value = ''
   const before = state.value
+  if (auto) autoPrev.push(before)
   await fly(who, index, state.value.turn === 1)
   const r = applyOthello(state.value, { type: 'play', index })
   if (!r.ok) return
@@ -263,32 +283,43 @@ function flash(who: 0 | 1, mood: KidMood) {
 function finish() {
   phase.value = 'over'
   const w = state.value.winner
-  if (watching || hot) void 0 // 觀戰不記戰績
+  if (watching || hot || auto) void 0 // 觀戰不記戰績
   else if (w === 3) stats.othello.draws++
   else if (w === human.value) stats.othello.wins++
   else stats.othello.losses++
   // 表現：子數差（贏越多越高；輸的話差越少越高）
   const mine = human.value === 1 ? count.value.black : count.value.white
   const diff = mine - (count.value.black + count.value.white - mine)
-  if (!watching && !hot) recordResult('othello', level, w === 3 ? 'd' : w === human.value ? 'w' : 'l', w === 3 ? 0.5 : diff > 0 ? diff / 40 : 1 + diff / 40)
+  if (!watching && !hot && !auto) recordResult('othello', level, w === 3 ? 'd' : w === human.value ? 'w' : 'l', w === 3 ? 0.5 : diff > 0 ? diff / 40 : 1 + diff / 40)
   moods.value = w === 3 ? ['shock', 'shock'] : w === human.value ? ['happy', 'sad'] : ['sad', 'happy']
   later(() => {
-    playSound(w === 3 ? 'draw' : w === human.value || hot ? 'win' : 'lose')
+    playSound(w === 3 ? 'draw' : w === human.value || hot || auto ? 'win' : 'lose')
     resultOpen.value = true
   }, 1100)
 }
 
 function scheduleCpu() {
-  if (hot) return
-  moods.value = [moods.value[0], 'think']
-  const st = othelloAt(opponent.value.persona.othello, level, opponent.value.id)
+  if (hot || (auto && autoWaiting)) return
+  /** 觀賞時輪到左邊那位電腦 */
+  const left = auto && state.value.turn === human.value
+  const cpu = left ? leftCpu! : opponent.value
+  moods.value = left ? ['think', moods.value[1]] : [moods.value[0], 'think']
+  const st = othelloAt(cpu.persona.othello, level, cpu.id)
   const think = 800 + st.depth * 150 + extraThink(level) + Math.random() * 500
-  later(() => {
-    let move: number
-    ;[move, rng] = chooseOthelloMove(state.value, st, rng)
-    moods.value = [moods.value[0], 'idle']
-    if (move >= 0) void commit(move, 1)
-  }, think)
+  autoWaiting = auto
+  later(
+    () => {
+      autoWaiting = false
+      const move = ap.take(() => {
+        let m: number
+        ;[m, rng] = chooseOthelloMove(state.value, st, rng)
+        return m
+      })
+      moods.value = ['idle', 'idle']
+      if (move >= 0) void commit(move, left ? 0 : 1)
+    },
+    auto ? ap.pace(think) : think,
+  )
 }
 
 function pick(index: number) {
@@ -410,7 +441,7 @@ if (bn) watch(bn.undoRefused, () => (message.value = S.common.undoRefused(oppone
 // ── 保存進度並退出／讀回存檔 ──
 /** 玩家自己有沒有動過（還沒動過就離開：不必按兩次、也不需要存檔） */
 const acted = ref(!!props.resume)
-const canSave = computed(() => !bn && !hot && phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && !hot && !auto && phase.value === 'playing' && acted.value)
 /** 目前的進度（可以存檔時才有；還沒動過、已經結束就是 null） */
 function snapshot(): Saved | null {
   if (!canSave.value) return null
@@ -434,14 +465,42 @@ if (props.resume) {
   if (state.value.turn !== human.value) scheduleCpu()
 }
 // 同機雙打：不猜拳，隨機決定誰先（等整個畫面準備好再開始）
-if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
+if (hot || auto) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
+
+// ── 觀賞電腦對戰：暫停／繼續、上一步（退一步並暫停；繼續時照原本那一步走） ──
+function autoToggle() {
+  ap.paused.value = !ap.paused.value
+  if (!ap.paused.value && phase.value === 'playing' && !autoWaiting && autoStalled) {
+    autoStalled = false
+    scheduleCpu()
+  }
+}
+/** 退回上一步之後還沒排下一步（繼續時要自己排） */
+let autoStalled = false
+const autoCanBack = computed(() => {
+  void state.value
+  return auto && autoPrev.length > 0 && !flying.value
+})
+function autoBack() {
+  if (!autoCanBack.value || !ap.back()) return
+  timers.forEach((t) => window.clearTimeout(t))
+  timers.clear()
+  autoWaiting = false
+  autoStalled = true
+  if (phase.value === 'over') {
+    phase.value = 'playing'
+    resultOpen.value = false
+  }
+  const prev = autoPrev.pop()!
+  void revert(prev)
+}
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
 </script>
 
 <template>
   <section ref="sectionEl" class="gm" :class="{ 'hot-room': hot, 'hot-face': hot && hotFlip }">
     <!-- 輪到誰：那個人那一側淡淡亮起 -->
-    <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
+    <TurnGlow side="left" :me="!auto" :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !flying && !(grace && state.turn === human)" :paused="!bn && menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="openMenu(0)" /></div>
@@ -497,8 +556,9 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
             </div>
           </template>
           <template v-else>
-            <Btn v-if="!watching" tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
-            <UndoBtn v-if="!watching" class="mt-[0.5rem]" block :disabled="!canUndo" :used="undoUsed" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="void undo()" />
+            <WatchBar v-if="auto" :paused="ap.paused.value" :can-back="autoCanBack" @toggle="autoToggle" @back="autoBack" />
+            <Btn v-else-if="!watching" tone="red" size="lg" arrow block :disabled="!myTurn || !mineAt(pane) || preview < 0 || !!bn?.sending.value" @click="confirmMove">{{ T.place }}</Btn>
+            <UndoBtn v-if="!watching && !auto" class="mt-[0.5rem]" block :disabled="!canUndo" :used="undoUsed" :waiting="!!bn?.undoWaiting.value" :asked="!!bn?.undoAsked.value" @answer="(ok) => bn?.answerUndo(ok)" @undo="void undo()" />
           </template>
         </div>
       </Pane.Define>
@@ -507,7 +567,7 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
 
     <div ref="flier" class="flier"><svg viewBox="-12 -12 26 26"><Stone :cx="0" :cy="0" :r="10" :black="flierBlack" /></svg></div>
 
-    <RpsDuel :open="phase === 'rps' && !watching && !hot && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && !hot && !auto && (!menuOpen || !!bn)" :opponent="opponent" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ T.resultLead(count.black, count.white) }}</p>

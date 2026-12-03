@@ -333,6 +333,28 @@ export const S = {
     /** 暫停選單上方那一條 */
     label: (game: string) => `${game}・同機雙打`,
   },
+  /** 觀賞電腦對戰（模式選單方形按鈕的第三段；接龍類是第二段） */
+  autoplay: {
+    btn: '觀賞電腦對戰',
+    /** 模式選單遊戲名稱上面那一行 */
+    players: '觀賞電腦對戰',
+    soloPlayers: '觀賞電腦玩',
+    /** 難度那一排的小字 */
+    note: '觀賞模式不記戰績',
+    pause: '暫停',
+    resume: '繼續',
+    back: '上一步',
+    speed: '速度',
+    speeds: [
+      { value: 'slow', label: '慢' },
+      { value: 'mid', label: '中' },
+      { value: 'fast', label: '快' },
+    ],
+    paused: '暫停中',
+    /** 暫停選單上方那一條 */
+    label: (game: string) => `${game}・觀賞電腦對戰`,
+    solving: '電腦在想怎麼解…',
+  },
   lobby: {
     recent: (n: number, w: number, l: number, d: number) => `近 ${n} 場　勝 ${w}　負 ${l}${d ? `　和 ${d}` : ''}`,
     recentSolo: (n: number, w: number, l: number) => `近 ${n} 局　過關 ${w}　沒過 ${l}`,
