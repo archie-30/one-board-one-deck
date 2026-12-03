@@ -6,7 +6,7 @@ import { onBeforeUnmount, ref, type Ref } from 'vue'
 
 /** 支援觀賞電腦對戰的玩法 */
 export const AUTOPLAY_GAMES: readonly string[] = [
-  'gomoku', 'go', 'othello', 'chess', 'xiangqi', 'shogi', 'banqi', 'checkers', 'starcheckers', 'quoridor', 'dots', 'hex', 'morris', 'pegs', 'abalone', 'connect4',
+  'gomoku', 'go', 'othello', 'chess', 'xiangqi', 'shogi', 'banqi', 'checkers', 'starcheckers', 'quoridor', 'dots', 'hex', 'morris', 'abalone', 'connect4',
   'solitaire', 'spider', 'freecell', 'pyramid',
 ]
 export const canAutoplay = (gameId: string) => AUTOPLAY_GAMES.includes(gameId)
