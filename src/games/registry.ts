@@ -11,6 +11,7 @@ import BigTwoCover from './covers/BigTwoCover.vue'
 import BluffCover from './covers/BluffCover.vue'
 import CrazyBigTwoCover from './covers/CrazyBigTwoCover.vue'
 import ChessCover from './covers/ChessCover.vue'
+import Connect4Cover from './covers/Connect4Cover.vue'
 import GoCover from './covers/GoCover.vue'
 import GomokuCover from './covers/GomokuCover.vue'
 import OthelloCover from './covers/OthelloCover.vue'
@@ -443,6 +444,19 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.shogi.rules, [...TR.board, TR.check]),
     tutorial: defineAsyncComponent(() => import('./shogi/ShogiTutorial.vue')),
     component: defineAsyncComponent(() => import('./shogi/ShogiGame.vue')),
+    settings: [level(), timer()],
+  },
+  {
+    id: 'connect4',
+    category: 'board',
+    name: S.connect4.name,
+    summary: S.connect4.summary,
+    players: S.connect4.players,
+    cover: Connect4Cover,
+    tags: S.connect4.tags,
+    rulesIntro: withTimer(S.connect4.rules, [...TR.board]),
+    tutorial: defineAsyncComponent(() => import('./connect4/Connect4Tutorial.vue')),
+    component: defineAsyncComponent(() => import('./connect4/Connect4Game.vue')),
     settings: [level(), timer()],
   },
 ]

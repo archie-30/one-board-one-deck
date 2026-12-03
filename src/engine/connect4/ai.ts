@@ -10,7 +10,7 @@
 //   - 挑戰：一層一層往深算（記住算過的局面），10 萬個局面內算多深就多深，常常算到底。
 import { nextRandom, type RngState } from '../common/rng'
 import type { Level } from '../common/difficulty'
-import { applyConnect4, COLS, ROWS, type Connect4Action, type Connect4State, type Side } from './rules'
+import { applyConnect4, COLS, ROWS, type Connect4Action, type Connect4State } from './rules'
 
 const N = COLS * ROWS
 const WIN = 100000

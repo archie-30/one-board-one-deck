@@ -8,6 +8,7 @@ import type { RedPointState } from '../../../src/engine/redpoint/rules'
 import type { NinetyNineState } from '../../../src/engine/ninetynine/rules'
 import type { DotsState } from '../../../src/engine/dots/rules'
 import type { HexState } from '../../../src/engine/hex/rules'
+import type { Connect4State } from '../../../src/engine/connect4/rules'
 import type { MorrisState } from '../../../src/engine/morris/rules'
 import { legalMoves, type OthelloState } from '../../../src/engine/othello/rules'
 import { legalMoves as starMoves, type StarState } from '../../../src/engine/starcheckers/rules'
@@ -439,6 +440,20 @@ describe('連線對局（伺服器當裁判）', () => {
     expect(m.over).toBe(true)
     const fin = m.log[m.log.length - 1].pub as HexState
     expect(fin.path.length).toBeGreaterThan(0)
+  }, 60000)
+
+  it('四子棋：猜拳贏的拿紅子先下；只收合法的行；下得完', () => {
+    const { room, ids, m } = started('connect4', 2, { difficulty: 'low' })
+    let t = T0 + COUNTDOWN_MS + 1000
+    playerAct(room, ids[0], { type: 'rps', hand: 'paper' }, t)
+    playerAct(room, ids[1], { type: 'rps', hand: 'rock' }, t)
+    t += 3000
+    expect(playerAct(room, ids[0], { type: 'drop', col: 7 }, t)).toEqual([]) // 沒有第 8 行
+    expect(playerAct(room, ids[1], { type: 'drop', col: 3 }, t)).toEqual([]) // 不是 B 的回合
+    expect(playerAct(room, ids[0], { type: 'drop', col: 3 }, t)).toHaveLength(1)
+    expect((m.s as Connect4State).cells[5 * 7 + 3]).toBe(0)
+    runToEnd(room, t)
+    expect(m.over).toBe(true)
   }, 60000)
 
   it('九子棋：飛子規則照房主；成三跟拿子一起送；下得完', () => {

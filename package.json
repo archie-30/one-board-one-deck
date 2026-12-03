@@ -1,6 +1,6 @@
 {
   "name": "one-board-one-deck",
-  "version": "0.52.4",
+  "version": "0.53.0",
   "private": true,
   "description": "One-Board-One-Deck - a clean collection of card and board games",
   "type": "module",

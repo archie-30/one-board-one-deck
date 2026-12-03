@@ -7,7 +7,7 @@ import { S } from '@/data/strings'
 import { opponentById, type Opponent } from './opponents'
 
 /** 支援同機雙打的玩法 */
-export const HOTSEAT_GAMES: readonly string[] = ['gomoku', 'go', 'othello', 'chess', 'xiangqi', 'shogi', 'banqi', 'checkers', 'quoridor', 'dots', 'hex', 'morris', 'abalone']
+export const HOTSEAT_GAMES: readonly string[] = ['gomoku', 'go', 'othello', 'chess', 'xiangqi', 'shogi', 'banqi', 'checkers', 'quoridor', 'dots', 'hex', 'morris', 'abalone', 'connect4']
 export const canHotseat = (gameId: string) => HOTSEAT_GAMES.includes(gameId)
 
 /** 模式選單上目前選的是兩人 */
