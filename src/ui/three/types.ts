@@ -137,6 +137,12 @@ export interface BoardLook {
   floor?: number
   /** 微微凸起的多邊形（棋盤座標的頂點、高 h）：例如步步為營四人時角落那格斜切一半兩種顏色 */
   prisms?: { pts: [number, number][]; h: number; color: string }[]
+  /**
+   * 立著的棋盤（四子棋）：前後兩片挖了圓洞的板子（每片厚 panel），中間是縫（子放在縫裡：floor 給負的）；
+   * holes＝洞的中心、r＝洞的半徑；tray＝底座多高、base＝底座顏色（棋盤座標單位）。
+   * 3D 時整個棋盤立起來面對相機，新的子從上面的開口掉下去
+   */
+  upright?: { holes: [number, number][]; r: number; panel: number; tray?: number; base?: string }
 }
 
 /**

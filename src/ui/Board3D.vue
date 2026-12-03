@@ -19,7 +19,10 @@ import type { View, World } from './three/World'
 
 /** off：同機雙打不支援 3D（不放切換按鈕、不接成 3D，一直是 2D 棋盤） */
 const props = defineProps<{ off?: boolean }>()
-const DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25 }
+const FLAT_DEFAULT: View = { elev: 46, spin: 0, zoom: 1.25 }
+/** 立著的棋盤（四子棋）：從正前方稍微高一點看（仰角 76＝往下看 14 度） */
+const UPRIGHT_DEFAULT: View = { elev: 76, spin: 0, zoom: 0.95 }
+const defView = () => (world?.upright ? UPRIGHT_DEFAULT : FLAT_DEFAULT)
 const ELEV: [number, number] = [22, 89]
 const ZOOM: [number, number] = [0.75, 2.6]
 const lowGpu = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
@@ -148,7 +151,8 @@ function tween(to: View, ms: number, ease = easeInOut): Promise<void> {
 }
 function syncDefault() {
   const v = world?.view
-  atDefault.value = !v || (Math.abs(v.elev - DEFAULT.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - DEFAULT.zoom) < 0.01)
+  const d = defView()
+  atDefault.value = !v || (Math.abs(v.elev - d.elev) < 0.5 && Math.abs(v.spin) < 0.5 && Math.abs(v.zoom - d.zoom) < 0.01)
 }
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
@@ -174,7 +178,7 @@ async function turn(v: boolean) {
     await wait(reducedMotion() ? 0 : 200)
     if (id !== turnId) return
     // 倒下去
-    await tween(DEFAULT, 900, easeOutBack)
+    await tween(defView(), 900, easeOutBack)
     if (id !== turnId) return
     mode.value = 'd3'
     // 「滑動畫面轉動視角…」的提示不顯示了（使用者要的）
@@ -209,7 +213,7 @@ function openMenu() {
 function reset() {
   if (mode.value !== 'd3' || atDefault.value) return
   playSound('slide')
-  tween(DEFAULT, 620)
+  tween(defView(), 620)
 }
 
 // ── 事件：3D 畫布上的手指／滑鼠 ──

@@ -20,6 +20,8 @@ import { chooseDotsAction } from '../../../src/engine/dots/ai'
 import { applyDots, createDots, lineCount, sizeOf, type DotsAction, type DotsState } from '../../../src/engine/dots/rules'
 import { chooseHexAction } from '../../../src/engine/hex/ai'
 import { applyHex, createHex, sizeOf as hexSize, type HexAction, type HexState } from '../../../src/engine/hex/rules'
+import { chooseConnect4Action } from '../../../src/engine/connect4/ai'
+import { applyConnect4, COLS as C4_COLS, createConnect4, type Connect4Action, type Connect4State } from '../../../src/engine/connect4/rules'
 import { chooseShogiMove } from '../../../src/engine/shogi/ai'
 import { applyShogi, createShogi, HANDS as SHOGI_HANDS, type Hand, type ShogiAction, type ShogiState } from '../../../src/engine/shogi/rules'
 import { ABALONE_STYLE, chooseAbaloneAction } from '../../../src/engine/abalone/ai'
@@ -341,6 +343,31 @@ const hex: MatchDef<HexState, HexAct> = {
   resign: (s, side) => unwrap(applyHex(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
+// ── 四子棋（難度照房主）──
+type Connect4Act = Exclude<Connect4Action, { type: 'resign' }> & { player: number }
+const connect4: MatchDef<Connect4State, Connect4Act> = {
+  ...board,
+  undo: true,
+  deal: () => createConnect4(),
+  apply: (s, a) => unwrap(applyConnect4(s, a.type === 'drop' ? { type: 'drop', col: a.col } : { type: 'timeout' })),
+  turn: (s) => (s.status !== 'playing' ? -1 : s.turn),
+  parse(raw, side) {
+    if (!isObj(raw)) return null
+    if (raw.type === 'drop' && isIdx(raw.col, C4_COLS)) return { type: 'drop', col: raw.col as number, player: side }
+    return null
+  },
+  bot(s, _id, o, rng) {
+    const [a, next] = chooseConnect4Action(s, level(o), rng)
+    return [a.type === 'resign' ? { type: 'timeout', player: s.turn } : { ...a, player: s.turn }, next]
+  },
+  think: (_s, _id, o, r) => 700 + extraThink(level(o)) * 0.5 + r * 600,
+  timeout: (side) => ({ type: 'timeout', player: side }),
+  render: (_b, _a, a) => ({ pub: a }),
+  start: (s) => s,
+  reveal: (s) => s,
+  resign: (s, side) => unwrap(applyConnect4(s, { type: 'resign', side: side as 0 | 1 })),
+}
+
 // ── 九子棋（飛子規則照房主；成三拿子跟放子／走子是同一個動作，remove 一起送）──
 type MorrisAct = Exclude<MorrisAction, { type: 'resign' }> & { player: number }
 const morris: MatchDef<MorrisState, MorrisAct> = {
@@ -430,4 +457,4 @@ const shogi: MatchDef<ShogiState, ShogiAct> = {
   resign: (s, side) => unwrap(applyShogi(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
-export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone, shogi }
+export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone, shogi, connect4 }
