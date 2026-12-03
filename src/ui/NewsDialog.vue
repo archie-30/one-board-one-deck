@@ -95,6 +95,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   padding: 0.05rem 0.5rem;
   background: var(--color-yellow);
   border: 0.12rem solid var(--color-ink);
+  color: var(--on-yellow);
 }
 .rule {
   height: 0.22rem;
@@ -122,6 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   background: var(--color-yellow);
   box-shadow: 0.12rem 0.12rem 0 var(--color-ink);
   font-size: 0.8rem;
+  color: var(--on-yellow);
 }
 /* 中間：每個玩法一大格，平分剩下的高度、寬度（不會超出畫面、不用捲） */
 .tiles {
@@ -236,7 +238,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 .cat {
   padding: 0.05rem 0.35rem;
   background: var(--tone);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .go {
   margin-left: auto;

@@ -1032,6 +1032,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   font-size: 0.8rem;
   line-height: 1.35;
   pointer-events: none;
+  color: var(--on-yellow);
 }
 .room-hint::before {
   content: '';
@@ -1276,6 +1277,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .front .tag {
   background: var(--color-yellow);
+  color: var(--on-yellow);
 }
 /* ── 條列：一列一列，上下滑動 ── */
 .list-box {
@@ -1656,7 +1658,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .duo.on {
   background: var(--color-blue);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .duo:disabled {
   border-color: var(--color-ink-3);
@@ -1722,6 +1724,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   }
   .arrow:hover:not(:disabled) {
     background: var(--color-yellow);
-  }
+  color: var(--on-yellow);
+}
 }
 </style>

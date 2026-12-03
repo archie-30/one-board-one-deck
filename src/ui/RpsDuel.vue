@@ -217,6 +217,7 @@ function finish() {
   border: 0.13rem solid var(--color-ink);
   background: var(--color-yellow);
   box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
+  color: var(--on-yellow);
 }
 .reveal :deep(svg) {
   width: 100%;

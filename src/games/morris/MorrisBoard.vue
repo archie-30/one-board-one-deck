@@ -162,7 +162,7 @@ function hover(p: number | null, e?: PointerEvent) {
 </script>
 
 <template>
-  <svg ref="root" viewBox="-7 -7 74 74" class="mb" :class="{ live: interactive, dragok: interactive && !!canDrag }" @pointerleave="hover(null)" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
+  <svg ref="root" viewBox="-7 -7 74 74" class="obj mb" :class="{ live: interactive, dragok: interactive && !!canDrag }" @pointerleave="hover(null)" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
     <rect x="-6.1" y="-5.9" width="74" height="74" fill="var(--color-ink)" />
     <rect x="-7" y="-7" width="74" height="74" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="0.8" />
     <!-- 線 -->

@@ -317,7 +317,7 @@ function hover(side: GameCategory, event: PointerEvent) {
 .on .tag,
 .on .name,
 .on .go {
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .art {
   display: block;

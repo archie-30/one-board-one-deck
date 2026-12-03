@@ -64,6 +64,13 @@ document.addEventListener('contextmenu', (e) => {
 // 鏡頭防遮擋：設定開著時，整個畫面避開手機的瀏海、挖孔鏡頭（樣式在 style.css 的 --cut-*）
 watchEffect(() => document.documentElement.classList.toggle('avoid-cutout', settings.avoidCutout))
 
+// 外觀：深色模式（設定可切；index.html 開機前就先照存檔加上，不會先閃一下淺色）
+watchEffect(() => {
+  const dark = settings.theme === 'dark'
+  document.documentElement.classList.toggle('dark', dark)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#191816' : '#F4F0E6')
+})
+
 // Android App：全螢幕、恆亮、返回鍵、鏡頭範圍由 App 外殼處理（core/native.ts）
 if (isApp) {
   setupNative()

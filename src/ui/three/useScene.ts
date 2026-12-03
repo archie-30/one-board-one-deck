@@ -20,7 +20,16 @@ export function cssColor(v: string): string {
   const name = v.slice(4, -1).split(',')[0].trim()
   let c = cache.get(name)
   if (!c) {
-    c = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#000'
+    // 深色模式時棋盤、棋子照淺色的顏色：從一個看不到的 .obj 元素讀（style.css 在 .obj 裡換回淺色的值）
+    let probe = document.getElementById('obj-probe')
+    if (!probe) {
+      probe = document.createElement('i')
+      probe.id = 'obj-probe'
+      probe.className = 'obj'
+      probe.hidden = true
+      document.body.appendChild(probe)
+    }
+    c = getComputedStyle(probe).getPropertyValue(name).trim() || '#000'
     cache.set(name, c)
   }
   return c

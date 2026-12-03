@@ -10,7 +10,7 @@ const id = useId()
 </script>
 
 <template>
-  <g>
+  <g class="obj">
     <defs v-if="back">
       <pattern :id="`dots${id}`" width="5" height="5" patternUnits="userSpaceOnUse">
         <circle cx="2.5" cy="2.5" r="0.9" fill="rgb(251 248 241 / .35)" />

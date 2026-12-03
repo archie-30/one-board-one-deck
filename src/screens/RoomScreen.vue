@@ -374,6 +374,7 @@ async function leave() {
 .tag.host {
   border-color: var(--color-yellow);
   background: var(--color-yellow);
+  color: var(--on-yellow);
 }
 /* 狀態：準備好了（鈷藍）、還沒準備（灰）、觀戰（黑框） */
 .stt {
@@ -644,7 +645,7 @@ async function leave() {
 }
 .ptitle {
   background: var(--color-red);
-  color: var(--color-card);
+  color: var(--on-accent);
   padding: 0 0.45rem;
   font-size: 0.75rem;
 }

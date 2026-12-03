@@ -24,7 +24,7 @@ const base = 'M9 31.5h22a1.5 1.5 0 0 1 1.5 1.5v2.5h-25V33a1.5 1.5 0 0 1 1.5-1.5z
 </script>
 
 <template>
-  <g :transform="`translate(${x - size / 2} ${y - size / 2}) scale(${size / 40})`" :filter="filter" stroke-linejoin="round" stroke-linecap="round">
+  <g class="obj" :transform="`translate(${x - size / 2} ${y - size / 2}) scale(${size / 40})`" :filter="filter" stroke-linejoin="round" stroke-linecap="round">
     <g :fill="fill" stroke="var(--color-ink)" stroke-width="1.8">
       <!-- ── 象棋專屬圖示 ── -->
       <template v-if="set === 'xiangqi'">

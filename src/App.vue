@@ -90,6 +90,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   font-size: 0.9rem;
   white-space: nowrap;
   pointer-events: none;
+  color: var(--on-yellow);
 }
 .fs-hint-enter-active {
   transition:

@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
   height: 2rem;
   font-size: 0.85rem;
   font-weight: 900;
-  color: var(--color-card);
+  color: var(--on-accent);
   transition: filter 120ms ease;
 }
 .half:active {

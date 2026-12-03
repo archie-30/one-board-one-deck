@@ -514,6 +514,12 @@ export const S = {
       { value: 'low', label: '低' },
       { value: 'mid', label: '中' },
     ],
+    theme: '外觀',
+    themeHelp: '深色適合晚上玩，畫面不刺眼；棋子、牌和棋盤的顏色不變。',
+    themes: [
+      { value: 'light', label: '淺色' },
+      { value: 'dark', label: '深色' },
+    ],
     keepAwake: '保持螢幕恆亮',
     keepAwakeHelp: '開著遊戲時螢幕不會自動變暗、鎖住，想很久也不怕；切到別的 App 就照手機原本的設定。',
     avoidCutout: '鏡頭防遮擋',

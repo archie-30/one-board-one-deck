@@ -158,7 +158,7 @@ const dragged = computed(() => (drag.value?.moved ? drag.value : null))
 </script>
 
 <template>
-  <svg ref="root" viewBox="-4 -4 78 78" class="pb" :class="{ live: interactive, dragok: interactive && !!canDrag }" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
+  <svg ref="root" viewBox="-4 -4 78 78" class="obj pb" :class="{ live: interactive, dragok: interactive && !!canDrag }" @pointermove="move" @pointerup="up" @pointercancel="drag = null">
     <!-- 板子 -->
     <path :d="CROSS" transform="translate(1.2 1.4)" fill="var(--color-ink)" />
     <path :d="CROSS" class="board" />

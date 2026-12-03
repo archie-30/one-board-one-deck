@@ -12,7 +12,7 @@ const stones = [
 </script>
 
 <template>
-  <svg viewBox="0 0 64 64" class="bowl" aria-hidden="true">
+  <svg viewBox="0 0 64 64" class="obj bowl" aria-hidden="true">
     <circle cx="34" cy="35" r="27" fill="var(--color-ink)" />
     <circle cx="31" cy="31" r="27" fill="var(--color-paper-2)" stroke="var(--color-ink)" stroke-width="2.4" />
     <circle cx="31" cy="31" r="20" fill="none" stroke="var(--color-ink)" stroke-width="1.2" stroke-dasharray="3 2.4" />

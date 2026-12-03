@@ -35,6 +35,52 @@
   --ease-back: cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
+/* 深色模式（設定「外觀」）：只換介面的顏色，同樣是紙＋墨的平面設計，只是紙變深、墨變淺。
+   棋子、牌、棋盤、頭像這些「東西」照原本的顏色：它們最外層加 class="obj"，裡面的顏色變數換回淺色的值。
+   黃底、紅底、藍底上的字用 --on-yellow／--on-accent（不管深淺色都一樣）。 */
+:root {
+  --on-yellow: #141414;
+  --on-accent: #fbf8f1;
+  --dot-c: rgb(20 20 20 / 0.18);
+}
+html.dark {
+  color-scheme: dark;
+  --color-paper: #1b1a18;
+  --color-paper-2: #24221f;
+  --color-card: #2b2926;
+  --color-ink: #ece5d4;
+  --color-ink-2: #b3ac9b;
+  --color-ink-3: #7c766a;
+  --color-line: rgb(236 229 212 / 0.06);
+  --color-red: #ff5a2e;
+  --color-blue: #4b68ff;
+  --color-yellow: #ffc21a;
+  --color-green: #27ad62;
+  --color-felt: #24221f;
+  --dot-c: rgb(236 229 212 / 0.14);
+}
+html.dark .obj,
+html.dark .obj-light {
+  color-scheme: light;
+  --color-paper: #efe9dc;
+  --color-paper-2: #e6dfcf;
+  --color-card: #fbf8f1;
+  --color-ink: #141414;
+  --color-ink-2: #5c5850;
+  --color-ink-3: #9a958a;
+  --color-line: rgb(20 20 20 / 0.1);
+  --color-red: #ff4a1c;
+  --color-blue: #2340d9;
+  --color-green: #1f9d55;
+  --color-felt: #e6dfcf;
+  --dot-c: rgb(20 20 20 / 0.18);
+}
+/* 深色時印刷顆粒用「濾色」淡淡提亮，不然相乘在深色上看不到 */
+html.dark body::after {
+  mix-blend-mode: screen;
+  opacity: 0.12;
+}
+
 /* 整個介面依螢幕高度等比縮放：所有尺寸用 rem */
 html {
   font-size: clamp(11px, min(4.45vh, 2.1vw), 30px);
@@ -151,7 +197,7 @@ button {
 
 /* 網點 */
 .halftone {
-  background-image: radial-gradient(var(--dot, rgb(20 20 20 / 0.18)) 30%, transparent 32%);
+  background-image: radial-gradient(var(--dot, var(--dot-c)) 30%, transparent 32%);
   background-size: 0.5rem 0.5rem;
 }
 
@@ -306,4 +352,16 @@ html.turbo *::after {
   animation-delay: 0ms !important;
   transition-duration: 20ms !important;
   transition-delay: 0ms !important;
+}
+
+/* 深色模式：頭像的外框改成淺色（黑色的頭像才不會跟深色背景混在一起；頭像本身的顏色不變） */
+html.dark .avatar {
+  --av-line: #ece5d4;
+}
+/* 深色模式：輪到誰時名字底下刷的那塊黃色（.hl）上面，字改成深色 */
+html.dark :has(> .hl.on),
+html.dark .tag.active .nm {
+  color: var(--on-yellow);
+  text-shadow: none;
+  transition: color 200ms ease;
 }

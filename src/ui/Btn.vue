@@ -81,7 +81,7 @@ function onClick() {
 }
 .t-red {
   --bg: var(--color-red);
-  --fg: var(--color-card);
+  --fg: var(--on-accent);
 }
 .t-ink {
   --bg: var(--color-ink);
@@ -89,11 +89,11 @@ function onClick() {
 }
 .t-blue {
   --bg: var(--color-blue);
-  --fg: var(--color-card);
+  --fg: var(--on-accent);
 }
 .t-yellow {
   --bg: var(--color-yellow);
-  --fg: var(--color-ink);
+  --fg: var(--on-yellow);
 }
 .t-ink .face {
   box-shadow: var(--sh) var(--sh) 0 var(--color-red);

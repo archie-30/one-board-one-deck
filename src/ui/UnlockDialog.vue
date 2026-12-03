@@ -149,6 +149,7 @@ onBeforeUnmount(() => {
   padding: 0.1rem 0.7rem;
   font-size: 0.9rem;
   pointer-events: none;
+  color: var(--on-yellow);
 }
 .xp-enter-active {
   transition:

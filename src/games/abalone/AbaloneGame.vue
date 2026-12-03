@@ -621,7 +621,7 @@ if (hot) queueMicrotask(() => startAfterRps(Math.random() < 0.5))
 .pool .fly {
   padding: 0.08rem 0.35rem;
   background: var(--color-yellow);
-  color: var(--color-ink);
+  color: var(--on-yellow);
 }
 /* 手上還沒放的子：一排小圓 */
 .dots {

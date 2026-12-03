@@ -820,7 +820,7 @@ const order = computed(() => [0, 1, 2, 3].sort((a, b) => places.value[a] - place
 .table-box {
   position: absolute;
   border: 0.14rem solid var(--color-ink);
-  background-image: radial-gradient(rgb(20 20 20 / 0.1) 30%, transparent 32%);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 10%, transparent) 30%, transparent 32%);
   background-size: 0.5rem 0.5rem;
   animation: rise 520ms var(--ease-out) both;
 }
@@ -882,6 +882,7 @@ const order = computed(() => [0, 1, 2, 3].sort((a, b) => places.value[a] - place
   font-size: 1rem;
   white-space: nowrap;
   pointer-events: none;
+  color: var(--on-yellow);
 }
 .pop-enter-active {
   transition:

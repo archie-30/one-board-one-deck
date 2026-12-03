@@ -215,7 +215,7 @@ onBeforeUnmount(() => onReveal(null))
   border-radius: 0.5rem;
   background-color: var(--tone);
   box-shadow: 0.4rem 0.45rem 0 var(--color-ink);
-  color: var(--color-card);
+  color: var(--on-accent);
   transform: rotateY(180deg);
 }
 .fill {
@@ -224,7 +224,7 @@ onBeforeUnmount(() => onReveal(null))
   display: grid;
   place-items: center;
   background-color: var(--tone);
-  color: var(--color-card);
+  color: var(--on-accent);
 }
 .name {
   display: flex;

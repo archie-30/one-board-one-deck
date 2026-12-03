@@ -377,7 +377,7 @@ defineExpose({ layout: L })
   position: absolute;
   border: 0;
   border-radius: 0.45rem;
-  background: rgb(20 20 20 / 0.05);
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
   padding: 0;
 }
 .stock-slot {
@@ -385,7 +385,7 @@ defineExpose({ layout: L })
 }
 .done-slot {
   background: none;
-  border: 0.1rem dashed rgb(20 20 20 / 0.14);
+  border: 0.1rem dashed color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
 .hint-spot {
   position: absolute;
