@@ -281,37 +281,68 @@ function rootScores(s: Connect4State, depth: number): { col: number; v: number }
   return out
 }
 
-/** 挑戰：一層一層往深算，局面數到上限就用上一層的結果 */
-function deepPick(s: Connect4State, budget: number): number {
+/** 分數一樣好的步裡挑一步（v0.56.1：以前直接挑排序第一的那一行，算到「怎麼下都和棋」時就一直往同一行疊、滿了才換下一行，
+ *  看起來像亂下）：再看下了之後的局面（evaluate）、靠中間一點，加一點點亂數 */
+function tieBreak(s: Connect4State, cols: number[], rand: () => number): number {
+  if (cols.length === 1) return cols[0]
+  const bd = new Board(s.cells)
+  const p = s.turn
+  let best = cols[0]
+  let bestV = -Infinity
+  for (const c of cols) {
+    bd.play(c, p)
+    const v = evaluate(bd.b, p) - Math.abs(c - 3) * 0.6 + rand() * 1.5
+    bd.undo(c)
+    if (v > bestV) {
+      bestV = v
+      best = c
+    }
+  }
+  return best
+}
+
+/** 差不多一樣好：勝負已定（贏、輸、和）的分數要一模一樣，其他的差 TIE 以內 */
+const TIE = 2
+const sameAs = (v: number, best: number) => (Math.abs(best) >= WIN - N || best === 0 ? v === best : v >= best - TIE)
+
+/** 挑戰：一層一層往深算，局面數到上限就用上一層的結果；回傳最後算完那一層差不多一樣好的步 */
+function deepPick(s: Connect4State, budget: number): number[] {
   const bd = new Board(s.cells)
   const se = new Search(bd)
   se.budget = budget
   const p = s.turn
   let best = ORDER.find((c) => bd.top[c] >= 0)!
+  let good = [best]
   for (let depth = 1; depth <= N - bd.count; depth++) {
     let alpha = -Infinity
     let pick = -1
+    const vals: { c: number; v: number }[] = []
     const hit = se.tt.get(se.key())
     const order = hit && hit.move >= 0 ? [best, ...ORDER.filter((c) => c !== best)] : ORDER
     for (const c of order) {
       if (bd.top[c] < 0) continue
-      if (bd.wins(c, p)) return c
+      if (bd.wins(c, p)) return [c]
       bd.play(c, p)
-      const v = -se.negamax(depth - 1, -Infinity, -alpha, 1 - p)
+      // 視窗放寬 TIE：跟目前最好差不多的步也算出準確的分數（才知道哪些一樣好）
+      const v = -se.negamax(depth - 1, -Infinity, -(alpha - TIE - 1), 1 - p)
       bd.undo(c)
       if (se.aborted) break
+      vals.push({ c, v })
       if (v > alpha) {
         alpha = v
         pick = c
       }
     }
     if (se.aborted) break
-    if (pick >= 0) best = pick
+    if (pick >= 0) {
+      best = pick
+      good = vals.filter((x) => sameAs(x.v, alpha)).map((x) => x.c)
+    }
     se.tt.set(se.key(), { depth, value: alpha, flag: 0, move: best })
     // 確定贏或確定輸了就不用再往深算
     if (Math.abs(alpha) >= WIN - N) break
   }
-  return best
+  return good
 }
 
 export function chooseConnect4Action(s: Connect4State, level: Level, rng: RngState): [Connect4Action, RngState] {
@@ -334,14 +365,15 @@ export function chooseConnect4Action(s: Connect4State, level: Level, rng: RngSta
   // 擋對方一步連成四（低偶爾漏看）
   const block = open.find((c) => bd.wins(c, 1 - p))
   if (block !== undefined && rand() >= st.blind) return [{ type: 'drop', col: block }, rng]
-  if (st.budget > 0) return [{ type: 'drop', col: deepPick(s, st.budget) }, rng]
-  const scored = rootScores(s, st.depth).map((x) => ({ ...x, v: x.v + rand() * 0.9 }))
+  if (st.budget > 0) return [{ type: 'drop', col: tieBreak(s, deepPick(s, st.budget), rand) }, rng]
+  const scored = rootScores(s, st.depth)
   scored.sort((a, b) => b.v - a.v)
   if (st.whim > 0 && rand() < st.whim) {
     const k = Math.floor(rand() * Math.min(st.pool, scored.length))
     return [{ type: 'drop', col: scored[k].col }, rng]
   }
-  return [{ type: 'drop', col: scored[0].col }, rng]
+  const top = scored[0].v
+  return [{ type: 'drop', col: tieBreak(s, scored.filter((x) => sameAs(x.v, top)).map((x) => x.col), rand) }, rng]
 }
 
 /** 測試、模擬用：照兩邊的難度下到結束 */
