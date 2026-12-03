@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#F4F0E6" />
     <script>
       // 深色模式：開機畫面出來前就照存檔加上（不會先閃一下淺色）；之後由 main.ts 跟著設定切換
-      try { var st = JSON.parse(localStorage.getItem('obod.settings.v1') || 'null'); if (st && st.theme === 'dark') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').setAttribute('content', '#191816') } } catch (e) {}
+      try { var st = JSON.parse(localStorage.getItem('obod.settings.v1') || 'null'); if (false && st && st.theme === 'dark') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').setAttribute('content', '#191816') } } catch (e) {}
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>One Board One Deck</title>
