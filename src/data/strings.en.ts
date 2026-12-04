@@ -112,7 +112,7 @@ export const en: Strings = {
     line1: 'One Deck',
     line2: 'One Board',
     label: 'ONE BOARD · ONE DECK',
-    brand: ['ONE BOARD', 'ONE DECK'],
+    brand: ['一副牌', '一盤棋'],
     lead: 'Big Two, Red Points, Solitaire, Gomoku, Go, Chess, Xiangqi.',
     badge: 'Five\ngames',
     tap: 'Tap to start',
