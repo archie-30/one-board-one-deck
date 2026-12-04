@@ -151,6 +151,7 @@ export const S = {
     equipped: '裝備中',
     noTitle: '還沒裝稱號',
     howTo: '怎麼解鎖',
+    progress: '目前進度',
     locked: '還沒解鎖',
     got: '已解鎖',
     parts: { shape: '形狀', tone: '顏色', fill: '花紋', acc: '飾品' },

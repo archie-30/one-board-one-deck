@@ -20,7 +20,6 @@ import { isStaleChunk, reloadForUpdate } from '@/core/staleReload'
 import { reducedMotion } from '@/core/motion'
 import { fullscreenSettled } from '@/core/fullscreen'
 import { gamePrefs, recentAt, settings, stats } from '@/core/settings'
-import { DAILY_GOAL, daily, dailyXp, refreshDaily } from '@/core/daily'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
 import { gamesIn, getGame, seatsOf } from '@/games/registry'
@@ -30,6 +29,7 @@ import { canHotseat, hotseatPick } from '@/core/hotseat'
 import { autoplayPick, canAutoplay } from '@/core/autoplay'
 import { liteFx } from '@/core/fx'
 import Btn from '@/ui/Btn.vue'
+import DailyChip from '@/ui/DailyChip.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
 import Tabs from '@/ui/Tabs.vue'
@@ -745,8 +745,6 @@ watch(game, (g) => {
 })
 onBeforeUnmount(() => window.clearTimeout(titleGuard))
 // 每日任務（右上角）：進來時看一下換日了沒
-refreshDaily()
-const dailyDone = computed(() => daily.wins >= DAILY_GOAL)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -759,18 +757,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <Icon name="swap" class="si" />
         <span class="t-black">{{ S.category[other].title }}</span>
       </button>
-      <!-- 每日任務：每天贏 3 場，完成多給經驗（簡約：沒有框，兩行小字＋細進度線） -->
-      <div class="daily rise pk" :class="{ done: dailyDone, inroom: !!online.room }" style="--i: 1" role="status" :aria-label="`${S.lobby.daily} ${Math.min(daily.wins, DAILY_GOAL)}/${DAILY_GOAL}`">
-        <span class="dhead t-label">
-          {{ S.lobby.daily }}<span class="drw">{{ dailyDone ? S.lobby.dailyGot : S.lobby.dailyReward(dailyXp()) }}</span>
-        </span>
-        <span class="drow">
-          <span class="dg t-black">{{ dailyDone ? S.lobby.dailyDone : S.lobby.dailyGoal(DAILY_GOAL) }}</span>
-          <span class="pips">
-            <i v-for="n in DAILY_GOAL" :key="n" :class="{ on: n <= daily.wins }" />
-          </span>
-        </span>
-      </div>
+      <!-- 每日任務：每天贏 3 場，完成多給經驗（主畫面也有同一個） -->
+      <DailyChip class="rise pk" :class="{ inroom: !!online.room }" style="--i: 1" />
       <!-- 右上角：在房間裡＝房號（點了回房間）；不在房間＝連線（開房、加入） -->
       <!-- 在房間裡：兩行——房間模式、準備狀況（點了回房間） -->
       <button v-if="online.room" class="room-tag rise" style="--i: 2" :aria-label="S.online.backRoom" @click="go({ name: 'room' })">
@@ -1128,74 +1116,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .pk {
   margin-left: auto;
 }
-/* 每日任務：簡約，沒有框、沒有底色；上面灰色小標＋獎勵，下面目標＋細進度線 */
-.daily {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.28rem;
-  min-width: 0;
-  height: 2.5rem;
+.daily.pk {
   margin-right: 0.9rem;
-  white-space: nowrap;
-}
-.daily .dhead {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--color-ink-3);
-  font-size: 0.6rem;
-  line-height: 1;
-}
-.daily .drw {
-  color: var(--color-ink-2);
-}
-.daily .drw::before {
-  content: '·';
-  margin-right: 0.4rem;
-  color: var(--color-ink-3);
-}
-.daily .drow {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-.daily .dg {
-  font-size: 0.85rem;
-  line-height: 1;
-}
-/* 細進度線：贏一場亮一段 */
-.daily .pips {
-  display: flex;
-  gap: 0.2rem;
-}
-.daily .pips i {
-  width: 1rem;
-  height: 0.22rem;
-  border-radius: 0.11rem;
-  background: var(--color-line);
-  background: color-mix(in srgb, var(--color-ink) 14%, transparent);
-  transition: background-color 0.3s ease;
-}
-.daily .pips i.on {
-  background: var(--tone);
-}
-.daily.done .pips i.on {
-  background: var(--color-green);
-}
-.daily.done .drw {
-  color: var(--color-ink-3);
-}
-/* 窄螢幕或在房間裡（右上角按鈕比較寬）：拿掉獎勵 */
-@media (max-width: 820px) {
-  .daily.inroom .drw {
-    display: none;
-  }
-}
-@media (max-width: 700px) {
-  .daily .drw {
-    display: none;
-  }
 }
 /* 條列顯示的開關：翻頁列最右邊 */
 .vsw {

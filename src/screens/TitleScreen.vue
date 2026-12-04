@@ -14,6 +14,7 @@ import Card from '@/ui/art/Card.vue'
 import Icon from '@/ui/art/Icon.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
+import DailyChip from '@/ui/DailyChip.vue'
 import ProfileChip from '@/ui/ProfileChip.vue'
 import { checkNews } from '@/core/news'
 import { welcomeGate } from '@/core/welcome'
@@ -91,6 +92,8 @@ function hover(side: GameCategory, event: PointerEvent) {
         <span class="mask" style="--i: 1"><span>{{ S.title.line1 }}</span></span>
         <span class="mask" style="--i: 2"><span>{{ S.title.line2 }}</span></span>
       </h1>
+      <!-- 每日任務進度（跟模式選單右上角同一個） -->
+      <DailyChip class="rise dly" style="--i: 4" />
       <div class="foot rise" style="--i: 5">
         <ProfileChip />
         <IconBtn icon="gear" :label="S.choose.settings" @click="settingsOpen = true" />
@@ -257,6 +260,9 @@ function hover(side: GameCategory, event: PointerEvent) {
   line-height: 1.02;
   letter-spacing: -0.05em;
   white-space: nowrap;
+}
+.dly {
+  margin-top: 0.9rem;
 }
 .foot {
   display: flex;

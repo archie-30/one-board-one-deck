@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { playSound } from '@/core/audio'
 import { back, setBackGuard } from '@/core/nav'
-import { hasTitle, levelOf, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
+import { hasTitle, levelOf, titleProgress, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
 import { NAME_MAX_WIDTH } from '@/data/namePool'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
 import { S } from '@/data/strings'
@@ -72,13 +72,13 @@ function switchTab(v: string) {
 const gotCount = computed(() => TITLES.filter((t) => hasTitle(t.id)).length)
 
 // ── 左下說明格：平常是經驗說明；點了稱號或頭像零件就換成它的解鎖方式 ──
-const info = ref<{ key: string; name: string; how: string; got: boolean } | null>(null)
+const info = ref<{ key: string; name: string; how: string; got: boolean; prog?: { now: number; need: number } | null } | null>(null)
 
 /** 點稱號：解鎖的就裝上／拿下（最多 2 個，滿了換掉最早裝的）；都在左下顯示怎麼解鎖 */
 function pickTitle(id: string) {
   playSound('tap')
   const got = hasTitle(id)
-  info.value = { key: `t${id}`, name: T.titles[id].name, how: T.titles[id].how, got }
+  info.value = { key: `t${id}`, name: T.titles[id].name, how: T.titles[id].how, got, prog: titleProgress(id) }
   if (!got) return
   const i = draft.equipped.indexOf(id)
   if (i >= 0) draft.equipped.splice(i, 1)
@@ -151,7 +151,12 @@ const totals = computed(() => {
             <div v-if="info" :key="info.key" class="ninfo">
               <span class="t-label st" :class="{ got: info.got }"><Icon v-if="!info.got" name="lock" class="lk" />{{ info.got ? T.got : T.locked }}</span>
               <span class="t-black nn">{{ info.name }}</span>
-              <span class="nh"><span class="text-ink-2">{{ T.howTo }}：</span>{{ info.how }}</span>
+              <span class="nh"
+                ><span class="text-ink-2">{{ T.howTo }}：</span>{{ info.how
+                }}<!-- 稱號的目前進度，接在同一行後面（說明格矮，放不下第三行） --><span v-if="info.prog" class="np"
+                  >{{ T.progress }} <b class="t-black">{{ Math.min(info.prog.now, info.prog.need) }}</b>／{{ info.prog.need }}</span
+                ></span
+              >
             </div>
             <p v-else key="xp" class="how">
               <span v-for="(l, i) in T.howXp" :key="i">{{ l }}<br /></span>
@@ -438,6 +443,14 @@ const totals = computed(() => {
 .nh {
   font-size: 0.82rem;
   line-height: 1.45;
+}
+.np {
+  margin-left: 0.5rem;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+}
+.np b {
+  color: var(--color-red);
 }
 .note-enter-active,
 .note-leave-active {
