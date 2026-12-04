@@ -20,6 +20,7 @@ import { isStaleChunk, reloadForUpdate } from '@/core/staleReload'
 import { reducedMotion } from '@/core/motion'
 import { fullscreenSettled } from '@/core/fullscreen'
 import { gamePrefs, recentAt, settings, stats } from '@/core/settings'
+import { DAILY_GOAL, daily, refreshDaily } from '@/core/daily'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
 import { gamesIn, getGame, seatsOf } from '@/games/registry'
@@ -743,6 +744,9 @@ watch(game, (g) => {
   guardTitle()
 })
 onBeforeUnmount(() => window.clearTimeout(titleGuard))
+// 每日任務（右上角）：進來時看一下換日了沒
+refreshDaily()
+const dailyDone = computed(() => daily.wins >= DAILY_GOAL)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -755,7 +759,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <Icon name="swap" class="si" />
         <span class="t-black">{{ S.category[other].title }}</span>
       </button>
-      <p class="t-label rise pk" style="--i: 1">{{ S.lobby.pickGame }}</p>
+      <!-- 每日任務：每天贏 5 場對戰 -->
+      <div class="daily rise pk" :class="{ done: dailyDone, inroom: !!online.room }" style="--i: 1" role="status">
+        <span class="t-label dl">{{ S.lobby.daily }}</span>
+        <span class="t-black dg">{{ dailyDone ? S.lobby.dailyDone : S.lobby.dailyGoal(DAILY_GOAL) }}</span>
+        <span class="db"><i :style="{ width: `${(Math.min(daily.wins, DAILY_GOAL) / DAILY_GOAL) * 100}%` }" /></span>
+        <span class="dn">{{ Math.min(daily.wins, DAILY_GOAL) }}/{{ DAILY_GOAL }}</span>
+      </div>
       <!-- 右上角：在房間裡＝房號（點了回房間）；不在房間＝連線（開房、加入） -->
       <!-- 在房間裡：兩行——房間模式、準備狀況（點了回房間） -->
       <button v-if="online.room" class="room-tag rise" style="--i: 2" :aria-label="S.online.backRoom" @click="go({ name: 'room' })">
@@ -1112,6 +1122,52 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .pk {
   margin-left: auto;
+}
+/* 每日任務 */
+.daily {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  min-width: 0;
+}
+.daily .dl {
+  padding: 0.05rem 0.4rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-yellow);
+  color: var(--on-yellow);
+}
+.daily .dg {
+  font-size: 0.85rem;
+}
+.daily .db {
+  position: relative;
+  width: 3.6rem;
+  height: 0.5rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-paper);
+}
+.daily .db i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--tone);
+  transition: width 0.5s ease;
+}
+.daily .dn {
+  font-family: 'Alfa Slab One', serif;
+  font-size: 0.85rem;
+}
+.daily.done .db i {
+  background: var(--color-green);
+}
+/* 在房間裡右上角的按鈕比較寬：窄螢幕只留標籤、進度條、數字 */
+@media (max-width: 820px) {
+  .daily.inroom .dg {
+    display: none;
+  }
 }
 /* 條列顯示的開關：翻頁列最右邊 */
 .vsw {

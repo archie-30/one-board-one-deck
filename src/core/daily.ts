@@ -1,0 +1,38 @@
+// 每日任務：每天都是「贏得 5 場對戰」（照手機自己的日期，過了午夜重新算）。
+// 單人玩法（接龍類、孔明棋）不算對戰；同機雙打、看電腦玩、觀戰本來就不記戰績，也不算。
+// 存檔 obod.daily.v1：哪一天、那天贏了幾場。
+import { reactive } from 'vue'
+import { loadSave, writeSave } from './storage'
+
+/** 每天要贏幾場 */
+export const DAILY_GOAL = 5
+const SOLO = new Set(['solitaire', 'spider', 'freecell', 'pyramid', 'pegs'])
+
+const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export const daily = reactive(loadSave<{ day: string; wins: number }>('daily', { day: '', wins: 0 }))
+
+/** 換日了就歸零 */
+export function refreshDaily() {
+  const t = today()
+  if (daily.day !== t) {
+    daily.day = t
+    daily.wins = 0
+    writeSave('daily', { ...daily })
+  }
+}
+
+/** 每局結束時叫（recordResult） */
+export function dailyResult(gameId: string, result: 'w' | 'l' | 'd') {
+  refreshDaily()
+  if (result !== 'w' || SOLO.has(gameId) || daily.wins >= DAILY_GOAL) return
+  daily.wins++
+  writeSave('daily', { ...daily })
+}
+
+/** 格式化遊戲進度時歸零 */
+export function resetDaily() {
+  daily.day = today()
+  daily.wins = 0
+  writeSave('daily', { ...daily })
+}
