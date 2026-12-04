@@ -137,8 +137,8 @@ export type Part = 'shape' | 'tone' | 'fill' | 'acc'
 export type Unlock = { kind: 'level'; level: number } | { kind: 'title'; id: string } | { kind: 'avatar'; part: Part; value: string }
 /** 一局結束後要告訴玩家的事：拿到幾點經驗、解鎖了什麼 */
 export const unlockQueue = reactive<{ gained: number; items: Unlock[] }[]>([])
-/** 最近一局拿到的經驗（App 層的小提示用） */
-export const lastGain = reactive({ xp: 0, daily: 0, key: 0 })
+/** 最近一局拿到的經驗（App 層的經驗卡用）：from＝拿之前的總經驗、items＝這次解鎖的東西 */
+export const lastGain = reactive<{ xp: number; daily: number; key: number; from: number; items: Unlock[] }>({ xp: 0, daily: 0, key: 0, from: 0, items: [] })
 
 /**
  * 一局結束：給經驗、更新累計、檢查解鎖。
@@ -151,6 +151,7 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
   // bonus：每日任務完成的獎勵，不受一局上限限制
   const xp = Math.min(XP_GAME_CAP, Math.round(rule.base + rule.perf * p + (result === 'w' ? lvBonus : lvBonus / 2))) + bonus
 
+  const from = profile.xp
   const before = levelOf(profile.xp)
   profile.xp += xp
   profile.played++
@@ -176,6 +177,8 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
     }
   lastGain.xp = xp
   lastGain.daily = bonus
+  lastGain.from = from
+  lastGain.items = items
   lastGain.key++
   if (items.length) unlockQueue.push({ gained: xp, items })
   return xp
