@@ -46,16 +46,20 @@ const preview = (a: { part: Part; value: string }): Look => ({ ...myLook(), [a.p
 // 「+N 經驗」小提示
 const toast = ref(0)
 const toastKey = ref(0)
+/** 這次有沒有包含每日任務的獎勵 */
+const toastDaily = ref(0)
 let toastTimer = 0
 watch(
   () => lastGain.key,
   () => {
     window.clearTimeout(toastTimer)
     const xp = lastGain.xp
+    const bonus = lastGain.daily
     toastTimer = window.setTimeout(() => {
       toast.value = xp
+      toastDaily.value = bonus
       toastKey.value++
-      toastTimer = window.setTimeout(() => (toast.value = 0), 2600)
+      toastTimer = window.setTimeout(() => (toast.value = 0), bonus ? 3600 : 2600)
     }, 1100)
   },
 )
@@ -91,7 +95,10 @@ onBeforeUnmount(() => {
     </template>
   </Dialog>
   <Transition name="xp">
-    <span v-if="toast" :key="toastKey" class="xp-toast t-black">{{ T.gain(toast) }}</span>
+    <span v-if="toast" :key="toastKey" class="xp-toast t-black">
+      {{ T.gain(toast) }}
+      <small v-if="toastDaily" class="xp-daily">{{ T.dailyGain(toastDaily) }}</small>
+    </span>
   </Transition>
 </template>
 
@@ -150,6 +157,12 @@ onBeforeUnmount(() => {
   font-size: 0.9rem;
   pointer-events: none;
   color: var(--on-yellow);
+  text-align: center;
+}
+.xp-daily {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
 }
 .xp-enter-active {
   transition:

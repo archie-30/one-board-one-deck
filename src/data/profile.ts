@@ -8,6 +8,9 @@ export const XP_PER_LEVEL = 200
 export const LEVEL_CAP_SHOWN = 100
 /** 一局最多拿多少經驗 */
 export const XP_GAME_CAP = 50
+/** 每日任務：每天贏幾場、完成時多給多少經驗 */
+export const DAILY_GOAL = 5
+export const DAILY_XP = 100
 
 /** 一局的經驗值：贏 30＋表現 0～10、和 18＋表現 0～4、輸 4＋表現 0～16（輸得越接近越多）；再加難度獎勵（輸、和只拿一半） */
 export const XP_RULE = {
