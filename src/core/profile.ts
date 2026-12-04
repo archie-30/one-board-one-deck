@@ -106,6 +106,33 @@ function earned(rule: TitleRule): boolean {
   }
 }
 
+/** 稱號目前的進度（個人資料的說明格顯示「目前進度 2／5」）；免費的沒有進度 */
+export function titleProgress(id: string): { now: number; need: number } | null {
+  const rule = TITLES.find((t) => t.id === id)?.rule
+  if (!rule) return null
+  const g = (gid: string) => profile.games[gid] ?? { played: 0, wins: 0, top: 0 }
+  switch (rule.kind) {
+    case 'free':
+      return null
+    case 'level':
+      return { now: levelOf(profile.xp), need: rule.n }
+    case 'wins':
+      return { now: g(rule.game).wins, need: rule.n }
+    case 'top':
+      return { now: g(rule.game).top, need: rule.n }
+    case 'played':
+      return { now: profile.played, need: rule.n }
+    case 'lost':
+      return { now: profile.lost, need: rule.n }
+    case 'allWins':
+      return { now: ALL_GAMES.filter((x) => g(x).wins >= 1).length, need: ALL_GAMES.length }
+    case 'gamePlayed':
+      return { now: g(rule.game).played, need: rule.n }
+    case 'allNew':
+      return { now: NEW_GAMES.filter((x) => g(x).wins >= 1).length, need: NEW_GAMES.length }
+  }
+}
+
 export type Part = 'shape' | 'tone' | 'fill' | 'acc'
 export type Unlock = { kind: 'level'; level: number } | { kind: 'title'; id: string } | { kind: 'avatar'; part: Part; value: string }
 /** 一局結束後要告訴玩家的事：拿到幾點經驗、解鎖了什麼 */

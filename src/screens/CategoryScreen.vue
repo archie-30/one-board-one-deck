@@ -20,7 +20,6 @@ import { isStaleChunk, reloadForUpdate } from '@/core/staleReload'
 import { reducedMotion } from '@/core/motion'
 import { fullscreenSettled } from '@/core/fullscreen'
 import { gamePrefs, recentAt, settings, stats } from '@/core/settings'
-import { DAILY_GOAL, daily, dailyXp, refreshDaily } from '@/core/daily'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
 import { gamesIn, getGame, seatsOf } from '@/games/registry'
@@ -30,6 +29,7 @@ import { canHotseat, hotseatPick } from '@/core/hotseat'
 import { autoplayPick, canAutoplay } from '@/core/autoplay'
 import { liteFx } from '@/core/fx'
 import Btn from '@/ui/Btn.vue'
+import DailyChip from '@/ui/DailyChip.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
 import Tabs from '@/ui/Tabs.vue'
@@ -745,8 +745,6 @@ watch(game, (g) => {
 })
 onBeforeUnmount(() => window.clearTimeout(titleGuard))
 // 每日任務（右上角）：進來時看一下換日了沒
-refreshDaily()
-const dailyDone = computed(() => daily.wins >= DAILY_GOAL)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -759,17 +757,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <Icon name="swap" class="si" />
         <span class="t-black">{{ S.category[other].title }}</span>
       </button>
-      <!-- 每日任務：每天贏 5 場，完成多給經驗 -->
-      <div class="daily rise pk" :class="{ done: dailyDone, inroom: !!online.room }" style="--i: 1" role="status" :aria-label="`${S.lobby.daily} ${Math.min(daily.wins, DAILY_GOAL)}/${DAILY_GOAL}`">
-        <span class="dtag t-label">{{ S.lobby.daily }}</span>
-        <span class="dbody">
-          <span class="dg t-black">{{ dailyDone ? S.lobby.dailyDone : S.lobby.dailyGoal(DAILY_GOAL) }}</span>
-          <span class="pips">
-            <i v-for="n in DAILY_GOAL" :key="n" :class="{ on: n <= daily.wins }" />
-          </span>
-        </span>
-        <span class="drw t-black">{{ dailyDone ? S.lobby.dailyGot : S.lobby.dailyReward(dailyXp()) }}</span>
-      </div>
+      <!-- 每日任務：每天贏 3 場，完成多給經驗（主畫面也有同一個） -->
+      <DailyChip class="rise pk" :class="{ inroom: !!online.room }" style="--i: 1" />
       <!-- 右上角：在房間裡＝房號（點了回房間）；不在房間＝連線（開房、加入） -->
       <!-- 在房間裡：兩行——房間模式、準備狀況（點了回房間） -->
       <button v-if="online.room" class="room-tag rise" style="--i: 2" :aria-label="S.online.backRoom" @click="go({ name: 'room' })">
@@ -1127,91 +1116,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .pk {
   margin-left: auto;
 }
-/* 每日任務：一張小卡（黑框＋實心陰影，跟右邊「連線」同高） */
-.daily {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  height: 2.5rem;
-  border: 0.13rem solid var(--color-ink);
-  background: var(--color-paper);
-  box-shadow: 0.18rem 0.18rem 0 var(--color-ink);
-  margin-right: 0.4rem;
-  white-space: nowrap;
-}
-/* 左邊直的標籤：分類色底 */
-.daily .dtag {
-  display: grid;
-  place-items: center;
-  padding: 0 0.45rem;
-  background: var(--tone);
-  color: var(--on-accent);
-  border-right: 0.13rem solid var(--color-ink);
-  font-size: 0.62rem;
-  line-height: 1.15;
-  writing-mode: horizontal-tb;
-  max-width: 2.6rem;
-  white-space: normal;
-  text-align: center;
-}
-.daily .dbody {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.22rem;
-  padding: 0 0.55rem;
-}
-.daily .dg {
-  font-size: 0.78rem;
-  line-height: 1;
-}
-/* 五顆格子：贏一場亮一顆 */
-.daily .pips {
-  display: flex;
-  gap: 0.22rem;
-}
-.daily .pips i {
-  width: 0.72rem;
-  height: 0.5rem;
-  border: 0.1rem solid var(--color-ink);
-  border-radius: 0.12rem;
-  background: transparent;
-  transition:
-    background-color 0.3s ease,
-    transform 0.3s var(--ease-back);
-}
-.daily .pips i.on {
-  background: var(--tone);
-  transform: translateY(-0.06rem);
-}
-/* 右邊獎勵：黃底 */
-.daily .drw {
-  display: grid;
-  place-items: center;
-  padding: 0 0.5rem;
-  border-left: 0.13rem dashed var(--color-ink);
-  background: var(--color-yellow);
-  color: var(--on-yellow);
-  font-size: 0.72rem;
-}
-/* 完成：格子變綠、獎勵那格寫「已領取」、整張輕輕彈一下 */
-.daily.done .pips i.on {
-  background: var(--color-green);
-}
-.daily.done .drw {
-  background: var(--color-paper-2);
-  color: var(--color-ink);
-}
-/* 窄螢幕或在房間裡（右上角按鈕比較寬）：拿掉獎勵那格 */
-@media (max-width: 820px) {
-  .daily.inroom .drw {
-    display: none;
-  }
-}
-@media (max-width: 700px) {
-  .daily .drw {
-    display: none;
-  }
+.daily.pk {
+  margin-right: 0.9rem;
 }
 /* 條列顯示的開關：翻頁列最右邊 */
 .vsw {
