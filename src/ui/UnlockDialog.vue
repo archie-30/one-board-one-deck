@@ -34,6 +34,8 @@ const leveled = ref(0)
 /** 解鎖的東西露出幾個了 */
 const revealed = ref(0)
 const leaving = ref(false)
+/** 升級後經驗條順順地退回 0（只有這一段用 CSS 過渡，其他時候每一格畫面直接設） */
+const draining = ref(false)
 
 const timers: number[] = []
 let raf = 0
@@ -53,7 +55,8 @@ function tween(a: number, b: number, ms: number, done: () => void) {
   const t0 = performance.now()
   const step = (now: number) => {
     const k = Math.min(1, (now - t0) / ms)
-    const e = 1 - Math.pow(1 - k, 3)
+    // 頭尾都放慢（easeInOutCubic）：起步不會一下衝出去、快到時慢慢停
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
     const v = a + (b - a) * e
     shown.value = v
     const lvStart = Math.floor(a / XP_PER_LEVEL) * XP_PER_LEVEL
@@ -69,7 +72,7 @@ function run(from: number, to: number) {
   const lvEnd = (Math.floor(from / XP_PER_LEVEL) + 1) * XP_PER_LEVEL
   const stop = Math.min(to, lvEnd)
   // 加得多走久一點，但不拖
-  const ms = 450 + (900 * (stop - from)) / XP_PER_LEVEL
+  const ms = 650 + (1100 * (stop - from)) / XP_PER_LEVEL
   tween(from, stop, ms, () => {
     if (stop === lvEnd) {
       // 升級：等級彈一下換成新的、冒碎片，經驗條歸零
@@ -78,10 +81,15 @@ function run(from: number, to: number) {
       playSound('correct')
       fill.value = 1
       later(() => {
+        // 經驗條順順地退回 0，退完再接著加
+        draining.value = true
         fill.value = 0
-        if (to > lvEnd) later(() => run(lvEnd, to), 260)
-        else afterBar()
-      }, 900)
+        later(() => {
+          draining.value = false
+          if (to > lvEnd) later(() => run(lvEnd, to), 80)
+          else afterBar()
+        }, 460)
+      }, 700)
     } else afterBar()
   })
 }
@@ -101,7 +109,7 @@ function hide() {
   later(() => {
     card.value = null
     leaving.value = false
-  }, 320)
+  }, 480)
 }
 
 function showCard(c: Card) {
@@ -109,6 +117,7 @@ function showCard(c: Card) {
   card.value = c
   leaving.value = false
   leveled.value = 0
+  draining.value = false
   revealed.value = 0
   shown.value = c.from
   fill.value = (c.from % XP_PER_LEVEL) / XP_PER_LEVEL
@@ -124,7 +133,7 @@ function showCard(c: Card) {
     return
   }
   // 卡片掉下來站穩了才開始加
-  later(() => run(c.from, c.from + c.xp), 520)
+  later(() => run(c.from, c.from + c.xp), 640)
 }
 
 let waitTimer = 0
@@ -184,7 +193,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
             </Transition>
             <span class="cnt t-slab">{{ into }}<small> / {{ XP_PER_LEVEL }}</small></span>
           </div>
-          <div class="bar"><i :style="{ width: fill * 100 + '%' }" :class="{ full: fill >= 1 }" /></div>
+          <div class="bar"><i :style="{ transform: `scaleX(${fill})` }" :class="{ full: fill >= 1, drain: draining }" /></div>
         </div>
       </div>
       <!-- 這次解鎖的東西 -->
@@ -221,11 +230,12 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   gap: 0.45rem;
   width: min(19rem, calc(100vw - 2rem));
   translate: -50% 0;
-  border: 0.13rem solid var(--color-ink);
-  border-radius: 0.5rem;
-  background: var(--color-card);
-  box-shadow: 0.2rem 0.2rem 0 var(--color-ink);
-  padding: 0.45rem 0.65rem 0.5rem 0.5rem;
+  /* 沒有外框（使用者要的）：淡淡的底＋柔和的影子，浮在畫面上看得清楚就好 */
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--color-card) 97%, transparent);
+  box-shadow: 0 0.4rem 1.2rem color-mix(in srgb, var(--color-ink) 10%, transparent);
+  padding: 0.45rem 0.85rem 0.5rem 0.6rem;
+  will-change: translate, opacity;
   pointer-events: none;
 }
 .main {
@@ -241,47 +251,45 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 2.9rem;
-  height: 2.9rem;
-  border: 0.13rem solid var(--color-ink);
-  border-radius: 0.35rem;
-  background: var(--color-yellow);
-  color: var(--on-yellow);
+  min-width: 2.2rem;
   line-height: 1;
 }
 .lv.up {
-  animation: lv-pop 620ms var(--ease-back);
+  animation: lv-pop 760ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes lv-pop {
   0% {
     scale: 1;
   }
-  35% {
-    scale: 1.32;
-    rotate: -6deg;
+  30% {
+    scale: 1.15;
   }
-  70% {
-    scale: 0.94;
-    rotate: 3deg;
+  60% {
+    scale: 0.98;
+  }
+  100% {
+    scale: 1;
+    rotate: 0deg;
   }
 }
 .lvl {
+  color: var(--color-ink-3);
   font-size: 0.55rem;
 }
 .num {
-  font-size: 1.35rem;
+  font-size: 1.45rem;
 }
 .num-enter-active {
   transition:
-    opacity 260ms ease,
-    translate 380ms var(--ease-back);
+    opacity 340ms ease,
+    translate 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .num-leave-active {
   position: absolute;
   bottom: 0.3rem;
   transition:
-    opacity 200ms ease,
-    translate 220ms ease;
+    opacity 260ms ease,
+    translate 320ms cubic-bezier(0.4, 0, 1, 1);
 }
 .num-enter-from {
   opacity: 0;
@@ -298,11 +306,11 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 }
 .bits i {
   position: absolute;
-  width: 0.38rem;
-  height: 0.38rem;
-  border: 0.08rem solid var(--color-ink);
+  width: 0.26rem;
+  height: 0.26rem;
+  border-radius: 0.08rem;
   opacity: 0;
-  animation: bit 820ms var(--ease-out) forwards;
+  animation: bit 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes bit {
   0% {
@@ -310,7 +318,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
     translate: -50% -50%;
     rotate: 0deg;
   }
-  70% {
+  60% {
     opacity: 1;
   }
   100% {
@@ -336,31 +344,32 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   font-size: 0.95rem;
 }
 .stamp {
-  border: 0.13rem solid var(--color-red);
-  border-radius: 0.25rem;
-  padding: 0 0.4rem;
   color: var(--color-red);
   font-size: 0.9rem;
-  rotate: -4deg;
 }
 .stamp-enter-active {
-  animation: stamp-in 420ms var(--ease-back);
+  animation: stamp-in 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .stamp-leave-active {
-  transition: opacity 120ms ease;
+  transition:
+    opacity 180ms ease,
+    translate 180ms ease;
 }
 .stamp-leave-to {
   opacity: 0;
+  translate: 0 -0.3rem;
 }
 @keyframes stamp-in {
   from {
     opacity: 0;
-    scale: 2.2;
+    scale: 1.3;
   }
 }
 .cnt {
   flex-shrink: 0;
   font-size: 0.85rem;
+  min-width: 4.6em;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .cnt small {
@@ -370,24 +379,26 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 /* 經驗條 */
 .bar {
   position: relative;
-  height: 0.7rem;
+  height: 0.3rem;
   overflow: hidden;
-  border: 0.13rem solid var(--color-ink);
   border-radius: 999px;
-  background: var(--color-paper);
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
 }
+/* 用 scaleX 縮放（不改寬度，不用每格重新排版，比較順） */
 .bar i {
   position: absolute;
-  inset: 0 auto 0 0;
-  border-right: 0.13rem solid var(--color-ink);
+  inset: 0;
+  border-radius: 999px;
   background: var(--color-red);
+  transform-origin: left center;
+  will-change: transform;
 }
-.bar i[style*='width: 0%'] {
-  border-right: 0;
+.bar i.drain {
+  transform-origin: right center;
+  transition: transform 440ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 .bar i.full {
-  border-right: 0;
-  animation: bar-flash 900ms ease;
+  animation: bar-flash 700ms ease;
 }
 @keyframes bar-flash {
   0%,
@@ -404,7 +415,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.4rem;
-  border-top: 0.1rem dashed color-mix(in srgb, var(--color-ink) 40%, transparent);
+  border-top: 0.06rem solid color-mix(in srgb, var(--color-ink) 12%, transparent);
   padding-top: 0.4rem;
 }
 .item {
@@ -415,10 +426,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   font-size: 0.75rem;
 }
 .tag {
-  border-radius: 0.2rem;
-  background: var(--color-ink);
-  padding: 0.05rem 0.3rem;
-  color: var(--color-card);
+  color: var(--color-ink-3);
   font-size: 0.55rem;
   white-space: nowrap;
 }
@@ -448,8 +456,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 }
 .got-enter-active {
   transition:
-    opacity 240ms ease,
-    translate 320ms var(--ease-back);
+    opacity 320ms ease,
+    translate 460ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .got-enter-from {
   opacity: 0;
@@ -458,18 +466,21 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 /* 卡片掉下來／往上收走 */
 .xc-enter-active {
   transition:
-    opacity 200ms ease,
-    translate 460ms var(--ease-back);
+    opacity 360ms ease,
+    translate 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 640ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .xc-leave-active {
   transition:
-    opacity 260ms ease,
-    translate 300ms ease;
+    opacity 380ms ease,
+    translate 460ms cubic-bezier(0.55, 0, 0.75, 0.2),
+    scale 460ms ease;
 }
 .xc-enter-from,
 .xc-leave-to {
   opacity: 0;
-  translate: -50% -1.4rem;
+  translate: -50% -1.2rem;
+  scale: 0.96;
 }
 .xp-enter-active {
   transition:
@@ -499,6 +510,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   .lv.up,
   .bits i,
   .bar i.full,
+  .bar i.drain,
   .stamp-enter-active {
     animation: none;
   }
