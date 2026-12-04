@@ -2,7 +2,7 @@
 import type { ChessStyle } from '../common/personas'
 import type { RngState } from '../common/rng'
 import { chooseMove, MATE, type SearchGame } from '../common/search'
-import { baseOf, HANDS, inCheck, kindOf, kingSquare, makeMove, movesFor, rowOf, colOf, sideOf, type ShogiMove, type ShogiState, type Side } from './rules'
+import { baseOf, HANDS, inCheck, kindOf, kingSquare, makeMove, movesFor, rowOf, colOf, sideOf, type ShogiMove, type ShogiState, type Side, positionKey } from './rules'
 
 /** 子力（步 = 100 左右） */
 export const VALUE: Record<string, number> = {
@@ -78,6 +78,10 @@ export const shogiGame: SearchGame<ShogiState, ShogiMove> = {
     return (victim ? valueOf(victim) * 10 - valueOf(mover) / 10 : 0) + gain
   },
   noMoves: () => -MATE,
+  seen: (s, m) => {
+    const k = positionKey(makeMove(s, m))
+    return s.history.filter((h) => h === k).length
+  },
 }
 
 export function chooseShogiMove(s: ShogiState, style: ChessStyle, rng: RngState): [ShogiMove | null, RngState] {

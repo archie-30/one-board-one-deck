@@ -381,3 +381,6 @@ export function applyShogi(s: ShogiState, a: ShogiAction): { ok: true; state: Sh
   next.log = [...s.log, s.turn * 2 + (inCheck(next.board, next.turn) ? 1 : 0)]
   return { ok: true, state: settle(next) }
 }
+
+/** 局面代碼（電腦用來避開重複局面） */
+export const positionKey = (s: Parameters<typeof key>[0]) => key(s)

@@ -2,7 +2,7 @@
 import type { ChessStyle } from '../common/personas'
 import type { RngState } from '../common/rng'
 import { chooseMove, MATE, type SearchGame } from '../common/search'
-import { colOf, colorOf, inCheck, legalMoves, makeMove, rowOf, typeOf, type ChessState, type Move } from './rules'
+import { colOf, colorOf, inCheck, legalMoves, makeMove, rowOf, typeOf, type ChessState, type Move, positionKey } from './rules'
 
 export const VALUE: Record<string, number> = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 }
 
@@ -57,6 +57,10 @@ export const chessGame: SearchGame<ChessState, Move> = {
     return (v ? v * 10 - VALUE[typeOf(s.board[m.from])] / 10 : 0) + (m.promo ? 800 : 0)
   },
   noMoves: (s) => (inCheck(s, s.turn) ? -MATE : 0),
+  seen: (s, m) => {
+    const k = positionKey(makeMove(s, m).state)
+    return s.history.filter((h) => h === k).length
+  },
 }
 
 export function chooseChessMove(s: ChessState, style: ChessStyle, rng: RngState): [Move | null, RngState] {

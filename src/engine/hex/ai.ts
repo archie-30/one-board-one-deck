@@ -400,7 +400,11 @@ export function chooseHexAction(s: HexState, level: Level, rng: RngState): [HexA
       const c = 1 + Math.floor(rand() * (n - 2))
       return [{ type: 'place', cell: c }, rng]
     }
-    if (level !== 'low') return [{ type: 'place', cell: center }, rng]
+    // 天元或旁邊六格隨便挑（都很強；每局才不會一模一樣）
+    if (level !== 'low') {
+      const opts = [center, ...neighbors(n)[center]]
+      return [{ type: 'place', cell: opts[Math.floor(rand() * opts.length)] }, rng]
+    }
   }
 
   // 一步就贏

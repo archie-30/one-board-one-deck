@@ -2,6 +2,7 @@
 import { reactive, watch } from 'vue'
 import type { Difficulty } from '@/engine/common/types'
 import { gainXp, resetProfile } from './profile'
+import { dailyXp, dailyResult, resetDaily } from './daily'
 import { loadSave, storageKey, writeSave } from './storage'
 
 export interface GamePrefs {
@@ -187,7 +188,9 @@ export const RECENT_MAX = 100
 export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 'd', perf?: number) {
   const key = `${gameId}:${level}`
   stats.recent[key] = ((stats.recent[key] ?? '') + result).slice(-RECENT_MAX)
-  gainXp(gameId, level, result, perf)
+  // 這一場剛好完成每日任務：經驗多給 dailyXp()（平日 100、週六日 150；跟這局的經驗一起跳）
+  const daily = dailyResult(result)
+  gainXp(gameId, level, result, perf, daily ? dailyXp() : 0)
 }
 /** 某個玩法某個難度最近幾場的勝負和 */
 export function recentAt(gameId: string, level: string): { n: number; w: number; l: number; d: number } {
@@ -200,6 +203,7 @@ export function recentAt(gameId: string, level: string): { n: number; w: number;
 export function resetStats() {
   Object.assign(stats, structuredClone(STATS_DEFAULT))
   resetProfile()
+  resetDaily()
 }
 
 watch(settings, (v) => writeSave('settings', v), { deep: true })

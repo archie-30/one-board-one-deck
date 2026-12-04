@@ -4,6 +4,7 @@
 //   每一步：自己能連五就贏；對手已經有四一定要擋（只看擋的點）；其他照「攻＋守」排好只看前幾名。
 // 純函式：不碰 UI。
 import { winPoints } from './vcf'
+import { defenseCells, nearCells, threatLevel } from './threats'
 import { DIRECTIONS, type GomokuState, type Player, type Stone } from './rules'
 
 const WIN = 10_000_000
@@ -57,12 +58,44 @@ export interface SearchOptions {
   nodes: number
   /** 排序候選：輪到 state.turn 時，好棋排前面 */
   order: (state: GomokuState) => number[]
+  /** 第一步只考慮 candidates（外面已經挑好、檢查過） */
+  exact?: boolean
 }
 
 interface Ctx extends SearchOptions {
   count: number
   size: number
   overline: boolean
+  /** 這一輪想超過上限：結果不算 */
+  out: boolean
+}
+
+/**
+ * 這一步要考慮哪些走法：
+ *   對手活三（下一手就能活四／雙四）：只考慮擋它的點＋自己能做出四的點（逼對手先擋）；
+ *   其他時候照好壞排序取前幾名。
+ */
+export function rootMoves(state: GomokuState, width: number, order: (s: GomokuState) => number[]): number[] {
+  const ctx = { width, order, size: state.size } as Ctx
+  const opp: Player = state.turn === 1 ? 2 : 1
+  return movesFor(ctx, state, state.turn, opp)
+}
+
+function movesFor(ctx: Ctx, s: GomokuState, me: Player, opp: Player, extra: readonly number[] = []): number[] {
+  const board = s.board
+  const near = nearCells(board, ctx.size)
+  const strong = near.filter((i) => threatLevel(board, ctx.size, i, opp) >= 2)
+  const ordered = ctx.order(s)
+  if (!strong.length) {
+    const out = ordered.slice(0, ctx.width)
+    for (const m of extra) if (!out.includes(m)) out.push(m)
+    return out
+  }
+  const keep = new Set<number>(defenseCells(board, ctx.size, strong, opp))
+  for (const i of near) if (threatLevel(board, ctx.size, i, me) >= 1) keep.add(i)
+  const rank = new Map<number, number>()
+  ordered.forEach((m, k) => rank.set(m, k))
+  return [...keep].filter((m) => board[m] === 0).sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999))
 }
 
 function negamax(ctx: Ctx, s: GomokuState, depth: number, alpha: number, beta: number, ply: number): number {
@@ -70,17 +103,27 @@ function negamax(ctx: Ctx, s: GomokuState, depth: number, alpha: number, beta: n
   const opp: Player = me === 1 ? 2 : 1
   const board = s.board as Stone[]
   if (winPoints(board, ctx.size, me, ctx.overline).length) return WIN - ply
-  if (depth <= 0 || ++ctx.count > ctx.nodes) return evaluate(board, ctx.size, me)
+  if (++ctx.count > ctx.nodes) {
+    ctx.out = true
+    return 0
+  }
   const threats = winPoints(board, ctx.size, opp, ctx.overline)
   // 對手兩個四：擋不完
   if (threats.length >= 2) return -(WIN - ply - 1)
-  const moves = threats.length ? threats : ctx.order(s).slice(0, ctx.width)
+  if (!threats.length) {
+    // 自己下一手就能活四，而對手連一個四都做不出來：贏定了
+    const near = nearCells(board, ctx.size)
+    if (near.some((i) => threatLevel(board, ctx.size, i, me) >= 2) && !near.some((i) => threatLevel(board, ctx.size, i, opp) >= 1)) return WIN - ply - 2
+  }
+  if (depth <= 0) return evaluate(board, ctx.size, me)
+  const moves = threats.length ? threats : movesFor(ctx, s, me, opp)
   if (!moves.length) return 0
   let best = -Infinity
   for (const m of moves) {
     board[m] = me
     const v = -negamax(ctx, { ...s, board, turn: opp }, depth - 1, -beta, -alpha, ply + 1)
     board[m] = 0
+    if (ctx.out) return 0
     if (v > best) best = v
     if (v > alpha) alpha = v
     if (alpha >= beta) break
@@ -88,22 +131,42 @@ function negamax(ctx: Ctx, s: GomokuState, depth: number, alpha: number, beta: n
   return best
 }
 
-/** 從 candidates 裡挑往後算最好的一手（candidates 已經照好壞排好） */
+/**
+ * 從 candidates 裡挑往後算最好的一手（candidates 已經照好壞排好）。
+ * 一層一層往深算（2、4、6…手），每一輪在局面上限內算完才算數，超過就用上一輪的結果——
+ * 不會只有第一個候選算得深、後面的都沒算到。
+ */
 export function searchBest(state: GomokuState, candidates: readonly number[], opt: SearchOptions): number {
-  const ctx: Ctx = { ...opt, count: 0, size: state.size, overline: state.options.overlineWins }
+  const ctx: Ctx = { ...opt, count: 0, size: state.size, overline: state.options.overlineWins, out: false }
   const board = state.board.slice()
   const me = state.turn
   const opp: Player = me === 1 ? 2 : 1
-  let pick = candidates[0]
-  let alpha = -Infinity
-  for (const m of candidates) {
-    board[m] = me
-    const v = -negamax(ctx, { ...state, board, turn: opp }, opt.depth - 1, -Infinity, -alpha, 1)
-    board[m] = 0
-    if (v > alpha) {
-      alpha = v
-      pick = m
+  const root = { ...state, board }
+  const forced = winPoints(board, ctx.size, opp, ctx.overline)
+  let moves = forced.length ? forced : opt.exact ? [...candidates] : movesFor(ctx, root, me, opp, candidates)
+  if (!moves.length) moves = [...candidates]
+  let pick = moves[0]
+  for (let depth = 2; depth <= opt.depth; depth += 2) {
+    let alpha = -Infinity
+    let best = moves[0]
+    const scores = new Map<number, number>()
+    for (const m of moves) {
+      board[m] = me
+      const v = -negamax(ctx, { ...state, board, turn: opp }, depth - 1, -Infinity, -alpha, 1)
+      board[m] = 0
+      if (ctx.out) break
+      scores.set(m, v)
+      if (v > alpha) {
+        alpha = v
+        best = m
+      }
     }
+    if (ctx.out) break
+    pick = best
+    // 已經看出必勝：不用再算深
+    if (alpha >= WIN - 100) break
+    // 下一輪先算這一輪最好的
+    moves = [...moves].sort((a, b) => (scores.get(b) ?? -Infinity) - (scores.get(a) ?? -Infinity))
   }
   return pick
 }

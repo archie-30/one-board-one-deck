@@ -3,7 +3,8 @@ import type { Difficulty } from '../common/types'
 import { nextInt, nextRandom, type RngState } from '../common/rng'
 import { PRESET_STYLES, type GomokuStyle } from '../common/personas'
 import { bookMoves } from './book'
-import { searchBest } from './search'
+import { rootMoves, searchBest } from './search'
+import { findVct } from './vct'
 import { findVcf } from './vcf'
 import { DIRECTIONS, forbiddenKind, toXY, type GomokuState, type Player, type Stone } from './rules'
 
@@ -160,6 +161,9 @@ function lookAhead(state: GomokuState, top: ScoredMove[], deep = false): number 
 /** 往後算時每一步看前幾名、最多想幾個局面（手機上一步約一秒內） */
 const SEARCH_WIDTH = 6
 const SEARCH_NODES = 4000
+/** 挑戰：先檢查前幾名「下了之後對手有沒有必勝下法」（每一手的檢查上限） */
+const SAFE_WIDTH = 10
+const SAFE_NODES = 500
 
 /** 這一格能不能下（黑棋禁手開啟時要避開禁手） */
 const canPlay = (s: GomokuState, i: number) => s.board[i] === 0 && !(s.options.forbidden && s.turn === 1 && forbiddenKind(s.board, s.size, i))
@@ -199,20 +203,28 @@ export function chooseGomokuMove(state: GomokuState, style: GomokuAiStyle, rng: 
 
   const best = scored[0]
   if (best.score >= SCORE.openFour * 0.9 && st.blind === 0) return [best.index, rng]
-  // 挑戰：自己有連續衝四取勝就照著下；對手有的話，從前幾名裡挑一手能破壞它的
+  // 挑戰：自己有連續衝四／活三取勝就照著下；不然只考慮「下了之後對手沒有必勝下法」的步，再往後算
   if (st.vcf) {
     const win = findVcf(state)
     if (win >= 0 && canPlay(state, win)) return [win, rng]
+    const vct = findVct(state)
+    if (vct >= 0 && canPlay(state, vct)) return [vct, rng]
     const opp: Player = state.turn === 1 ? 2 : 1
-    if (findVcf(state, opp) >= 0) {
-      for (const m of scored.slice(0, 6)) {
-        const board = state.board.slice()
-        board[m.index] = state.turn
-        if (findVcf({ ...state, board, turn: opp }, opp) < 0) return [m.index, rng]
-      }
+    const order = (s: GomokuState) => scoreMoves(s, REPLY).map((m) => m.index)
+    const pool = rootMoves(state, SAFE_WIDTH, order).filter((i) => canPlay(state, i))
+    const safe: number[] = []
+    for (const m of pool) {
+      const board = state.board.slice()
+      board[m] = state.turn
+      const after = { ...state, board, turn: opp }
+      if (findVcf(after, opp) < 0 && findVct(after, opp, 7, SAFE_NODES) < 0) safe.push(m)
+      if (safe.length >= SEARCH_WIDTH) break
     }
+    const cands = safe.length ? safe : scored.slice(0, SEARCH_WIDTH).map((m) => m.index)
+    if (st.depth && st.depth > 1) return [searchBest(state, cands, { depth: st.depth, width: SEARCH_WIDTH, nodes: SEARCH_NODES, order, exact: true }), rng]
+    return [cands[0], rng]
   }
-  // 挑戰：往後算幾手，每個局面都看整盤的形勢（只在前幾名裡挑，個性照樣影響排序）
+  // 往後算幾手，每個局面都看整盤的形勢（只在前幾名裡挑，個性照樣影響排序）
   if (st.depth && st.depth > 1) {
     const cands = scored.slice(0, SEARCH_WIDTH).map((m) => m.index)
     return [searchBest(state, cands, { depth: st.depth, width: SEARCH_WIDTH, nodes: SEARCH_NODES, order: (s) => scoreMoves(s, REPLY).map((m) => m.index) }), rng]

@@ -83,13 +83,20 @@ export function chooseCheckersMove(s: CheckersState, st: CheckersStyle, rng: Rng
   }
   // 不亂挑（挑戰）：一層一層加深（每一層都在局面數用完前算完才算數），第一層也剪枝，同樣的時間算得最深
   if (!st.noise) {
-    let best = order(moves)[0]
+    // 先打亂再排：一樣好的步裡隨便挑一個（兩個最強的電腦對下時每局才不會一模一樣）
+    const mixed = moves.slice()
+    for (let i = mixed.length - 1; i > 0; i--) {
+      ;[r, rng] = nextRandom(rng)
+      const j = Math.floor(r * (i + 1))
+      ;[mixed[i], mixed[j]] = [mixed[j], mixed[i]]
+    }
+    let best = order(mixed)[0]
     for (let d = 2; d <= st.depth; d++) {
       const ctx: Ctx = { nodes: 0, limit: st.nodes }
       let alpha = -Infinity
       let pick = best
       // 上一層最好的那步先看
-      for (const m of [best, ...moves.filter((x) => x !== best)]) {
+      for (const m of [best, ...mixed.filter((x) => x !== best)]) {
         const after = applyCheckers(s, { type: 'move', path: m.path })
         if (!after.ok) continue
         const v = -negamax(ctx, after.state, d - 1, -Infinity, -alpha, 1)

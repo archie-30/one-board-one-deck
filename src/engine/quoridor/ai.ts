@@ -345,7 +345,9 @@ export function chooseQuoridorAction(s: QuoridorState, st: QuoridorStyle, rng: R
   pool = pool.filter((x) => x === scored[0] || x.a.type !== 'move' || dMe[x.a.to] < here)
   if (st.noise === 0) {
     const best = Math.min(...pool.map((x) => after(x.a)))
-    pool = [pool.find((x) => after(x.a) === best) ?? pool[0]]
+    const near = pool.filter((x) => after(x.a) === best)
+    // 一樣近、分數也一樣的幾步裡隨便挑（兩個最強的電腦對下時每局才不會一模一樣）
+    pool = near.length ? near.filter((x) => x.v >= near[0].v - 1e-6) : [pool[0]]
   }
   ;[r, rng] = nextRandom(rng)
   return [pool[Math.floor(r * pool.length)].a, rng]
