@@ -261,6 +261,9 @@ function hover(side: GameCategory, event: PointerEvent) {
   letter-spacing: -0.05em;
   white-space: nowrap;
 }
+html.en .big {
+  font-size: 2.75rem;
+}
 .dly {
   margin-top: 0.9rem;
 }

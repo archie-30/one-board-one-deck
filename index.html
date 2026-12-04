@@ -7,6 +7,8 @@
     <script>
       // 深色模式：開機畫面出來前就照存檔加上（不會先閃一下淺色）；之後由 main.ts 跟著設定切換
       try { var st = JSON.parse(localStorage.getItem('obod.settings.v1') || 'null'); if (false && st && st.theme === 'dark') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').setAttribute('content', '#191816') } } catch (e) {}
+      // 語言：英文時把「請轉成橫向」換成英文、html 的 lang 換掉（core/lang.ts 照同一份存檔）
+      try { var lg = JSON.parse(localStorage.getItem('obod.lang.v1') || 'null'); if (lg && lg.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.classList.add('en') } } catch (e) {}
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>One Board One Deck</title>
@@ -41,6 +43,9 @@
       html.dark #boot .track { border-color: #ece5d4; background: #2b2926; box-shadow: 0.6vmin 0.6vmin 0 #ece5d4; }
       /* 手機直拿：先只顯示「請轉成橫向」，加載動畫停在開頭、藏起來；轉成橫向後才開始播（boot.ts 也會等到橫向才往下走） */
       #boot-rotate { display: none; position: fixed; inset: 0; z-index: 10000; place-items: center; background: #efe9dc; color: #141414; font: 900 7vw/1.3 'Noto Sans TC', system-ui, sans-serif; text-align: center; }
+      #boot-rotate .en, html.en #boot-rotate .zh { display: none; }
+      html.en #boot-rotate .en { display: inline; }
+      html.en #boot-rotate > div { padding: 0 8vw; font-size: 6vw; }
       #boot-rotate small { display: block; margin-top: 0.8em; font: 500 3.4vw/1.3 'Alfa Slab One', 'Noto Sans TC', system-ui, sans-serif; opacity: 0.5; }
       @media (orientation: portrait) and (max-width: 700px) {
         #boot-rotate { display: grid; }
@@ -85,7 +90,7 @@
       </div>
       <div class="bar"><div class="track"><div class="fill"></div></div><div class="lab"><span>ONE BOARD · ONE DECK</span><i>LOADING</i></div></div>
     </div>
-    <div id="boot-rotate"><div>請把裝置轉成橫向<small>%APP_VERSION%</small></div></div>
+    <div id="boot-rotate"><div><span class="zh">請把裝置轉成橫向</span><span class="en">Please turn your device sideways</span><small>%APP_VERSION%</small></div></div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

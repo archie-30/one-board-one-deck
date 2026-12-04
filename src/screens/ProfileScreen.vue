@@ -99,7 +99,7 @@ const withPart = (part: Part, value: string): Look => ({ ...draft.look, [part]: 
 function pickPart(part: Part, value: string, level: number, name: string) {
   playSound('tap')
   const got = level <= lv.value
-  info.value = { key: `p${part}${value}`, name: `${T.parts[part]}・${name}`, how: level > 1 ? T.partHow(level) : '一開始就有', got }
+  info.value = { key: `p${part}${value}`, name: T.partName(T.parts[part], name), how: level > 1 ? T.partHow(level) : T.startHave, got }
   if (got) draft.look = withPart(part, value)
 }
 

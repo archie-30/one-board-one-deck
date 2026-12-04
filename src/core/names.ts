@@ -3,7 +3,7 @@
 // 舊存檔只有 20 個名字（以前只有 20 位）：後面補上新對手的預設名字。
 import { reactive, watch } from 'vue'
 import { BLOCKED_WORDS, NAME_MAX_WIDTH, NAME_POOL } from '@/data/namePool'
-import { OPPONENTS } from '@/data/names'
+import { EN_OPPONENT_NAMES, OPPONENTS, ZH_OPPONENT_NAMES } from '@/data/names'
 import { online } from './online'
 import { loadSave, writeSave } from './storage'
 
@@ -17,7 +17,11 @@ watch(opponentNames, (v) => writeSave('names', { names: v.names }), { deep: true
 /** 讀回的名字：格式不對就用預設；比現在的對手少（舊版 20 位）就補上預設名字 */
 function upgrade(list: unknown): string[] {
   if (!Array.isArray(list) || !list.length || !list.every((n) => typeof n === 'string' && n.length > 0)) return DEFAULTS.slice()
-  return DEFAULTS.map((d, i) => (list[i] as string | undefined) ?? d).slice(0, COUNT)
+  // 換過語言：存著的是另一種語言的預設名字，就換成這個語言的預設名字
+  return DEFAULTS.map((d, i) => {
+    const n = list[i] as string | undefined
+    return n === undefined || n === ZH_OPPONENT_NAMES[i] || n === EN_OPPONENT_NAMES[i] ? d : n
+  }).slice(0, COUNT)
 }
 
 const charWidth = (ch: string) => (/[\u0000-ÿ]/.test(ch) ? 1 : 2)

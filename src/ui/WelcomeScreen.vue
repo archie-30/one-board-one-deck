@@ -9,12 +9,34 @@ import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { closeWelcome, finishWelcome, revealTitle, skipWelcome, usableName, welcomeOpen } from '@/core/welcome'
 import { S } from '@/data/strings'
+import { LANGS, lang, setLang } from '@/core/lang'
+import Tabs from './Tabs.vue'
 import { NAME_MAX_WIDTH } from '@/data/namePool'
 import Card from './art/Card.vue'
 import Btn from './Btn.vue'
 
 const T = S.welcome
-const name = ref('')
+/** 換語言會重新整理：打到一半的名字先放 sessionStorage，回來再填回去 */
+const DRAFT = 'obod.welcomeDraft'
+const name = ref(readDraft())
+function readDraft() {
+  try {
+    const v = sessionStorage.getItem(DRAFT) ?? ''
+    sessionStorage.removeItem(DRAFT)
+    return v
+  } catch {
+    return ''
+  }
+}
+function switchLang(v: string) {
+  setLang(v, () => {
+    try {
+      sessionStorage.setItem(DRAFT, name.value)
+    } catch {
+      /* 無痕模式等：名字就不留了 */
+    }
+  })
+}
 const bad = ref(false)
 const leaving = ref(false)
 /** 名字能用才能按開始 */
@@ -105,6 +127,7 @@ function onInput() {
     </div>
     <footer class="foot rise" style="--i: 10">
       <Btn class="skip" size="sm" :disabled="leaving" @click="skip">{{ T.skip }}</Btn>
+      <Tabs class="lang" :choices="LANGS" :value="lang" aria-label="Language 語言" @change="switchLang" />
       <span class="hint">{{ ok ? '' : T.need }}</span>
       <Btn tone="red" size="lg" arrow :disabled="!ok || leaving" @click="start">{{ T.start }}</Btn>
     </footer>
@@ -247,7 +270,7 @@ function onInput() {
   justify-content: flex-end;
   gap: 1rem;
 }
-.skip {
+.lang {
   margin-right: auto;
 }
 .hint {
