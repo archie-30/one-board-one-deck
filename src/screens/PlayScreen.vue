@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 對局外框：開始前先看有沒有「保存進度並退出」留下的存檔。
 // 有的話先問要不要接著玩；遊戲要保存時，把它給的資料存起來再離開。
+import { lang } from '@/core/lang'
 import { gamePrefs, settings } from '@/core/settings'
 import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { revealLaunch, startExit } from '@/core/launch'
@@ -55,7 +56,7 @@ watch(
 const resume = ref<unknown>(null)
 const ready = ref(!saved)
 
-const when = saved ? new Date(saved.savedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+const when = saved ? new Date(saved.savedAt).toLocaleString(lang === 'en' ? 'en-US' : 'zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 
 function continueSaved() {
   if (!saved) return

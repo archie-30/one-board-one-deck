@@ -261,6 +261,15 @@ function hover(side: GameCategory, event: PointerEvent) {
   letter-spacing: -0.05em;
   white-space: nowrap;
 }
+/* 英文版：大標題寫英文，左上角招牌改寫中文（使用者要的） */
+html.en .brand {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+html.en .big {
+  font-size: 2.75rem;
+}
 .dly {
   margin-top: 0.9rem;
 }

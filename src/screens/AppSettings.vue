@@ -8,6 +8,7 @@ import { liteFx } from '@/core/fx'
 import { clearAllResume } from '@/core/resume'
 import { buzz, canVibrate } from '@/core/haptics'
 import { isApp } from '@/core/native'
+import { LANGS, lang, setLang } from '@/core/lang'
 import { S } from '@/data/strings'
 import { VERSION } from '@/data/version'
 import Btn from '@/ui/Btn.vue'
@@ -74,6 +75,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       <div class="rule wipe" style="--i: 2" />
       <div class="body scroll-y">
         <div class="rows">
+          <div class="row rise" style="--i: 2">
+            <div>
+              <p class="t-black lb">{{ T.lang }}</p>
+              <p class="help">{{ T.langHelp }}</p>
+            </div>
+            <Tabs :choices="LANGS" :value="lang" :aria-label="T.lang" @change="(v) => setLang(v)" />
+          </div>
           <div class="row rise" style="--i: 2">
             <div><p class="t-black lb">{{ T.sound }}</p></div>
             <Switch :on="settings.volume > 0" :label="T.sound" @change="setSound" />

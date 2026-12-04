@@ -1,5 +1,6 @@
 // 對手的名字、一句話個性與頭像（幾何形狀＋顏色＋花紋）。順序對應 src/engine/common/personas.ts 的打法。
 import type { Look } from '@/ui/art/look'
+import { lang } from '@/core/lang'
 
 export interface OpponentProfile {
   name: string
@@ -10,7 +11,7 @@ export interface OpponentProfile {
   beginner?: boolean
 }
 
-export const OPPONENTS: OpponentProfile[] = [
+const ZH_OPPONENTS: OpponentProfile[] = [
   { name: '阿明', tag: '中規中矩', look: { shape: 'circle', tone: 'red', fill: 'solid' } },
   { name: '小美', tag: '精打細算', look: { shape: 'pill', tone: 'blue', fill: 'dots' } },
   { name: '老王', tag: '見牌就壓', look: { shape: 'square', tone: 'ink', fill: 'solid' } },
@@ -42,6 +43,45 @@ export const OPPONENTS: OpponentProfile[] = [
   { name: '惠美', tag: '見機行事', look: { shape: 'half', tone: 'card', fill: 'solid' } },
   { name: '阿德', tag: '老實', look: { shape: 'diamond', tone: 'card', fill: 'stripes' } },
 ]
+
+/** 英文介面的名字與個性（順序跟上面一樣） */
+export const EN_OPPONENTS: { name: string; tag: string }[] = [
+  { name: 'Max', tag: 'Steady' },
+  { name: 'Mia', tag: 'Calculating' },
+  { name: 'Walt', tag: 'Always beats' },
+  { name: 'Rex', tag: 'Bomb lover' },
+  { name: 'Lily', tag: 'Chill' },
+  { name: 'Gus', tag: 'Old school' },
+  { name: 'Grace', tag: 'Slow & steady' },
+  { name: 'Jack', tag: 'All in' },
+  { name: 'Ruby', tag: 'Strikes first' },
+  { name: 'Lucky', tag: 'Trusts luck' },
+  { name: 'Bun', tag: 'Slow starter' },
+  { name: 'Pearl', tag: 'Finds gaps' },
+  { name: 'Bruno', tag: 'Head-on' },
+  { name: 'Clara', tag: 'Careful' },
+  { name: 'Ned', tag: 'By the book' },
+  { name: 'Iris', tag: 'Expert' },
+  { name: 'Benny', tag: 'Newbie' },
+  { name: 'Shadow', tag: 'Dark horse' },
+  { name: 'Zip', tag: 'Impatient' },
+  { name: 'Lotus', tag: 'Sweet but tough' },
+  { name: 'Ace', tag: 'Quick eyes' },
+  { name: 'Fay', tag: 'Cautious' },
+  { name: 'Vic', tag: 'Gambler' },
+  { name: 'Pepper', tag: 'Free spirit' },
+  { name: 'Noodle', tag: 'Counts all' },
+  { name: 'Dash', tag: 'Fast & done' },
+  { name: 'Kiki', tag: 'Holds back' },
+  { name: 'Stone', tag: 'Stubborn' },
+  { name: 'Sage', tag: 'Opportunist' },
+  { name: 'Abe', tag: 'Honest' },
+]
+
+export const ZH_OPPONENT_NAMES = ZH_OPPONENTS.map((o) => o.name)
+export const EN_OPPONENT_NAMES = EN_OPPONENTS.map((o) => o.name)
+
+export const OPPONENTS: OpponentProfile[] = lang === 'en' ? ZH_OPPONENTS.map((o, i) => ({ ...o, ...EN_OPPONENTS[i] })) : ZH_OPPONENTS
 
 export const OPPONENT_NAMES = OPPONENTS.map((o) => o.name)
 

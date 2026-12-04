@@ -172,6 +172,11 @@ async function turn(v: boolean) {
   const id = ++turnId
   window.clearTimeout(hintTimer)
   if (v) {
+    // 2D 移過棋盤：先滑回原位，3D 才從同一個位置接上
+    g2 = null
+    touches2d.clear()
+    await resetPan2d()
+    if (id !== turnId) return
     mode.value = 'to3d'
     const w = await ensureWorld()
     if (!w || id !== turnId) return
@@ -220,6 +225,12 @@ function openMenu() {
   b?.click()
 }
 function reset() {
+  if (mode.value === 'flat') {
+    if (!pan2dMoved.value) return
+    playSound('slide')
+    resetPan2d()
+    return
+  }
   if (mode.value !== 'd3' || atDefault.value) return
   playSound('slide')
   tween(defView(), 620)
@@ -538,6 +549,95 @@ function panTo(px: number, py: number, zoom = world?.view.zoom ?? 1) {
   world.setView({ zoom, panX: clamp(px, [-world.W * 0.5 * k, world.W * 0.5 * k]), panY: clamp(py, [-world.H * 0.5 * k, world.H * 0.5 * k]) })
   syncDefault()
 }
+// ── 2D 也能移動棋盤：兩指一起滑（滑鼠右鍵拖也行），整個 2D 棋盤跟著平移；「回到預設視角」歸零 ──
+const pan2d = ref({ x: 0, y: 0 })
+/** 放手後歸零時才加過渡（拖著的時候要跟手） */
+const pan2dEase = ref(false)
+const layerStyle = computed(() => (pan2d.value.x || pan2d.value.y ? { translate: `${pan2d.value.x}px ${pan2d.value.y}px` } : undefined))
+const touches2d = new Map<number, { x: number; y: number; target: EventTarget | null }>()
+let g2: { ids: number[]; mx: number; my: number; px: number; py: number } | null = null
+let synthetic = false
+const mid2d = (ids: number[]) => {
+  const ps = ids.map((i) => touches2d.get(i)!)
+  return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length }
+}
+function pan2dTo(x: number, y: number) {
+  const r = stage.value?.getBoundingClientRect()
+  const lx = (r?.width ?? 0) * 0.5
+  const ly = (r?.height ?? 0) * 0.5
+  pan2d.value = { x: clamp(x, [-lx, lx]), y: clamp(y, [-ly, ly]) }
+}
+/** 棋盤原本的手勢（選子、拖子）收掉：送 pointercancel 給一開始按下去的元素 */
+function cancelBoard(id: number) {
+  const t = touches2d.get(id)?.target
+  if (!(t instanceof Element)) return
+  synthetic = true
+  try {
+    t.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, bubbles: true, pointerType: 'touch' }))
+  } finally {
+    synthetic = false
+  }
+}
+function down2d(e: PointerEvent) {
+  if (synthetic || mode.value !== 'flat') return
+  const mouse = e.pointerType === 'mouse'
+  if (mouse && e.button !== 2) return
+  touches2d.set(e.pointerId, { x: e.clientX, y: e.clientY, target: e.target })
+  const ids = mouse ? [e.pointerId] : [...touches2d.keys()].filter((i) => i !== -1)
+  if (!mouse && ids.length < 2) return
+  if (!g2) for (const i of ids) if (i !== e.pointerId) cancelBoard(i)
+  const m = mid2d(ids.slice(0, 2))
+  g2 = { ids: ids.slice(0, 2), mx: m.x, my: m.y, px: pan2d.value.x, py: pan2d.value.y }
+  pan2dEase.value = false
+  e.stopPropagation()
+  e.preventDefault()
+}
+function move2d(e: PointerEvent) {
+  if (synthetic) return
+  const t = touches2d.get(e.pointerId)
+  if (!t) return
+  t.x = e.clientX
+  t.y = e.clientY
+  if (!g2 || !g2.ids.includes(e.pointerId)) return
+  const m = mid2d(g2.ids)
+  pan2dTo(g2.px + m.x - g2.mx, g2.py + m.y - g2.my)
+  e.stopPropagation()
+  e.preventDefault()
+}
+function up2d(e: PointerEvent) {
+  if (synthetic || !touches2d.has(e.pointerId)) return
+  touches2d.delete(e.pointerId)
+  if (!g2 || !g2.ids.includes(e.pointerId)) return
+  // 兩指之一放開：這次平移結束（剩下那根手指也不再交給棋盤，免得一放開就點到東西）
+  e.stopPropagation()
+  if (touches2d.size === 0) g2 = null
+  else g2.ids = g2.ids.filter((i) => i !== e.pointerId)
+  if (g2 && g2.ids.length) {
+    const m = mid2d(g2.ids)
+    g2 = { ids: g2.ids, mx: m.x, my: m.y, px: pan2d.value.x, py: pan2d.value.y }
+  }
+}
+/** 平移後手指放開時會冒出 click：這段時間內擋掉 */
+let blockClickUntil = 0
+function click2d(e: MouseEvent) {
+  if (performance.now() < blockClickUntil) {
+    e.stopPropagation()
+    e.preventDefault()
+  }
+}
+function upGuard(e: PointerEvent) {
+  const panning = !!g2 && g2.ids.includes(e.pointerId)
+  up2d(e)
+  if (panning) blockClickUntil = performance.now() + 350
+}
+const pan2dMoved = computed(() => Math.abs(pan2d.value.x) > 1 || Math.abs(pan2d.value.y) > 1)
+async function resetPan2d(animate = true) {
+  if (!pan2dMoved.value) return
+  pan2dEase.value = animate && !reducedMotion()
+  pan2d.value = { x: 0, y: 0 }
+  if (pan2dEase.value) await wait(320)
+}
+
 function rotateBy(dx: number, dy: number) {
   if (!world) return
   world.setView({ spin: world.view.spin - dx * 0.4, elev: clamp(world.view.elev + dy * 0.3, ELEV) })
@@ -554,6 +654,14 @@ onMounted(() => {
   if (props.off) return
   host.value = (stage.value?.closest('section') as HTMLElement | null) ?? null
   host.value?.classList.add('b3-host')
+  const h = host.value
+  if (h) {
+    h.addEventListener('pointerdown', down2d, true)
+    h.addEventListener('pointermove', move2d, true)
+    h.addEventListener('pointerup', upGuard, true)
+    h.addEventListener('pointercancel', upGuard, true)
+    h.addEventListener('click', click2d, true)
+  }
   ro = new ResizeObserver(() => {
     if (world && stage.value && canvas.value) {
       syncSize()
@@ -571,6 +679,14 @@ onBeforeUnmount(() => {
   window.clearTimeout(enterTimer)
   window.clearTimeout(hintTimer)
   ro?.disconnect()
+  const h = host.value
+  if (h) {
+    h.removeEventListener('pointerdown', down2d, true)
+    h.removeEventListener('pointermove', move2d, true)
+    h.removeEventListener('pointerup', upGuard, true)
+    h.removeEventListener('pointercancel', upGuard, true)
+    h.removeEventListener('click', click2d, true)
+  }
   host.value?.classList.remove('b3-host', 'b3-shown')
   dropWorld()
 })
@@ -578,7 +694,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="stage" class="b3" :class="{ live: mode === 'd3', shown }">
-    <div ref="layer" class="layer"><slot /></div>
+    <div ref="layer" class="layer" :class="{ ease: pan2dEase }" :style="layerStyle"><slot /></div>
     <!-- 3D 畫布：鋪滿整個對局畫面（搬到 section 裡），棋盤旁邊的空間也看得到 -->
     <Teleport v-if="host" :to="host">
       <canvas
@@ -610,7 +726,7 @@ onBeforeUnmount(() => {
           </Transition>
         </button>
         <span class="bar" aria-hidden="true" />
-        <button class="rst" :class="{ idle: !on || atDefault || mode !== 'd3' }" :aria-label="S.board3d.reset" :title="S.board3d.reset" @click="reset">
+        <button class="rst" :class="{ idle: mode === 'flat' ? !pan2dMoved : atDefault || mode !== 'd3' }" :aria-label="S.board3d.reset" :title="S.board3d.reset" @click="reset">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 9.5A7.3 7.3 0 1 1 4.8 14" /><path d="M4.4 4.6v5.2h5.2" /></svg>
         </button>
       </div>
@@ -619,6 +735,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* 2D 也要兩指平移棋盤：整個對局畫面不讓瀏覽器自己處理兩指手勢（不然會被系統拿去、送 pointercancel） */
+.b3-host {
+  touch-action: none;
+}
 /* 3D 畫布鋪滿整個對局畫面（搬到 section 裡）；兩旁的欄位（名字、狀態、按鈕）疊在上面 */
 .b3-host > .b3-gl {
   position: absolute;
@@ -695,7 +815,8 @@ html.lite .b3-host.b3-shown > aside {
   z-index: 700;
   display: grid;
   height: 2.4rem;
-  grid-template-columns: 2.5rem 0.13rem 2.5rem 0.13rem 2.5rem;
+  /* 三格都是正方形（使用者要的）：格寬＝膠囊內高 2.4 − 上下框 0.26 */
+  grid-template-columns: 2.14rem 0.13rem 2.14rem 0.13rem 2.14rem;
   align-items: stretch;
   border: 0.13rem solid var(--color-ink);
   /* 圓角長方形（使用者要的） */
@@ -826,6 +947,11 @@ html.lite .b3-host.b3-shown > aside {
   position: absolute;
   inset: 0;
   transition: opacity 220ms ease;
+}
+.layer.ease {
+  transition:
+    opacity 220ms ease,
+    translate 300ms var(--ease-out);
 }
 .b3.shown .layer {
   opacity: 0;
