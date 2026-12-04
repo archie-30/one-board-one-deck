@@ -233,10 +233,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   /* 沒有外框（使用者要的）：淡淡的底＋柔和的影子，浮在畫面上看得清楚就好 */
   border-radius: 0.8rem;
   background: color-mix(in srgb, var(--color-card) 97%, transparent);
-  box-shadow:
-    0 0.15rem 0.4rem color-mix(in srgb, var(--color-ink) 8%, transparent),
-    0 0.6rem 1.6rem color-mix(in srgb, var(--color-ink) 14%, transparent);
-  padding: 0.55rem 0.8rem 0.6rem 0.55rem;
+  box-shadow: 0 0.4rem 1.2rem color-mix(in srgb, var(--color-ink) 10%, transparent);
+  padding: 0.45rem 0.85rem 0.5rem 0.6rem;
   will-change: translate, opacity;
   pointer-events: none;
 }
@@ -253,11 +251,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 2.9rem;
-  height: 2.9rem;
-  border-radius: 0.6rem;
-  background: var(--color-yellow);
-  color: var(--on-yellow);
+  min-width: 2.2rem;
   line-height: 1;
 }
 .lv.up {
@@ -268,12 +262,10 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
     scale: 1;
   }
   30% {
-    scale: 1.2;
-    rotate: -4deg;
+    scale: 1.15;
   }
   60% {
-    scale: 0.97;
-    rotate: 1deg;
+    scale: 0.98;
   }
   100% {
     scale: 1;
@@ -281,10 +273,11 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   }
 }
 .lvl {
+  color: var(--color-ink-3);
   font-size: 0.55rem;
 }
 .num {
-  font-size: 1.35rem;
+  font-size: 1.45rem;
 }
 .num-enter-active {
   transition:
@@ -313,8 +306,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 }
 .bits i {
   position: absolute;
-  width: 0.38rem;
-  height: 0.38rem;
+  width: 0.26rem;
+  height: 0.26rem;
   border-radius: 0.08rem;
   opacity: 0;
   animation: bit 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -351,12 +344,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   font-size: 0.95rem;
 }
 .stamp {
-  border-radius: 0.3rem;
-  background: var(--color-red);
-  padding: 0 0.45rem;
-  color: var(--on-accent);
+  color: var(--color-red);
   font-size: 0.9rem;
-  rotate: -4deg;
 }
 .stamp-enter-active {
   animation: stamp-in 520ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -373,8 +362,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 @keyframes stamp-in {
   from {
     opacity: 0;
-    scale: 1.6;
-    rotate: 6deg;
+    scale: 1.3;
   }
 }
 .cnt {
@@ -391,7 +379,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 /* 經驗條 */
 .bar {
   position: relative;
-  height: 0.5rem;
+  height: 0.3rem;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-ink) 10%, transparent);
@@ -438,10 +426,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
   font-size: 0.75rem;
 }
 .tag {
-  border-radius: 0.2rem;
-  background: var(--color-ink);
-  padding: 0.05rem 0.3rem;
-  color: var(--color-card);
+  color: var(--color-ink-3);
   font-size: 0.55rem;
   white-space: nowrap;
 }
