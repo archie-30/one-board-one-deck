@@ -184,6 +184,9 @@ export const zh = {
     gain: (n: number) => `+${n} 經驗`,
     dailyGain: (n: number) => `每日任務完成！含獎勵 +${n}`,
     unlock: {
+      /** 經驗卡：升級時的大字、解鎖太多時「還有幾個」 */
+      levelUp: '升級！',
+      more: (n: number) => `還有 ${n} 個`,
       label: 'UNLOCKED',
       title: '解鎖了！',
       level: (n: number) => `升到 Lv ${n}`,

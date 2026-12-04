@@ -175,6 +175,9 @@ export const en: Strings = {
     gain: (n: number) => `+${n} XP`,
     dailyGain: (n: number) => `Daily mission done! Includes +${n} bonus`,
     unlock: {
+      /** 經驗卡：升級時的大字、解鎖太多時「還有幾個」 */
+      levelUp: 'LEVEL UP!',
+      more: (n: number) => `+${n} more`,
       label: 'UNLOCKED',
       title: 'Unlocked!',
       level: (n: number) => `Reached Lv ${n}`,
