@@ -36,6 +36,13 @@ function cloneCard(src: HTMLElement): HTMLElement {
   return clone
 }
 
+/** 翻面的軸：條列的一列（.row）上下翻（rotateX，背面也跟著轉 X），卡片照舊左右翻 */
+const vert = ref(false)
+function setAxis(el: HTMLElement) {
+  vert.value = el.classList.contains('row')
+  return vert.value ? 'rotateX' : 'rotateY'
+}
+
 watch(
   () => launch.key,
   async () => {
@@ -49,6 +56,8 @@ watch(
     // 複製卡片（連同樣式），放在正面
     host.replaceChildren()
     host.appendChild(cloneCard(launch.card))
+    // 條列的一列（.row）上下翻，卡片左右翻
+    const R = setAxis(launch.card)
 
     const r = launch.rect
     const W = window.innerWidth
@@ -59,9 +68,9 @@ watch(
     const dy = H / 2 - (r.top + r.height / 2)
     const lift = f.animate(
       [
-        { transform: 'translate(0, 0) scale(1) rotateY(0deg) rotateZ(0deg)' },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(0deg) rotateZ(-2deg)`, offset: 0.38 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(180deg) rotateZ(0deg)` },
+        { transform: `translate(0, 0) scale(1) ${R}(0deg) rotateZ(0deg)` },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(0deg) rotateZ(-2deg)`, offset: 0.38 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(180deg) rotateZ(0deg)` },
       ],
       { duration: D.lift, easing: ease, fill: 'forwards' },
     )
@@ -120,13 +129,14 @@ async function runExit() {
   if (!f || !host) return finishExit()
   host.replaceChildren()
   host.appendChild(cloneCard(card))
+  const R = setAxis(card)
   const dx = W / 2 - (r.left + r.width / 2)
   const dy = H / 2 - (r.top + r.height / 2)
   await f.animate(
     [
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(180deg) rotateZ(0deg)` },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(0deg) rotateZ(2deg)`, offset: 0.55 },
-      { transform: 'translate(0, 0) scale(1) rotateY(0deg) rotateZ(0deg)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(180deg) rotateZ(0deg)` },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(0deg) rotateZ(2deg)`, offset: 0.55 },
+      { transform: `translate(0, 0) scale(1) ${R}(0deg) rotateZ(0deg)` },
     ],
     { duration: D.back, easing: ease, fill: 'forwards' },
   ).finished
@@ -154,7 +164,7 @@ onBeforeUnmount(() => onReveal(null))
   <div v-if="launch.active" :key="launch.key" class="launch" :style="{ '--tone': launch.color }">
     <div v-show="!showFill" ref="flipper" class="flipper" :style="{ left: `${launch.rect.left}px`, top: `${launch.rect.top}px`, width: `${launch.rect.width}px`, height: `${launch.rect.height}px` }">
       <div ref="front" class="face front" />
-      <div class="face back halftone">
+      <div class="face back halftone" :class="{ vert }">
         <span class="t-label lb">{{ launch.label }}</span>
         <b class="t-black nm">{{ launch.name }}</b>
       </div>
@@ -217,6 +227,9 @@ onBeforeUnmount(() => onReveal(null))
   box-shadow: 0.4rem 0.45rem 0 var(--color-ink);
   color: var(--on-accent);
   transform: rotateY(180deg);
+}
+.back.vert {
+  transform: rotateX(180deg);
 }
 .fill {
   position: absolute;
