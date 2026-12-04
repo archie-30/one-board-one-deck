@@ -132,5 +132,5 @@ describe('四子棋：電腦', () => {
     expect(duel('master', 'high', 6)).toBeGreaterThanOrEqual(2)
     expect(duel('high', 'mid', 10)).toBeGreaterThanOrEqual(4)
     expect(duel('mid', 'low', 12)).toBeGreaterThanOrEqual(4)
-  }, 60000)
+  }, 240000) // GitHub 的機器比較慢（曾跑 67 秒超時，擋掉部署）
 })
