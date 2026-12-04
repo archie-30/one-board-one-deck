@@ -20,7 +20,7 @@ import { isStaleChunk, reloadForUpdate } from '@/core/staleReload'
 import { reducedMotion } from '@/core/motion'
 import { fullscreenSettled } from '@/core/fullscreen'
 import { gamePrefs, recentAt, settings, stats } from '@/core/settings'
-import { DAILY_GOAL, DAILY_XP, daily, refreshDaily } from '@/core/daily'
+import { DAILY_GOAL, daily, dailyXp, refreshDaily } from '@/core/daily'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
 import { gamesIn, getGame, seatsOf } from '@/games/registry'
@@ -768,7 +768,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <i v-for="n in DAILY_GOAL" :key="n" :class="{ on: n <= daily.wins }" />
           </span>
         </span>
-        <span class="drw t-black">{{ dailyDone ? S.lobby.dailyGot : S.lobby.dailyReward(DAILY_XP) }}</span>
+        <span class="drw t-black">{{ dailyDone ? S.lobby.dailyGot : S.lobby.dailyReward(dailyXp()) }}</span>
       </div>
       <!-- 右上角：在房間裡＝房號（點了回房間）；不在房間＝連線（開房、加入） -->
       <!-- 在房間裡：兩行——房間模式、準備狀況（點了回房間） -->

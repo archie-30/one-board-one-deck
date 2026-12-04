@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DAILY_GOAL, DAILY_XP, daily, dailyResult, resetDaily } from './daily'
+import { DAILY_GOAL, daily, dailyResult, dailyXp, resetDaily } from './daily'
 import { profile, resetProfile } from './profile'
 import { recordResult } from './settings'
 
@@ -8,7 +8,7 @@ describe('每日任務', () => {
     resetDaily()
     resetProfile()
   })
-  it('只算贏（單人玩法過關也算），輸、和不算，最多算到 5 場', () => {
+  it('只算贏（單人玩法過關也算），輸、和不算，最多算到 3 場', () => {
     dailyResult('w')
     dailyResult('l')
     dailyResult('d')
@@ -28,7 +28,13 @@ describe('每日任務', () => {
     const last = profile.xp - before
     const before2 = profile.xp
     recordResult('solitaire', 'easy', 'w', 0.5)
-    expect(last - (profile.xp - before2)).toBe(DAILY_XP)
+    expect(last - (profile.xp - before2)).toBe(dailyXp())
+  })
+  it('週六日獎勵 150，平日 100', () => {
+    expect(dailyXp(new Date(2026, 11, 5))).toBe(150) // 週六
+    expect(dailyXp(new Date(2026, 11, 6))).toBe(150) // 週日
+    expect(dailyXp(new Date(2026, 11, 7))).toBe(100) // 週一
+    expect(dailyXp(new Date(2026, 11, 4))).toBe(100) // 週五
   })
   it('換日歸零', () => {
     dailyResult('w')

@@ -1,12 +1,14 @@
-// 每日任務：每天都是「贏得 5 場」（照手機自己的日期，過了午夜重新算），完成時多給經驗（DAILY_XP）。
+// 每日任務：每天都是「贏得 3 場」（照手機自己的日期，過了午夜重新算），完成時多給經驗（平日 DAILY_XP、週六日 DAILY_XP_WEEKEND）。
 // 單人玩法（接龍類、孔明棋）過關也算贏；同機雙打、看電腦玩、觀戰本來就不記戰績，不算。
 // 存檔 obod.daily.v1：哪一天、那天贏了幾場。
 import { reactive } from 'vue'
 import { loadSave, writeSave } from './storage'
 
-import { DAILY_GOAL } from '@/data/profile'
+import { DAILY_GOAL, DAILY_XP, DAILY_XP_WEEKEND } from '@/data/profile'
 
-export { DAILY_GOAL, DAILY_XP } from '@/data/profile'
+export { DAILY_GOAL } from '@/data/profile'
+/** 今天完成每日任務給多少經驗：週六、週日比較多 */
+export const dailyXp = (d = new Date()) => (d.getDay() === 0 || d.getDay() === 6 ? DAILY_XP_WEEKEND : DAILY_XP)
 
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
