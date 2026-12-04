@@ -10,6 +10,7 @@ import { S } from '@/data/strings'
 import Avatar from './art/Avatar.vue'
 import type { Look } from './art/look'
 import Btn from './Btn.vue'
+import DailyReward from './DailyReward.vue'
 import Dialog from './Dialog.vue'
 
 const T = S.profile
@@ -59,7 +60,7 @@ watch(
       toast.value = xp
       toastDaily.value = bonus
       toastKey.value++
-      toastTimer = window.setTimeout(() => (toast.value = 0), bonus ? 3600 : 2600)
+      toastTimer = window.setTimeout(() => (toast.value = 0), bonus ? 4200 : 2600)
     }, 1100)
   },
 )
@@ -95,10 +96,9 @@ onBeforeUnmount(() => {
     </template>
   </Dialog>
   <Transition name="xp">
-    <span v-if="toast" :key="toastKey" class="xp-toast t-black">
-      {{ T.gain(toast) }}
-      <small v-if="toastDaily" class="xp-daily">{{ T.dailyGain(toastDaily) }}</small>
-    </span>
+    <!-- 完成每日任務那一局：播領獎動畫，取代一般的「+N 經驗」 -->
+    <DailyReward v-if="toast && toastDaily" :key="toastKey" :xp="toast" :bonus="toastDaily" />
+    <span v-else-if="toast" :key="toastKey" class="xp-toast t-black">{{ T.gain(toast) }}</span>
   </Transition>
 </template>
 
@@ -158,11 +158,6 @@ onBeforeUnmount(() => {
   pointer-events: none;
   color: var(--on-yellow);
   text-align: center;
-}
-.xp-daily {
-  display: block;
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
 }
 .xp-enter-active {
   transition:
