@@ -1,6 +1,8 @@
-// 每日任務：每天都是「贏得 3 場」（照手機自己的日期，過了午夜重新算），完成時多給經驗（平日 DAILY_XP、週六日 DAILY_XP_WEEKEND）。
+// 每日任務（v0.58.6 使用者要的）：每天都是「中等難度以上（含）贏 2 場，或挑戰贏 1 場」（照手機自己的日期，過了午夜重新算），
+// 完成時多給經驗（平日 DAILY_XP、週六日 DAILY_XP_WEEKEND）。
+// 用點數算：中、高（接龍類的普通、困難；沒有難度的玩法）贏一場 1 點，挑戰贏一場 2 點，湊滿 DAILY_GOAL（2）點完成；低、簡單不算。
 // 單人玩法（接龍類、孔明棋）過關也算贏；同機雙打、看電腦玩、觀戰本來就不記戰績，不算。
-// 存檔 obod.daily.v1：哪一天、那天贏了幾場。
+// 存檔 obod.daily.v1：哪一天、那天的點數（欄位名稱沿用 wins）。
 import { reactive } from 'vue'
 import { loadSave, writeSave } from './storage'
 
@@ -24,11 +26,19 @@ export function refreshDaily() {
   }
 }
 
+/** 這個難度贏一場算幾點：挑戰 2、低／簡單 0、其他（中、高、普通、困難、沒有難度的 'all'）1 */
+export function dailyPoints(level: string): number {
+  if (level === 'master') return 2
+  if (level === 'low' || level === 'easy') return 0
+  return 1
+}
+
 /** 每局結束時叫（recordResult）；這一場剛好完成今天的任務就回傳 true（要給獎勵） */
-export function dailyResult(result: 'w' | 'l' | 'd'): boolean {
+export function dailyResult(result: 'w' | 'l' | 'd', level = 'mid'): boolean {
   refreshDaily()
-  if (result !== 'w' || daily.wins >= DAILY_GOAL) return false
-  daily.wins++
+  const pts = dailyPoints(level)
+  if (result !== 'w' || !pts || daily.wins >= DAILY_GOAL) return false
+  daily.wins = Math.min(DAILY_GOAL, daily.wins + pts)
   writeSave('daily', { ...daily })
   return daily.wins === DAILY_GOAL
 }

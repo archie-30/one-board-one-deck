@@ -9,7 +9,7 @@ export const LEVEL_CAP_SHOWN = 100
 /** 一局最多拿多少經驗 */
 export const XP_GAME_CAP = 50
 /** 每日任務：每天贏幾場、完成時多給多少經驗 */
-export const DAILY_GOAL = 3
+export const DAILY_GOAL = 2
 export const DAILY_XP = 100
 /** 週六、週日完成每日任務的經驗 */
 export const DAILY_XP_WEEKEND = 150
