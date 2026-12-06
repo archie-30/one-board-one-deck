@@ -66,22 +66,28 @@ function pick(v: string) {
 .tab.on .fill {
   transform: none;
 }
-/* 挑戰：朱紅到橘色，網點輕輕流動 */
+/* 挑戰：朱紅到橘色，網點輕輕流動（只在選中時動；網點放在一層上面用 transform 平移，不用重畫，省電） */
 .tab.hot .fill {
-  background-color: var(--color-red);
-  background-image:
-    radial-gradient(rgb(251 248 241 / 0.22) 22%, transparent 25%),
-    linear-gradient(100deg, var(--color-red) 0%, #ff7a1a 55%, #ffa031 100%);
-  background-size:
-    0.45rem 0.45rem,
-    100% 100%;
+  overflow: hidden;
+  background: linear-gradient(100deg, var(--color-red) 0%, #ff7a1a 55%, #ffa031 100%);
+}
+.tab.hot .fill::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -0.9rem;
+  background: radial-gradient(rgb(251 248 241 / 0.22) 22%, transparent 25%) 0 0 / 0.45rem 0.45rem;
+}
+.tab.hot.on .fill::before {
   animation: hot-dots 2.4s linear infinite;
 }
 @keyframes hot-dots {
   to {
-    background-position:
-      0.9rem 0,
-      0 0;
+    transform: translateX(0.9rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab.hot.on .fill::before {
+    animation: none;
   }
 }
 </style>

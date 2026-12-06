@@ -20,6 +20,7 @@ import { liteFx, probeFx } from '@/core/fx'
 import { isStaleChunk, reloadForUpdate, takeReopen } from './core/staleReload'
 import { getGame } from './games/registry'
 import './style.css'
+import { initPress } from './core/press'
 
 // 字型一開機就開始下載（中文字型很大，不等畫面用到才抓）；加載畫面的進度條照下載進度走
 startFontLoads()
@@ -55,6 +56,9 @@ window.addEventListener('vite:preloadError', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
   if (isStaleChunk(e.reason)) reloadAtCurrentGame()
 })
+
+// 觸控按下時按鈕至少壓下去一下（core/press.ts）
+initPress()
 
 // 手機長按不跳出選單（會打斷拖牌、拖棋子）；輸入框照常可以長按
 document.addEventListener('contextmenu', (e) => {

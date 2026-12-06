@@ -739,6 +739,24 @@ function guardTitle() {
   }, 1600)
 }
 onMounted(guardTitle)
+
+// 省電：停在選單上 25 秒沒操作，封面的小動畫先停住（一直循環會讓畫面一直重畫）；一碰畫面、按鍵就繼續播
+const idle = ref(false)
+let idleTimer = 0
+function poke() {
+  idle.value = false
+  window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => (idle.value = true), 25000)
+}
+const POKE_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const
+onMounted(() => {
+  poke()
+  for (const ev of POKE_EVENTS) window.addEventListener(ev, poke, { capture: true, passive: true })
+})
+onBeforeUnmount(() => {
+  window.clearTimeout(idleTimer)
+  for (const ev of POKE_EVENTS) window.removeEventListener(ev, poke, { capture: true })
+})
 watch(game, (g) => {
   if (g.id !== calmId.value) calmId.value = ''
   guardTitle()
@@ -802,7 +820,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             :aria-selected="k === index"
             @click="tapRow(k)"
           >
-            <span class="cv halftone"><component :is="g.cover" :active="k === index && !locked" /></span>
+            <span class="cv halftone"><component :is="g.cover" :active="k === index && !locked && !idle" /></span>
             <span class="t-slab no">{{ pad(k + 1) }}</span>
             <span class="rt">
               <span class="nm t-black">{{ g.name }}</span>
@@ -846,7 +864,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             :tabindex="k === index ? 0 : -1"
             @click="onClick(k, $event)"
           >
-            <span class="cv halftone"><component :is="g.cover" :active="k === index && !locked" /></span>
+            <span class="cv halftone"><component :is="g.cover" :active="k === index && !locked && !idle" /></span>
             <span class="info">
               <span class="t-slab no">{{ pad(k + 1) }}</span>
               <span class="nm t-black">{{ g.name }}</span>

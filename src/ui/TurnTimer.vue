@@ -9,46 +9,79 @@ const props = defineProps<{ side: 'left' | 'right' | 'top' | 'bottom'; active: b
 const emit = defineEmits<{ timeout: [] }>()
 
 const left = ref(1)
+/** 剛重新開始：長條直接回滿，不播慢慢長回去的過渡 */
+const snap = ref(true)
 let remain = 0
 let last = 0
-let raf = 0
+let timer = 0
 let fired = false
+/** 每多久更新一次（中間交給 CSS 的 linear 過渡補平順）：省電，不用每一格畫面都改 */
+const STEP = 250
 
 function reset() {
   remain = props.seconds * 1000
   fired = false
   left.value = 1
-}
-function loop(t: number) {
-  raf = requestAnimationFrame(loop)
-  // 分頁在背景時畫面不更新，回來時不要一次扣一大段
-  const dt = last ? Math.min(250, t - last) : 0
-  last = t
-  if (!props.active || props.paused || fired) return
-  remain -= dt
-  left.value = Math.max(0, remain / (props.seconds * 1000))
-  publish()
-  if (remain <= 0) {
-    fired = true
-    emit('timeout')
-  }
+  snap.value = true
+  requestAnimationFrame(() => requestAnimationFrame(() => (snap.value = false)))
 }
 /** 告訴 TurnGlow 現在誰在計時、剩多少（猜拳視窗裡那條 inline 的不算） */
 function publish() {
   if (props.inline) return
   turnClock.side = props.active && !fired ? props.side : ''
-  turnClock.left = left.value
+  turnClock.left = Math.max(0, remain / (props.seconds * 1000))
+}
+const running = () => props.active && !props.paused && !fired
+/** 沒在計時就不排下一次（不會一直在背景跑） */
+function schedule() {
+  window.clearTimeout(timer)
+  timer = 0
+  if (!running()) return
+  last = performance.now()
+  // 下一次更新：剩不到一格就剛好在時間到那一刻。
+  // 長條先設成「下一次更新時」的長度，CSS 用同樣的時間（linear）平順地縮過去
+  const d = Math.max(16, Math.min(STEP, remain))
+  left.value = Math.max(0, (remain - d) / (props.seconds * 1000))
+  timer = window.setTimeout(step, d)
+}
+function step() {
+  timer = 0
+  if (!running()) return
+  // 分頁在背景時計時器會被放慢，回來時不要一次扣一大段
+  const now = performance.now()
+  remain -= Math.min(STEP * 1.6, now - last)
+  last = now
+  publish()
+  if (remain <= 0) {
+    fired = true
+    left.value = 0
+    publish()
+    emit('timeout')
+    return
+  }
+  schedule()
 }
 watch(
   () => [props.turnKey, props.active, props.side],
-  () => (reset(), publish()),
+  () => (reset(), publish(), schedule()),
+)
+watch(
+  () => props.paused,
+  (p) => {
+    if (!p) return schedule()
+    // 暫停：長條停在目前真正的位置
+    window.clearTimeout(timer)
+    timer = 0
+    left.value = Math.max(0, remain / (props.seconds * 1000))
+  },
 )
 onMounted(() => {
   reset()
-  raf = requestAnimationFrame(loop)
+  publish()
+  schedule()
 })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(raf)
+  window.clearTimeout(timer)
   if (!props.inline && turnClock.side === props.side) turnClock.side = ''
 })
 
@@ -57,7 +90,7 @@ const low = computed(() => left.value < 0.25)
 </script>
 
 <template>
-  <div class="turn-timer" :class="[inline ? 'flat' : side, { on: active, low }]" aria-hidden="true">
+  <div class="turn-timer" :class="[inline ? 'flat' : side, { on: active, low, snap }]" aria-hidden="true">
     <i :style="{ transform: vertical ? `scaleY(${left})` : `scaleX(${left})` }" />
   </div>
 </template>
@@ -82,6 +115,12 @@ const low = computed(() => left.value < 0.25)
   inset: 0;
   border-radius: inherit;
   background: var(--color-yellow);
+  transition:
+    background-color 300ms ease,
+    transform 250ms linear;
+  will-change: transform;
+}
+.snap i {
   transition: background-color 300ms ease;
 }
 .low i {
