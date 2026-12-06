@@ -363,7 +363,7 @@ export const en: Strings = {
     rulesSubGo: 'Liberties, captures, eyes, scoring',
     pickGame: 'Pick a mode',
     daily: 'Daily mission',
-    dailyGoal: (n: number) => `Win ${n} games`,
+    dailyGoal: (n: number) => `Win ${n} on Mid+ or 1 on Master`,
     dailyDone: 'Done for today!',
     dailyReward: (xp: number) => `+${xp} XP`,
     dailyGot: 'Claimed',

@@ -30,6 +30,7 @@ import IconBtn from '@/ui/IconBtn.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import { bluffLayout, bluffPoses, type BluffLayout } from './layout'
+import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -247,8 +248,8 @@ function nextTurn() {
       ;[a, rng] = chooseBluffAction(state.value, st, rng)
       act(a)
     },
-    // 電腦想一下：帶頭、抓不抓要想久一點
-    (mustLead(s) || canCall(s) ? 1900 : 1300) + Math.random() * 1100,
+    // 電腦算好就出：只停一下（帶頭、抓不抓稍微久一點點）
+    cpuPause() + (mustLead(s) || canCall(s) ? 200 : 0),
   )
 }
 

@@ -34,6 +34,7 @@ import IconBtn from '@/ui/IconBtn.vue'
 import { CardStage, type Pose } from '../bigtwo/cardStage'
 import { makeLayout, type Layout } from '../bigtwo/tableLayout'
 import { onTop, rpPoses, rpSpots } from './layout'
+import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -224,7 +225,7 @@ async function nextTurn(): Promise<void> {
   const p = s.turn
   moods[p] = 'think'
   const st = opponents[p - 1].persona.redpoint
-  if (!(await wait(1200 + st.skill * 700 + Math.random() * 600))) return
+  if (!(await wait(cpuPause()))) return
   let a: RedPointAction
   ;[a, rng] = chooseRedPointAction(state.value, st, rng)
   moods[p] = 'idle'

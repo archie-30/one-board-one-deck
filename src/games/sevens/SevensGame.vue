@@ -31,6 +31,7 @@ import Icon from '@/ui/art/Icon.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import { sevensLayout, sevensPoses, type SevensLayout } from './layout'
+import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -184,8 +185,8 @@ function nextTurn() {
       ;[a, rng] = chooseSevensAction(state.value, st, rng)
       act(a)
     },
-    // 電腦每一手想一下：約 2.8～5 秒
-    3800 + st.skill * 1100 + Math.random() * 1100,
+    // 電腦算好就出：只停一下
+    cpuPause(),
   )
 }
 

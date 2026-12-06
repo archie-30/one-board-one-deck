@@ -9,7 +9,7 @@ import { chooseBigTwoAction } from '../../../src/engine/bigtwo/ai'
 import type { Card } from '../../../src/engine/bigtwo/cards'
 import { applyBigTwo, dealBigTwo, PLAYER_COUNT, type BigTwoAction, type BigTwoState } from '../../../src/engine/bigtwo/game'
 import { DEFAULT_BIGTWO_OPTIONS, type BigTwoOptions } from '../../../src/engine/bigtwo/options'
-import { asCardLevel, bigtwoAt, bigtwoLevel, bluffAt, extraThink, ninetyNineAt, sevensAt } from '../../../src/engine/common/difficulty'
+import { asCardLevel, bigtwoAt, bigtwoLevel, bluffAt, ninetyNineAt, sevensAt } from '../../../src/engine/common/difficulty'
 import { chooseBluffAction } from '../../../src/engine/bluff/ai'
 import { applyBluff, canCall, dealBluff, mustLead, PLAYERS as BLUFF_PLAYERS, type BluffAction, type BluffState } from '../../../src/engine/bluff/rules'
 import { PERSONAS } from '../../../src/engine/common/personas'
@@ -105,11 +105,8 @@ function bigtwoDef(decks: 1 | 2): MatchDef<BigTwoState, BigTwoAction> {
       const level = bigtwoLevel(asCardLevel(opts.difficulty))
       return chooseBigTwoAction(s, bigtwoAt(PERSONAS[botId].bigtwo, level, botId), rng)
     },
-    think(_s, botId, opts, r) {
-      const level = bigtwoLevel(asCardLevel(opts.difficulty))
-      const st = bigtwoAt(PERSONAS[botId].bigtwo, level, botId)
-      return 2900 + st.skill * 1000 + (1 - st.aggression) * 600 + extraThink(level) * 0.6 + r * 800
-    },
+    // 電腦算好就出，只停一下（v0.58.5）；客戶端套用時還要播出牌動畫，所以比單機多一點
+    think: (_s, _id, _o, r) => 900 + r * 400,
     timeout: (seat) => ({ type: 'timeout', player: seat }),
     // 出的牌、過牌都是公開的
     render: (_b, _a, a) => ({ pub: a }),
@@ -136,7 +133,7 @@ const sevensDef: MatchDef<SevensState, SevensAction> = {
     return null
   },
   bot: (s, botId, opts, rng) => chooseSevensAction(s, sevensAt(PERSONAS[botId].bigtwo, asCardLevel(opts.difficulty)), rng),
-  think: (_s, _id, _o, r) => 3800 + r * 2200,
+  think: (_s, _id, _o, r) => 900 + r * 400,
   timeout: (seat) => ({ type: 'timeout', player: seat }),
   // 時間到：換成實際做的事（接了哪張、還是蓋了一張）；蓋的牌只有自己看得到是哪張
   render(_b, after, a) {
@@ -170,7 +167,7 @@ const ninetynineDef: MatchDef<NinetyNineState, NinetyNineAction> = {
     return { type: 'play', player: seat, card: raw.card as number, minus: raw.minus === true, ...(target !== undefined ? { target } : {}) }
   },
   bot: (s, botId, opts, rng) => chooseNinetyNineAction(s, ninetyNineAt(PERSONAS[botId].bigtwo, asCardLevel(opts.difficulty)), rng),
-  think: (s, _id, _o, r) => (s.lastMove?.type === 'out' ? 2200 : 1500) + r * 1200,
+  think: (s, _id, _o, r) => (s.lastMove?.type === 'out' ? 1600 : 900) + r * 400,
   timeout: (seat) => ({ type: 'timeout', player: seat }),
   render(before, after, a) {
     const m = after.lastMove!
@@ -212,7 +209,7 @@ const bluffDef: MatchDef<BluffState, BluffAction> = {
     return { type: 'play', player: seat, cards: raw.cards as number[], ...(rank !== undefined ? { rank } : {}) }
   },
   bot: (s, botId, opts, rng) => chooseBluffAction(s, bluffAt(PERSONAS[botId].bigtwo, asCardLevel(opts.difficulty)), rng),
-  think: (s, _id, _o, r) => (mustLead(s) || canCall(s) ? 1900 : 1300) + r * 1100,
+  think: (s, _id, _o, r) => (mustLead(s) || canCall(s) ? 1100 : 900) + r * 400,
   timeout: (seat) => ({ type: 'timeout', player: seat }),
   // 湊齊四張棄掉的（quads）公開：大家都看得到是誰、哪個點數
   render(before, after, a) {
@@ -254,7 +251,7 @@ const redpointDef: MatchDef<RedPointState, RedPointAction> = {
     return null
   },
   bot: (s, botId, _opts, rng) => chooseRedPointAction(s, PERSONAS[botId].redpoint, rng),
-  think: (s, _id, _o, r) => (s.phase === 'flip' ? 900 + r * 700 : 1800 + r * 1400),
+  think: (s, _id, _o, r) => (s.phase === 'flip' ? 900 + r * 400 : 900 + r * 400),
   timeout: (seat) => ({ type: 'timeout', player: seat }),
   // 出的牌公開；輪到翻牌時，牌堆最上面那張翻開（top），大家都看得到
   render: (_b, after, a) => ({ pub: { ...a, ...(after.phase === 'flip' ? { top: after.pile[0] } : {}) } }),

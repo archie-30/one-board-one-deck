@@ -382,7 +382,7 @@ export const zh = {
     rulesSubGo: '氣、提子、眼、算地',
     pickGame: '選一個模式',
     daily: '每日任務',
-    dailyGoal: (n: number) => `贏得 ${n} 場`,
+    dailyGoal: (n: number) => `中等以上贏 ${n} 場或挑戰贏 1 場`,
     dailyDone: '今天完成了！',
     dailyReward: (xp: number) => `+${xp} 經驗`,
     dailyGot: '已領取',
