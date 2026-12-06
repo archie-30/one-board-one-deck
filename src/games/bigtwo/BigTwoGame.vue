@@ -8,7 +8,7 @@ import { afterReveal } from '@/core/launch'
 import { opponentById, pickOpponents } from '@/core/opponents'
 import { bringInto, isWatching, joinLiveMatch, matchOpponents, matchPlayers, rotate, sendAct, toAbs, toLocal, watchSeats } from '@/core/onlineMatch'
 import { recordBest, recordResult, stats } from '@/core/settings'
-import { asCardLevel, bigtwoAt, bigtwoLevel, extraThink } from '@/engine/common/difficulty'
+import { asCardLevel, bigtwoAt, bigtwoLevel } from '@/engine/common/difficulty'
 import { myLook } from '@/core/profile'
 import { S } from '@/data/strings'
 import { chooseBigTwoAction, legalPlays } from '@/engine/bigtwo/ai'
@@ -35,6 +35,7 @@ import Icon from '@/ui/art/Icon.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import { CardStage } from './cardStage'
 import { cardPoses, makeLayout, type Layout, type PileGroup, type TableModel } from './tableLayout'
+import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -219,8 +220,8 @@ function nextTurn() {
   const opp = opponents[s.turn - 1]
   moods[s.turn] = 'think'
   const st = bigtwoAt(opp.persona.bigtwo, level, opp.id)
-  // 電腦每一手想一下再出：約 2.1～4.8 秒（會算的、愛保留的想比較久；困難再多想一點）
-  const think = 2900 + st.skill * 1000 + (1 - st.aggression) * 600 + extraThink(level) * 0.6 + Math.random() * 800
+  // 電腦算好就出：只停一下讓人看得出輪到誰（約 0.5～0.85 秒，v0.58.5 使用者要的：不用等好幾秒）
+  const think = cpuPause()
   later(() => {
     let action: BigTwoAction
     ;[action, rng] = chooseBigTwoAction(state.value, st, rng)

@@ -33,6 +33,7 @@ import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
 import { ninetyNineLayout, ninetyNinePoses, type NinetyNineLayout } from './layout'
 import { cardPreview } from './preview'
+import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -187,8 +188,8 @@ function nextTurn() {
       ;[a, rng] = chooseNinetyNineAction(state.value, st, rng)
       act(a)
     },
-    // 電腦每一手想一下：約 1.5～2.9 秒；你出局之後打快一點
-    meOut.value ? 450 + Math.random() * 300 : 1500 + st.skill * 500 + Math.random() * 900,
+    // 電腦算好就出：只停一下；你出局之後打快一點
+    meOut.value ? 450 + Math.random() * 300 : cpuPause(),
   )
 }
 
