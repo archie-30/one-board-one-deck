@@ -2,7 +2,7 @@
 // 對手頭像：一個幾何形狀，兩點眼睛。表情靠眼睛與小動作表達：
 //   think 眼睛左右看、happy 彈跳＋笑眼、sad 往下沉＋垂眼、smug 半瞇、shock 圓眼＋抖一下
 // talk（電腦對手才開）：表情一變，頭旁邊冒出一個顏文字泡泡，停一下就消失（想事情時偶爾才冒）
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { KAOMOJI } from '@/data/kaomoji'
 import type { Look, Mood } from './look'
 
@@ -36,6 +36,28 @@ watch(
   },
 )
 onBeforeUnmount(() => window.clearTimeout(bubbleTimer))
+
+// 眨眼（光環也跟著晃一下）：隨機隔幾秒才眨一次，只有眨的那一下在動。
+// 省電：以前是一直在跑的 CSS 無限動畫，畫面上每顆頭像每一格畫面都要重畫，手機會發熱。
+const blink = ref(false)
+const bob = ref(false)
+let blinkTimer = 0
+function nextBlink() {
+  blinkTimer = window.setTimeout(
+    () => {
+      if (!document.hidden) {
+        blink.value = true
+        bob.value = true
+        window.setTimeout(() => (blink.value = false), 220)
+        window.setTimeout(() => (bob.value = false), 2400)
+      }
+      nextBlink()
+    },
+    3200 + Math.random() * 3600,
+  )
+}
+onMounted(nextBlink)
+onBeforeUnmount(() => window.clearTimeout(blinkTimer))
 const TONE: Record<Look['tone'], string> = {
   red: 'var(--color-red)',
   blue: 'var(--color-blue)',
@@ -70,7 +92,7 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
 </script>
 
 <template>
-  <svg ref="root" class="obj avatar" :class="[`m-${mood}`, { flip }]" viewBox="-2 -2 66 66" aria-hidden="true">
+  <svg ref="root" class="obj avatar" :class="[`m-${mood}`, { flip, blink, bob }]" viewBox="-2 -2 66 66" aria-hidden="true">
     <defs>
       <pattern :id="`dt${id}`" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1" :fill="light ? 'rgb(251 248 241 / .4)' : 'rgb(20 20 20 / .25)'" /></pattern>
       <pattern :id="`st${id}`" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="6" :fill="light ? 'rgb(251 248 241 / .3)' : 'rgb(20 20 20 / .2)'" /></pattern>
@@ -154,8 +176,8 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
   display: block;
   overflow: visible;
 }
-.halo {
-  animation: halo 2.4s ease-in-out infinite;
+.bob .halo {
+  animation: halo 2.4s ease-in-out;
 }
 @keyframes halo {
   50% {
@@ -174,18 +196,15 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
 .body {
   transform-origin: 30px 58px;
 }
-/* 眨眼 */
+/* 眨眼（script 裡隨機加 .blink） */
 .dots {
   transform-origin: 30px 28px;
-  animation: blink 4.6s infinite;
+}
+.blink .dots {
+  animation: blink 220ms ease-in-out;
 }
 @keyframes blink {
-  0%,
-  93%,
-  100% {
-    transform: scaleY(1);
-  }
-  96% {
+  50% {
     transform: scaleY(0.1);
   }
 }

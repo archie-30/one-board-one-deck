@@ -4,7 +4,7 @@
 // 旋律每次都即興生成（先出一個小動機、再變化、最後收在和弦音上），所以不會像一段錄好的音樂一直循環。
 // 開關在設定（settings.music，預設開，跟音效開關分開）；音量固定、比音效小聲。切到背景、換分頁就淡出停掉，回來再淡入。
 import { watch } from 'vue'
-import { audioContext } from './audio'
+import { audioContext, setMusicActive } from './audio'
 import { settings } from './settings'
 
 const BPM = 78
@@ -393,7 +393,8 @@ function build(c: AudioContext) {
   dry = c.createGain()
   dry.connect(out)
   // 殘響：用雜訊做一段慢慢消失的「房間聲」
-  const len = Math.floor(c.sampleRate * 2.4)
+  // 1.6 秒就夠（尾巴本來就很小聲）；殘響是即時捲積，越長越吃 CPU（手機發熱）
+  const len = Math.floor(c.sampleRate * 1.6)
   const ir = c.createBuffer(2, len, c.sampleRate)
   for (let ch = 0; ch < 2; ch++) {
     const d = ir.getChannelData(ch)
@@ -429,6 +430,7 @@ function start() {
   ctx = c
   build(c)
   playing = true
+  setMusicActive(true)
   section = null
   barInSection = 0
   nextBar = c.currentTime + 0.15
@@ -443,6 +445,8 @@ function start() {
 function stop() {
   if (!playing || !ctx || !out) return
   playing = false
+  // 淡出完、已排好的音也響完，音訊引擎才睡（audio.ts）
+  setMusicActive(false, 3500)
   window.clearInterval(timer)
   const g = out.gain
   g.cancelScheduledValues(ctx.currentTime)

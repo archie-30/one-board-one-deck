@@ -127,12 +127,14 @@ export class World {
     this.scene.add(this.catcher)
     this.tilt.add(this.boardGroup, this.lineGroup, this.markGroup, this.barGroup, this.pieceGroup, this.lastGroup)
     this.scene.add(this.tilt)
-    this.loop()
+    document.addEventListener('visibilitychange', this.onShow)
+    this.wake()
   }
 
   dispose() {
     this.stopped = true
     cancelAnimationFrame(this.raf)
+    document.removeEventListener('visibilitychange', this.onShow)
     this.renderer.dispose()
   }
 
@@ -210,8 +212,19 @@ export class World {
     this.updateCamera()
   }
   /** 照角度擺相機：仰角 90 時剛好是 2D 的樣子；斜了就照棋盤（含棋子高度）放得下的距離 */
-  /** 下一格畫面要重畫 */
-  dirty = true
+  /** 下一格畫面要重畫（設成 true 時，停著的畫面迴圈會被叫醒） */
+  private _dirty = true
+  get dirty() {
+    return this._dirty
+  }
+  set dirty(v: boolean) {
+    this._dirty = v
+    if (v) this.wake()
+  }
+  /** 叫醒畫面迴圈（省電：沒有東西在動時整個停掉，不是每一格醒來看一下） */
+  wake() {
+    if (!this.raf && !this.stopped) this.raf = requestAnimationFrame(this.loop)
+  }
   updateCamera() {
     this.dirty = true
     const { elev, spin, zoom } = this.view
@@ -899,6 +912,7 @@ export class World {
   hold(id: string, px: number | null, py = 0) {
     const l = this.live.get(id)
     if (!l) return
+    this.wake()
     if (px === null) {
       // 放手：照原本的位置滑回去（真的走了的話，換場景時會改成滑到新的位置）
       if (l.held) {
@@ -1085,15 +1099,21 @@ export class World {
     return moving
   }
 
+  private onShow = () => {
+    if (!document.hidden) this.dirty = true
+  }
   // ── 每一格畫面 ──
   private loop = () => {
+    this.raf = 0
     if (this.stopped) return
-    this.raf = requestAnimationFrame(this.loop)
+    // 分頁在背景：先睡，回來時（visibilitychange）再叫醒
     if (document.hidden) return
-    // 省電：沒有東西在動就不重畫
-    if (!this.tick(now()) && !this.dirty) return
-    this.dirty = false
+    const moving = this.tick(now())
+    // 省電：沒有東西在動、也不用重畫，就停掉迴圈，等下一次變化（dirty、apply、hold…）再叫醒
+    if (!moving && !this._dirty) return
+    this._dirty = false
     this.renderer.render(this.scene, this.camera)
+    this.raf = requestAnimationFrame(this.loop)
   }
   /** 回傳這一格有沒有東西在動 */
   private tick(t: number): boolean {

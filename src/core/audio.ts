@@ -20,7 +20,11 @@ const turn = new Map<SfxName, number>()
 
 function context(): AudioContext | null {
   try {
-    ctx ??= new AudioContext()
+    if (!ctx) {
+      ctx = new AudioContext()
+      // 一開始什麼都沒播也會跑：過一下就讓它睡
+      idleSoon()
+    }
     return ctx
   } catch {
     return null
@@ -31,8 +35,27 @@ export const audioContext = context
 function audio(): AudioContext | null {
   if (settings.volume <= 0) return null
   const ac = context()
-  if (ac && ac.state === 'suspended') void ac.resume()
+  if (ac && ac.state === 'suspended') void ac.resume().catch(() => undefined)
   return ac
+}
+
+// ── 省電：沒聲音時讓音訊引擎睡覺 ──
+// AudioContext 一開就一直在跑（就算沒聲音也一直在算「靜音」），手機的音訊硬體會一直醒著、耗電發熱。
+// 沒有音效在響、背景音樂也沒在放，過 IDLE_MS 就暫停；下一個聲音要播時再叫醒（audio()）。
+const IDLE_MS = 6000
+let idleTimer = 0
+/** 背景音樂正在放（music.ts 設定）：放的時候不睡 */
+let musicOn = false
+export function setMusicActive(on: boolean, fadeMs = 0) {
+  musicOn = on
+  if (!on) idleSoon(fadeMs + 400)
+}
+function idleSoon(ms = IDLE_MS) {
+  window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    if (musicOn || !ctx || ctx.state !== 'running') return
+    void ctx.suspend().catch(() => undefined)
+  }, ms)
 }
 
 /** 總輸出：當作限幅器，很多聲音疊在一起時把峰值壓住，不會破音 */
@@ -128,6 +151,7 @@ function start(ac: AudioContext, sound: SfxName, buf: AudioBuffer) {
   src.connect(g).connect(master(ac))
   src.onended = () => active.set(sound, Math.max(0, (active.get(sound) ?? 1) - 1))
   src.start(ac.currentTime + 0.002)
+  idleSoon(Math.max(IDLE_MS, buf.duration * 1000 + 1000))
 }
 
 /** 暫時全部靜音（補播連線對局時快轉用） */
