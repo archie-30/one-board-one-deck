@@ -150,6 +150,8 @@ export const zh = {
     /** 丟道具分頁：長按頭像的 4 格快捷 */
     tossHint: '長按對手頭像時出現這 4 格。先點上面一格，再點下面的道具換上去',
     tossSlot: (n: number) => `${n}`,
+    tossHow: '用轉蛋抽到',
+    tossLocked: '轉蛋',
     tossName: (name: string) => `道具 · ${name}`,
     tossKind: { fruit: '水果', friendly: '友善' } as Record<string, string>,
     titleCount: (got: number, all: number) => `已解鎖 ${got}／${all}`,
@@ -325,6 +327,31 @@ export const zh = {
   category: {
     cards: { title: '撲克牌', lead: '一副 52 張的牌。' },
     board: { title: '棋盤', lead: '一張棋盤，兩種棋子。' },
+  },
+  gacha: {
+    open: '轉蛋',
+    title: '轉蛋',
+    points: '點數',
+    pts: (n: number) => `${n} 點`,
+    pull: '抽一次',
+    cost: (n: number) => `${n} 點`,
+    need: (n: number) => `再 ${n} 點就能抽`,
+    can: (n: number) => `可以抽 ${n} 次`,
+    collection: '收集',
+    count: (a: number, b: number) => `${a}／${b}`,
+    fresh: '新道具！',
+    dup: (n: number) => `重複了・返還 ${n} 點`,
+    again: '再抽一次',
+    ok: '收下',
+    rules: '規則',
+    rulesTitle: '轉蛋規則',
+    rulesLines: [
+      '贏一場拿點數：低／簡單 1 點、中等與高 2 點、挑戰 3 點（沒有難度的玩法 2 點；單人玩法過關也算）。',
+      '5 點抽一次。抽到的道具可以在對局中點對手頭像丟。',
+      '30 個道具機率一樣；已經有的，抽到的機率砍半。',
+      '抽到已經有的道具，返還 2 點。',
+      '同機雙打、看電腦玩不算點數。',
+    ],
   },
   toss: {
     /** 道具名稱 */

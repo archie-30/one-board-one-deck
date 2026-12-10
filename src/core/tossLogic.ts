@@ -1,5 +1,5 @@
 // 丟道具的純邏輯（不碰畫面，方便測試）：放射狀選單的扇形角度、手指方向對到哪一格、冷卻與每局上限、
-// 道具解鎖等級檢查、5 格道具怎麼補。
+// 轉蛋抽哪一個、快捷格道具怎麼補。
 // 角度一律用畫面座標：0° 朝右、90° 朝下（y 往下），角度變大＝順時針。
 
 import { TOSS_ITEMS, type TossItem } from '@/data/tossItems'
@@ -90,23 +90,23 @@ export function createTossGate(cooldownMs: number, perMatch: number) {
 }
 export type TossGate = ReturnType<typeof createTossGate>
 
-/** 解鎖等級檢查：回傳有問題的道具與原因（空陣列＝沒問題） */
-export function levelProblems(items: TossItem[], taken: number[]): string[] {
-  const out: string[] = []
-  const seen = new Map<number, string>()
-  const used = new Set(taken)
-  for (const it of items) {
-    if (it.level < 1 || it.level > 100 || !Number.isInteger(it.level)) out.push(`${it.id}: 等級 ${it.level} 不在 1～100`)
-    if (it.level === 1) continue
-    if (seen.has(it.level)) out.push(`${it.id}: 跟 ${seen.get(it.level)} 同一級（${it.level}）`)
-    if (used.has(it.level)) out.push(`${it.id}: ${it.level} 級已經有別的東西解鎖`)
-    seen.set(it.level, it.id)
-  }
-  return out
-}
+/** 一開始就有的道具 */
+export const freeToss = (items: TossItem[] = TOSS_ITEMS) => items.filter((t) => t.free).map((t) => t.id)
 
-/** 這個等級解鎖了哪些道具（照清單順序） */
-export const unlockedAt = (level: number, items: TossItem[] = TOSS_ITEMS) => items.filter((t) => t.level <= level).map((t) => t.id)
+/**
+ * 轉蛋抽一個：每個道具機率一樣，已經有的機率乘 ownedWeight（砍半）。r 是 0～1 的亂數。
+ */
+export function gachaPick(owned: string[], r: number, ownedWeight: number, items: TossItem[] = TOSS_ITEMS): string {
+  const have = new Set(owned)
+  const w = items.map((t) => (have.has(t.id) ? ownedWeight : 1))
+  const total = w.reduce((x, y) => x + y, 0)
+  let t = Math.min(Math.max(r, 0), 0.999999) * total
+  for (let i = 0; i < items.length; i++) {
+    t -= w[i]
+    if (t < 0) return items[i].id
+  }
+  return items[items.length - 1].id
+}
 
 /**
  * 5 格道具：還在、已解鎖的照原位；沒解鎖或不認得的清掉；空格依清單順序補上還沒放的已解鎖道具。

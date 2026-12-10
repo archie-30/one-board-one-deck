@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createTossGate, fanFor, fillSlots, levelProblems, pickSlot, slotAngles, unlockedAt } from './tossLogic'
+import { createTossGate, fanFor, fillSlots, freeToss, gachaPick, pickSlot, slotAngles } from './tossLogic'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_SLOTS } from '@/data/tossItems'
-import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, TITLES } from '@/data/profile'
 
 const N = TOSS_SLOTS + 1
 
@@ -59,32 +58,30 @@ describe('冷卻與每局上限', () => {
   })
 })
 
-describe('道具解鎖等級', () => {
-  const taken = [
-    ...AVATAR_SHAPES,
-    ...AVATAR_TONES,
-    ...AVATAR_FILLS,
-    ...AVATAR_ACCS,
-  ].map((a) => a.level)
-    .concat(TITLES.flatMap((t) => (t.rule.kind === 'level' ? [t.rule.n] : [])))
-    .filter((n) => n > 1)
-  it('每一級最多一個、不跟頭像零件與等級稱號撞', () => {
-    expect(levelProblems(TOSS_ITEMS, taken)).toEqual([])
-  })
-  it('檢查真的抓得到撞級', () => {
-    const bad = [...TOSS_ITEMS, { id: 'x', kind: 'fruit' as const, level: 5, fx: 'splat' as const, mood: 'shock' as const }, { id: 'y', kind: 'fruit' as const, level: 13, fx: 'splat' as const, mood: 'shock' as const }]
-    expect(levelProblems(bad, taken).length).toBe(2)
-  })
-  it('水果、友善各 15 個，都在 100 級以內解鎖；開局 2～3 個（有番茄）、99 級是金番茄', () => {
+describe('道具與轉蛋', () => {
+  it('水果、友善各 15 個；一開始有 2～3 個（有番茄）', () => {
     expect(TOSS_ITEMS.filter((t) => t.kind === 'fruit').length).toBe(15)
     expect(TOSS_ITEMS.filter((t) => t.kind === 'friendly').length).toBe(15)
-    expect(Math.max(...TOSS_ITEMS.map((t) => t.level))).toBeLessThanOrEqual(100)
-    const free = unlockedAt(1)
+    const free = freeToss()
     expect(free.length).toBeGreaterThanOrEqual(2)
     expect(free.length).toBeLessThanOrEqual(3)
     expect(free).toContain(DEFAULT_TOSS)
-    expect(TOSS_ITEMS.find((t) => t.level === 99)?.id).toBe('goldtomato')
     expect(new Set(TOSS_ITEMS.map((t) => t.id)).size).toBe(TOSS_ITEMS.length)
+  })
+  it('每個都抽得到；已經有的機率砍半', () => {
+    const owned = TOSS_ITEMS.slice(0, 10).map((t) => t.id)
+    const count = new Map<string, number>()
+    const N = 30000
+    for (let i = 0; i < N; i++) {
+      const id = gachaPick(owned, (i + 0.5) / N, 0.5)
+      count.set(id, (count.get(id) ?? 0) + 1)
+    }
+    expect(count.size).toBe(TOSS_ITEMS.length)
+    // 10 個有的（權重 0.5）＋20 個沒有的（權重 1）＝總權重 25
+    expect(count.get(owned[0])! / N).toBeCloseTo(0.5 / 25, 2)
+    expect(count.get(TOSS_ITEMS[20].id)! / N).toBeCloseTo(1 / 25, 2)
+    expect(gachaPick([], 0, 0.5)).toBe(TOSS_ITEMS[0].id)
+    expect(gachaPick([], 1, 0.5)).toBe(TOSS_ITEMS[TOSS_ITEMS.length - 1].id)
   })
 })
 

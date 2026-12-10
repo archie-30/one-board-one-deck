@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { gacha } from '@/core/gacha'
+import { GACHA_COST } from '@/data/tossItems'
 // 主畫面：左邊一欄是遊戲名稱，中間「撲克牌」、右邊「棋盤」兩塊大面板。
 // 滑鼠移上去：圖微微動（預覽）。點一下：從點的位置染上顏色、圖動起來，接著直接進入模式選單。
 // 剛進主畫面時先鎖住所有點擊、按鍵：等加載畫面接手完、標題與面板的進場動畫都跑完才放開（從別頁回來也一樣）。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { reducedMotion } from '@/core/motion'
 import { go } from '@/core/nav'
 import { online } from '@/core/online'
@@ -77,6 +79,8 @@ function tap(side: GameCategory, event: MouseEvent) {
 function hover(side: GameCategory, event: PointerEvent) {
   if (event.pointerType === 'mouse') hovered.value = side
 }
+/** 轉蛋現在可以抽幾次 */
+const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
 </script>
 
 <template>
@@ -97,7 +101,11 @@ function hover(side: GameCategory, event: PointerEvent) {
       <div class="foot rise" style="--i: 5">
         <ProfileChip />
         <IconBtn icon="gear" :label="S.choose.settings" @click="settingsOpen = true" />
-        <IconBtn icon="badge" :label="S.names.open" @click="go({ name: 'names' })" />
+        <!-- 轉蛋（v1.1.0 使用者要的，原本這格是幫電腦取名字，移到設定頁左下）：夠抽的時候右上角一顆黃點寫可以抽幾次 -->
+        <span class="gbtn">
+          <IconBtn icon="gacha" :label="S.gacha.open" @click="go({ name: 'gacha' })" />
+          <span v-if="pulls > 0" class="t-slab gdot">{{ pulls }}</span>
+        </span>
       </div>
     </aside>
 
@@ -139,7 +147,7 @@ function hover(side: GameCategory, event: PointerEvent) {
     </div>
 
     <OnlineDialog :open="onlineOpen" @close="onlineOpen = false" />
-    <AppSettings :open="settingsOpen" @close="settingsOpen = false" />
+    <AppSettings :open="settingsOpen" names @close="settingsOpen = false" />
   </section>
 </template>
 
@@ -281,6 +289,25 @@ html.en .big {
 }
 .foot > * {
   flex: none;
+}
+.gbtn {
+  position: relative;
+}
+.gdot {
+  position: absolute;
+  right: -0.45rem;
+  top: -0.4rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  border: 0.11rem solid var(--color-ink);
+  border-radius: 99px;
+  background: var(--color-yellow);
+  color: var(--on-yellow, var(--color-ink));
+  padding: 0 0.22rem;
+  font-size: 0.66rem;
+  line-height: 0.95rem;
+  text-align: center;
+  pointer-events: none;
 }
 .panel {
   position: relative;

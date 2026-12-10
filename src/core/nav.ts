@@ -8,6 +8,7 @@ import type { GameCategory } from '@/games/types'
 export type Route =
   | { name: 'title' }
   | { name: 'names' }
+  | { name: 'gacha' }
   | { name: 'profile' }
   | { name: 'room' }
   | { name: 'category'; category: GameCategory }

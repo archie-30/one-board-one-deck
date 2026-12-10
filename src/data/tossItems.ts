@@ -1,6 +1,6 @@
 // 對局中點對手頭像丟的道具（水果＋友善道具）：只是外觀互動，不影響勝負。
 // 名稱在 strings 的 S.toss.items；畫法在 ui/toss/TossIcon.vue；命中效果在 ui/toss/TossLayer.vue。
-// 解鎖等級：每一級最多一個道具，也不能跟頭像零件、等級稱號的解鎖等級撞在一起（tossLogic.test.ts 檢查）。
+// 怎麼拿到：一開始有 3 個（free），其他都要用轉蛋抽（v1.1.0 使用者要的，core/gacha.ts、screens/GachaScreen.vue）。
 
 /** 命中效果的種類 */
 export type TossFx = 'splat' | 'hearts' | 'stars' | 'petals' | 'confetti' | 'sparkle' | 'pop' | 'burst' | 'golden'
@@ -9,45 +9,45 @@ export interface TossItem {
   id: string
   /** 水果（會砸）或友善（會送） */
   kind: 'fruit' | 'friendly'
-  /** 幾級解鎖（1＝開局就有） */
-  level: number
+  /** 一開始就有（其他要用轉蛋抽） */
+  free?: boolean
   fx: TossFx
   /** 命中時對方的表情 */
   mood: 'shock' | 'happy' | 'sad' | 'smug'
 }
 
 export const TOSS_ITEMS: TossItem[] = [
-  // 水果 15 個、友善 15 個（v0.59.4 使用者要的），照解鎖等級排
-  { id: 'tomato', kind: 'fruit', level: 1, fx: 'splat', mood: 'shock' },
-  { id: 'heart', kind: 'friendly', level: 1, fx: 'hearts', mood: 'happy' },
-  { id: 'star', kind: 'friendly', level: 1, fx: 'stars', mood: 'happy' },
-  { id: 'banana', kind: 'fruit', level: 13, fx: 'splat', mood: 'shock' },
-  { id: 'egg', kind: 'fruit', level: 17, fx: 'splat', mood: 'shock' },
-  { id: 'bouquet', kind: 'friendly', level: 19, fx: 'petals', mood: 'happy' },
-  { id: 'watermelon', kind: 'fruit', level: 21, fx: 'splat', mood: 'shock' },
-  { id: 'thumbsup', kind: 'friendly', level: 23, fx: 'stars', mood: 'smug' },
-  { id: 'popper', kind: 'friendly', level: 25, fx: 'confetti', mood: 'happy' },
-  { id: 'strawberry', kind: 'fruit', level: 27, fx: 'splat', mood: 'shock' },
-  { id: 'rose', kind: 'friendly', level: 28, fx: 'petals', mood: 'happy' },
-  { id: 'grapes', kind: 'fruit', level: 29, fx: 'burst', mood: 'shock' },
-  { id: 'orange', kind: 'fruit', level: 31, fx: 'splat', mood: 'shock' },
-  { id: 'gift', kind: 'friendly', level: 32, fx: 'confetti', mood: 'happy' },
-  { id: 'trophy', kind: 'friendly', level: 33, fx: 'sparkle', mood: 'smug' },
-  { id: 'cherry', kind: 'fruit', level: 34, fx: 'burst', mood: 'shock' },
-  { id: 'coffee', kind: 'friendly', level: 36, fx: 'hearts', mood: 'happy' },
-  { id: 'lemon', kind: 'fruit', level: 37, fx: 'splat', mood: 'sad' },
-  { id: 'music', kind: 'friendly', level: 39, fx: 'stars', mood: 'happy' },
-  { id: 'balloon', kind: 'friendly', level: 43, fx: 'pop', mood: 'happy' },
-  { id: 'peach', kind: 'fruit', level: 46, fx: 'splat', mood: 'shock' },
-  { id: 'cake', kind: 'fruit', level: 53, fx: 'splat', mood: 'shock' },
-  { id: 'rainbow', kind: 'friendly', level: 56, fx: 'confetti', mood: 'happy' },
-  { id: 'fireworks', kind: 'friendly', level: 64, fx: 'confetti', mood: 'happy' },
-  { id: 'durian', kind: 'fruit', level: 70, fx: 'burst', mood: 'sad' },
-  { id: 'pineapple', kind: 'fruit', level: 77, fx: 'burst', mood: 'shock' },
-  { id: 'medal', kind: 'friendly', level: 82, fx: 'sparkle', mood: 'smug' },
-  { id: 'pie', kind: 'fruit', level: 90, fx: 'splat', mood: 'shock' },
-  { id: 'gem', kind: 'friendly', level: 95, fx: 'sparkle', mood: 'smug' },
-  { id: 'goldtomato', kind: 'fruit', level: 99, fx: 'golden', mood: 'shock' },
+  // 水果 15 個、友善 15 個（v0.59.4 使用者要的）
+  { id: 'tomato', kind: 'fruit', free: true, fx: 'splat', mood: 'shock' },
+  { id: 'heart', kind: 'friendly', free: true, fx: 'hearts', mood: 'happy' },
+  { id: 'star', kind: 'friendly', free: true, fx: 'stars', mood: 'happy' },
+  { id: 'banana', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'egg', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'bouquet', kind: 'friendly', fx: 'petals', mood: 'happy' },
+  { id: 'watermelon', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'thumbsup', kind: 'friendly', fx: 'stars', mood: 'smug' },
+  { id: 'popper', kind: 'friendly', fx: 'confetti', mood: 'happy' },
+  { id: 'strawberry', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'rose', kind: 'friendly', fx: 'petals', mood: 'happy' },
+  { id: 'grapes', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'orange', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'gift', kind: 'friendly', fx: 'confetti', mood: 'happy' },
+  { id: 'trophy', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
+  { id: 'cherry', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'coffee', kind: 'friendly', fx: 'hearts', mood: 'happy' },
+  { id: 'lemon', kind: 'fruit', fx: 'splat', mood: 'sad' },
+  { id: 'music', kind: 'friendly', fx: 'stars', mood: 'happy' },
+  { id: 'balloon', kind: 'friendly', fx: 'pop', mood: 'happy' },
+  { id: 'peach', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'cake', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'rainbow', kind: 'friendly', fx: 'confetti', mood: 'happy' },
+  { id: 'fireworks', kind: 'friendly', fx: 'confetti', mood: 'happy' },
+  { id: 'durian', kind: 'fruit', fx: 'burst', mood: 'sad' },
+  { id: 'pineapple', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'medal', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
+  { id: 'pie', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'gem', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
+  { id: 'goldtomato', kind: 'fruit', fx: 'golden', mood: 'shock' },
 ]
 
 export type TossId = string
@@ -68,3 +68,8 @@ export const TOSS_HOLD_MS = 300
 export const TOSS_SLOP_PX = 8
 
 export const tossItem = (id: string) => TOSS_ITEMS.find((t) => t.id === id)
+
+/** 轉蛋：抽一次要幾點、抽到重複的返還幾點、已經有的道具機率乘多少（v1.1.0 使用者要的） */
+export const GACHA_COST = 5
+export const GACHA_REFUND = 2
+export const GACHA_OWNED_WEIGHT = 0.5
