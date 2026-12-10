@@ -22,6 +22,8 @@ import { chooseConnect4Action } from '@/engine/connect4/ai'
 import { applyConnect4, createConnect4, landingRow, openCols, type Connect4Action, type Connect4State, type Side } from '@/engine/connect4/rules'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import type { Mood } from '@/ui/art/look'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
@@ -459,7 +461,7 @@ function autoBack() {
 
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><Avatar :look="meLook()" :mood="moods[0]" /></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${human}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
@@ -483,7 +485,7 @@ function autoBack() {
 
     <aside class="side right">
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-        <span class="av"><Avatar :look="opponent.look" :mood="moods[1]" flip talk /></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${opSide}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(opSide) }}</template></p>
