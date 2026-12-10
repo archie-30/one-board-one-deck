@@ -1,7 +1,7 @@
-// 丟道具的狀態與存檔（obod.toss.v1）：上次選的道具、5 格排法、「長按頭像有更多」提示看過沒。
+// 丟道具的狀態與存檔（obod.toss.v1）：上次選的道具、4 格排法、「長按頭像有更多」提示看過沒。
 // 飛行與命中動畫由 App 層的 ui/toss/TossLayer.vue 畫（這裡只排進佇列）。
 import { reactive, watch } from 'vue'
-import { DEFAULT_TOSS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
+import { DEFAULT_TOSS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { fillSlots, unlockedAt } from './tossLogic'
 import { levelOf, myLook, profile } from './profile'
 import type { Opponent } from './opponents'
@@ -13,7 +13,7 @@ import { loadSave, writeSave } from './storage'
 interface TossSave {
   /** 最近一次選的道具（點一下頭像就丟這個） */
   last: string
-  /** 選單裡 5 格道具的排法（null＝空格，新解鎖的自動補上） */
+  /** 選單裡 4 格道具的排法（null＝空格，新解鎖的自動補上） */
   slots: (string | null)[]
   /** 「長按頭像有更多」提示顯示過了 */
   hinted: boolean
@@ -25,7 +25,7 @@ watch(tossSave, (v) => writeSave('toss', v), { deep: true })
 /** 目前解鎖的道具 */
 export const unlockedToss = () => unlockedAt(levelOf(profile.xp))
 
-/** 5 格道具（順便把新解鎖的補進空格、沒解鎖的清掉，存起來） */
+/** 4 格道具（順便把新解鎖的補進空格、沒解鎖的清掉，存起來） */
 export function tossSlots(): (string | null)[] {
   const next = fillSlots(tossSave.slots, unlockedToss(), TOSS_SLOTS)
   if (next.some((v, i) => v !== tossSave.slots[i]) || tossSave.slots.length !== TOSS_SLOTS) tossSave.slots = next
@@ -53,6 +53,8 @@ export const flights = reactive<TossFlight[]>([])
 let seq = 0
 export function launchToss(item: string, from: DOMRect, to: DOMRect, onHit?: () => void) {
   flights.push({ key: ++seq, item, from, to, onHit })
+  // 連點時太多顆同時在飛：收掉最舊的
+  if (flights.length > TOSS_MAX_FLIGHTS) flights.splice(0, flights.length - TOSS_MAX_FLIGHTS)
 }
 export function landed(key: number) {
   const i = flights.findIndex((f) => f.key === key)

@@ -145,7 +145,12 @@ export const zh = {
     lv: (n: number) => `Lv ${n}`,
     xpNext: (left: number, n: number) => `再 ${left} 經驗升到 Lv ${n}`,
     xpTotal: (xp: number) => `累計 ${xp} 經驗`,
-    tabs: { titles: '稱號', avatar: '頭像', record: '戰績' },
+    tabs: { titles: '稱號', avatar: '頭像', toss: '丟道具', record: '戰績' },
+    /** 丟道具分頁：長按頭像的 4 格快捷 */
+    tossHint: '長按對手頭像時出現這 4 格。先點上面一格，再點下面的道具換上去',
+    tossSlot: (n: number) => `${n}`,
+    tossName: (name: string) => `道具 · ${name}`,
+    tossKind: { fruit: '水果', friendly: '友善' } as Record<string, string>,
     titleCount: (got: number, all: number) => `已解鎖 ${got}／${all}`,
     slotsHint: '點稱號裝上或拿下，最多同時裝 2 個',
     equipped: '裝備中',

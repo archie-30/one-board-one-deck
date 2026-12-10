@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 一次丟道具：從丟的人的頭像沿弧線飛到被丟的人的頭像，邊飛邊轉（每次弧度、速度、轉幾圈都不一樣），
+// 一次丟道具：從丟的人的頭像直線飛到被丟的人的頭像，邊飛邊轉（每次速度、轉幾圈都不一樣），
 // 命中時照道具播效果（番茄壓扁＋汁液噴開＋污漬 2 秒淡掉；友善道具撒花、愛心上飄…）。
 // 每個飛行物、每顆粒子都是獨立的元素，各自用 Web Animations API 動，只動 transform、opacity。
 // 減少動態：不飛，直接在對方頭像上顯示命中結果。
@@ -51,28 +51,17 @@ onMounted(() => {
     impact(true)
     return
   }
-  // 弧線：二次貝茲曲線，控制點在中間往上（偶爾往旁邊偏一點）
+  // 直線點對點飛過去（v0.59.3 使用者要的：不要拋物線），邊飛邊轉一點點
   const dist = Math.hypot(x1 - x0, y1 - y0)
-  const lift = rnd(0.28, 0.5) * dist + rnd(30, 70)
-  const cx = (x0 + x1) / 2 + rnd(-0.15, 0.15) * dist
-  // 最高點不飛出畫面（曲線最高點約在 (y0 + 2cy + y1) / 4）
-  const cy = Math.max(Math.min(y0, y1) - lift, (4 * 24 - y0 - y1) / 2)
-  const dur = Math.max(420, Math.min(820, 320 + dist * 0.55)) * rnd(0.9, 1.12)
-  const spin = (Math.random() < 0.5 ? -1 : 1) * rnd(320, 760)
-  const peak = rnd(1.15, 1.35)
-  const N = 18
-  const frames: Keyframe[] = []
-  for (let i = 0; i <= N; i++) {
-    const t = i / N
-    const u = 1 - t
-    const x = u * u * x0 + 2 * u * t * cx + t * t * x1
-    const y = u * u * y0 + 2 * u * t * cy + t * t * y1
-    // 拋到最高點時大一點（往鏡頭靠近的感覺），落下時縮回來
-    const s = 0.7 + (peak - 0.7) * Math.sin(Math.PI * Math.min(1, t * 1.1)) + (t > 0.9 ? 0.3 * (1 - (1 - t) * 10) : 0)
-    frames.push({ transform: `translate3d(${x - SIZE / 2}px, ${y - SIZE / 2}px, 0) rotate(${spin * t}deg) scale(${s.toFixed(3)})`, opacity: t < 0.08 ? t / 0.08 : 1 })
-  }
+  const dur = Math.max(200, Math.min(380, 140 + dist * 0.28)) * rnd(0.92, 1.08)
+  const spin = (Math.random() < 0.5 ? -1 : 1) * rnd(180, 420)
+  const frames: Keyframe[] = [
+    { transform: `translate3d(${x0 - SIZE / 2}px, ${y0 - SIZE / 2}px, 0) rotate(0deg) scale(.8)`, opacity: 0 },
+    { transform: `translate3d(${x0 + (x1 - x0) * 0.08 - SIZE / 2}px, ${y0 + (y1 - y0) * 0.08 - SIZE / 2}px, 0) rotate(${spin * 0.08}deg) scale(1)`, opacity: 1, offset: 0.08 },
+    { transform: `translate3d(${x1 - SIZE / 2}px, ${y1 - SIZE / 2}px, 0) rotate(${spin}deg) scale(1.1)`, opacity: 1 },
+  ]
   playSound('whoosh')
-  const a = flyer.value!.animate(frames, { duration: dur, easing: 'cubic-bezier(.35,.05,.6,1)', fill: 'forwards' })
+  const a = flyer.value!.animate(frames, { duration: dur, easing: 'cubic-bezier(.3,.1,.7,1)', fill: 'forwards' })
   a.onfinish = () => alive && impact(false)
 })
 
