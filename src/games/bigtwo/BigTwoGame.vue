@@ -365,7 +365,10 @@ function finish() {
     const startN = crazy ? 26 : 13
     const left = (s.scoreHands ?? s.hands).map((h) => h.length)
     const perf = s.winner === ME ? (left.reduce((a, b) => a + b, 0) / 3) / startN : 1 - left[ME] / startN
-    recordResult(props.game.id, difficulty, s.winner === ME ? 'w' : 'l', perf)
+    // 名次（第 2 名也拿點數）：玩到分出名次就照出完的順序，不然照分數
+    const myPts = scores.value[ME].points
+    const place = placeOf(ME) || 1 + scores.value.filter((sc, p) => p !== ME && sc.points > myPts).length
+    recordResult(props.game.id, difficulty, s.winner === ME ? 'w' : 'l', perf, place)
   }
   for (let p = 0; p < 4; p++) moods[p] = p === s.winner ? 'happy' : 'sad'
   // 輸家的牌翻開給你看

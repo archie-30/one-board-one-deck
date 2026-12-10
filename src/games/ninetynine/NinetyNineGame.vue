@@ -274,7 +274,7 @@ function finish() {
     if (w.includes(ME)) stats.ninetynine.wins++
     // 表現：名次越前面越好（第 1 名 1、第 4 名 0）
     const perf = (4 - rk.value[ME]) / 3
-    recordResult('ninetynine', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf)
+    recordResult('ninetynine', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, rk.value[ME])
   }
   playSound(w.includes(ME) && !watching ? 'win' : 'lose')
   later(() => (resultOpen.value = true), 900)

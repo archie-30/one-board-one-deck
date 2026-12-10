@@ -28,10 +28,18 @@ const fx = props.flight.from
 const tx = props.flight.to
 const x0 = fx.left + fx.width / 2
 const y0 = fx.top + fx.height / 2
-const x1 = tx.left + tx.width / 2 + rnd(-5, 5)
-const y1 = tx.top + tx.height / 2 + rnd(-5, 5)
 /** 命中區大小（照頭像大小） */
 const hitR = Math.max(24, Math.min(tx.width, tx.height) / 2)
+// 每次打中的地方都不一樣（v1.1.0 使用者要的：不要每次同一點、同樣的路徑爆開）
+const x1 = tx.left + tx.width / 2 + rnd(-0.45, 0.45) * hitR
+const y1 = tx.top + tx.height / 2 + rnd(-0.4, 0.4) * hitR
+/** 飛過來的方向（汁液多半順著往前噴） */
+const dirAng = Math.atan2(y1 - y0, x1 - x0)
+/** 這一次整體轉一個隨機角度、噴的力道也不一樣 */
+const turn = rnd(0, Math.PI * 2)
+const force = rnd(0.75, 1.3)
+/** 數量也隨機一點 */
+const many = (n: number) => Math.max(2, Math.round(n * rnd(0.7, 1.35)))
 
 /** 汁液的顏色 */
 const JUICE: Record<string, string> = {
@@ -83,14 +91,16 @@ function particle(html: string, cls: string, frames: Keyframe[], opts: KeyframeA
 const at = (x: number, y: number, extra = '') => `translate3d(${x}px, ${y}px, 0) ${extra}`
 
 /** 噴出去的小粒子：往外飛、受重力往下、變小淡掉 */
-function spray(n: number, colors: string[], dist: [number, number], size: [number, number], shape: 'dot' | 'rect' = 'dot', still = false) {
+function spray(count: number, colors: string[], dist: [number, number], size: [number, number], shape: 'dot' | 'rect' = 'dot', still = false) {
+  const n = still ? count : many(count)
   for (let i = 0; i < n; i++) {
-    const ang = (i / n) * Math.PI * 2 + rnd(-0.35, 0.35)
-    const d = rnd(dist[0], dist[1])
+    // 一半左右順著飛來的方向往前噴（扇形、寬度隨機），其他往四周亂噴
+    const ang = Math.random() < 0.55 ? dirAng + rnd(-1.4, 1.4) : turn + (i / n) * Math.PI * 2 + rnd(-0.9, 0.9)
+    const d = rnd(dist[0], dist[1]) * force * rnd(0.7, 1.15)
     const s = rnd(size[0], size[1])
     const dx = Math.cos(ang) * d
     const dy = Math.sin(ang) * d
-    const g = rnd(18, 42)
+    const g = rnd(10, 60)
     const rot = rnd(-360, 360)
     const c = colors[i % colors.length]
     const html = shape === 'dot' ? `<i style="background:${c};border-radius:50%"></i>` : `<i style="background:${c};border-radius:1px"></i>`
@@ -108,7 +118,7 @@ function spray(n: number, colors: string[], dist: [number, number], size: [numbe
         { transform: at(ox + dx * 0.75, oy + dy * 0.75 - 6, `rotate(${rot * 0.6}deg) scale(1)`), opacity: 1, offset: 0.45 },
         { transform: at(ox + dx, oy + dy + g, `rotate(${rot}deg) scale(.4)`), opacity: 0 },
       ],
-      { duration: rnd(480, 760), easing: 'cubic-bezier(.2,.7,.4,1)', delay: rnd(0, 40) },
+      { duration: rnd(420, 860), easing: 'cubic-bezier(.2,.7,.4,1)', delay: rnd(0, 70) },
       s,
     )
   }
@@ -176,19 +186,22 @@ function impact(still: boolean) {
     case 'splat':
     case 'golden': {
       const c = JUICE[item.id] ?? 'var(--color-red)'
-      const w = hitR * 1.35
-      // 污漬：先壓扁擴散，停 2 秒，再淡掉
+      const w = hitR * rnd(1.1, 1.6)
+      // 污漬（每次轉不同角度、壓扁的方向不同）：先壓扁擴散，停 2 秒，再淡掉
+      const rot = `rotate(${rnd(0, 360)}deg)`
+      const sx = rnd(0.85, 1.2)
+      const sy = rnd(0.75, 1.05)
       particle(
         svgSplat(c),
         'stain',
         still
           ? [{ opacity: 0.9, transform: at(x1 - w / 2, y1 - w / 2) }, { opacity: 0.9, transform: at(x1 - w / 2, y1 - w / 2), offset: 0.8 }, { opacity: 0, transform: at(x1 - w / 2, y1 - w / 2) }]
           : [
-              { transform: at(x1 - w / 2, y1 - w / 2, 'scale(.2, .1)'), opacity: 1 },
-              { transform: at(x1 - w / 2, y1 - w / 2, 'scale(1.25, .8)'), opacity: 1, offset: 0.06 },
-              { transform: at(x1 - w / 2, y1 - w / 2, 'scale(.95, 1.05)'), opacity: 0.92, offset: 0.12 },
-              { transform: at(x1 - w / 2, y1 - w / 2 + 3, 'scale(1)'), opacity: 0.85, offset: 0.82 },
-              { transform: at(x1 - w / 2, y1 - w / 2 + 6, 'scale(1)'), opacity: 0 },
+              { transform: at(x1 - w / 2, y1 - w / 2, `${rot} scale(.2, .1)`), opacity: 1 },
+              { transform: at(x1 - w / 2, y1 - w / 2, `${rot} scale(${sx * 1.25}, ${sy * 0.8})`), opacity: 1, offset: 0.06 },
+              { transform: at(x1 - w / 2, y1 - w / 2, `${rot} scale(${sx * 0.95}, ${sy * 1.05})`), opacity: 0.92, offset: 0.12 },
+              { transform: at(x1 - w / 2, y1 - w / 2 + 3, `${rot} scale(${sx}, ${sy})`), opacity: 0.85, offset: 0.82 },
+              { transform: at(x1 - w / 2, y1 - w / 2 + rnd(4, 12), `${rot} scale(${sx}, ${sy})`), opacity: 0 },
             ],
         { duration: 2600, easing: 'ease-out' },
         w,
@@ -202,14 +215,14 @@ function impact(still: boolean) {
       break
     }
     case 'hearts':
-      floatUp(6, SVG_HEART, still)
+      floatUp(still ? 6 : many(6), SVG_HEART, still)
       life = 2100
       break
     case 'stars':
-      for (let i = 0; i < 8; i++) {
-        const s = rnd(12, 18)
-        const ang = (i / 8) * Math.PI * 2 + rnd(-0.3, 0.3)
-        const d = rnd(hitR * 1.1, hitR * 2)
+      for (let i = 0, n = many(8); i < n; i++) {
+        const s = rnd(10, 20)
+        const ang = turn + (i / n) * Math.PI * 2 + rnd(-0.6, 0.6)
+        const d = rnd(hitR * 0.9, hitR * 2.3) * force
         const ox = x1 - s / 2
         const oy = y1 - s / 2
         particle(
@@ -228,8 +241,8 @@ function impact(still: boolean) {
       }
       break
     case 'petals':
-      for (let i = 0; i < 12; i++) {
-        const s = rnd(9, 14)
+      for (let i = 0, n = many(12); i < n; i++) {
+        const s = rnd(8, 15)
         const ox = x1 - s / 2 + rnd(-hitR * 1.3, hitR * 1.3)
         const oy = y1 - s / 2 - hitR * rnd(0.8, 1.6)
         const c = PARTY[i % 3]
@@ -270,9 +283,9 @@ function impact(still: boolean) {
   later(() => landed(props.flight.key), life)
 }
 function sparkle(i: number, still: boolean) {
-  const s = rnd(12, 20)
-  const ox = x1 - s / 2 + rnd(-hitR * 1.3, hitR * 1.3)
-  const oy = y1 - s / 2 + rnd(-hitR * 1.3, hitR)
+  const s = rnd(10, 22)
+  const ox = x1 - s / 2 + rnd(-hitR * 1.5, hitR * 1.5)
+  const oy = y1 - s / 2 + rnd(-hitR * 1.5, hitR * 1.1)
   particle(
     svgSpark(i % 2 ? 'var(--color-yellow)' : 'var(--color-card)'),
     'spark',

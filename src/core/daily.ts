@@ -33,11 +33,19 @@ export function dailyPoints(level: string): number {
   return 2
 }
 
-/** 每局結束時叫（recordResult）；這一場剛好完成今天的任務就回傳 true（要給獎勵） */
-export function dailyResult(result: 'w' | 'l' | 'd', level = 'mid'): boolean {
-  refreshDaily()
+/** 這一局拿幾點（每日任務、轉蛋共用；v1.1.0 使用者要的）：贏（或撲克牌第 1 名，含並列）拿這個難度的點數，
+ *  撲克牌第 2 名拿少 1 點，其他 0 */
+export function resultPoints(result: 'w' | 'l' | 'd', level = 'mid', place?: number): number {
   const pts = dailyPoints(level)
-  if (result !== 'w' || !pts || daily.wins >= DAILY_GOAL) return false
+  if (result === 'w' || place === 1) return pts
+  if (place === 2) return Math.max(0, pts - 1)
+  return 0
+}
+
+/** 每局結束時叫（recordResult）；pts＝這一局拿幾點（resultPoints）。這一場剛好完成今天的任務就回傳 true（要給獎勵） */
+export function dailyResult(pts: number): boolean {
+  refreshDaily()
+  if (!pts || daily.wins >= DAILY_GOAL) return false
   daily.wins = Math.min(DAILY_GOAL, daily.wins + pts)
   writeSave('daily', { ...daily })
   return daily.wins === DAILY_GOAL
