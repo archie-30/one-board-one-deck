@@ -9,6 +9,7 @@ import { clearAllResume } from '@/core/resume'
 import { buzz, canVibrate } from '@/core/haptics'
 import { isApp } from '@/core/native'
 import { LANGS, lang, setLang } from '@/core/lang'
+import { go } from '@/core/nav'
 import { S } from '@/data/strings'
 import { VERSION } from '@/data/version'
 import Btn from '@/ui/Btn.vue'
@@ -16,7 +17,8 @@ import Dialog from '@/ui/Dialog.vue'
 import Switch from '@/ui/Switch.vue'
 import Tabs from '@/ui/Tabs.vue'
 
-const props = defineProps<{ open: boolean }>()
+/** names：放「幫電腦取名字」（只有主畫面打開時；對局中打開不放，免得離開對局） */
+const props = defineProps<{ open: boolean; names?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const T = S.appSettings
 
@@ -51,6 +53,11 @@ async function resetAndRestart() {
 function close() {
   confirmReset.value = false
   emit('close')
+}
+/** 幫電腦取名字（v1.1.0 從主畫面左下移過來）：關掉設定、換到那一頁 */
+function openNames() {
+  close()
+  go({ name: 'names' })
 }
 // 網頁版按 Esc：關掉設定（格式化的最後確認開著時先關那個）
 function onKey(e: KeyboardEvent) {
@@ -162,7 +169,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       </div>
       <!-- 最下面一排：左邊返回，右邊版本號、隱私權政策（固定在畫面底下，不跟著捲） -->
       <footer class="foot rise" style="--i: 4">
-        <Btn icon="back" size="sm" data-back @click="close">{{ S.common.back }}</Btn>
+        <div class="fl">
+          <Btn icon="back" size="sm" data-back @click="close">{{ S.common.back }}</Btn>
+          <Btn v-if="names" icon="badge" size="sm" @click="openNames">{{ S.names.open }}</Btn>
+        </div>
         <p class="meta">
           <span>{{ T.version }} {{ VERSION.number }}</span>
           <a class="underline underline-offset-[0.2em]" href="./privacy.html" target="_blank" rel="noopener">{{ T.privacy }}</a>
@@ -182,6 +192,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 </template>
 
 <style scoped>
+.fl {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
 /* 整個畫面：蓋在所有東西上面（暫停選單也是），內縮跟 #app 一樣避開鏡頭 */
 .sp {
   position: fixed;

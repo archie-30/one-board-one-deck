@@ -1,8 +1,9 @@
 // 丟道具的狀態與存檔（obod.toss.v1）：上次選的道具、4 格排法、「長按頭像有更多」提示看過沒。
 // 飛行與命中動畫由 App 層的 ui/toss/TossLayer.vue 畫（這裡只排進佇列）。
 import { reactive, watch } from 'vue'
-import { DEFAULT_TOSS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
-import { fillSlots, unlockedAt } from './tossLogic'
+import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
+import { fillSlots } from './tossLogic'
+import { ownedToss } from './gacha'
 import { levelOf, myLook, profile } from './profile'
 import type { Opponent } from './opponents'
 import type { Look } from '@/ui/art/look'
@@ -22,8 +23,8 @@ interface TossSave {
 export const tossSave = reactive(loadSave<TossSave>('toss', { last: DEFAULT_TOSS, slots: [], hinted: false }))
 watch(tossSave, (v) => writeSave('toss', v), { deep: true })
 
-/** 目前解鎖的道具 */
-export const unlockedToss = () => unlockedAt(levelOf(profile.xp))
+/** 目前有的道具（一開始的 3 個＋轉蛋抽到的） */
+export const unlockedToss = () => TOSS_ITEMS.filter((t) => ownedToss().includes(t.id)).map((t) => t.id)
 
 /** 4 格道具（順便把新解鎖的補進空格、沒解鎖的清掉，存起來） */
 export function tossSlots(): (string | null)[] {

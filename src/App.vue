@@ -8,6 +8,7 @@ import { getGame } from '@/games/registry'
 import CategoryScreen from '@/screens/CategoryScreen.vue'
 import GameSettingsScreen from '@/screens/GameSettingsScreen.vue'
 import NamesScreen from '@/screens/NamesScreen.vue'
+import GachaScreen from '@/screens/GachaScreen.vue'
 import PlayScreen from '@/screens/PlayScreen.vue'
 import ProfileScreen from '@/screens/ProfileScreen.vue'
 import RoomScreen from '@/screens/RoomScreen.vue'
@@ -48,6 +49,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <Transition :css="false" mode="out-in" @leave="pageLeave">
         <TitleScreen v-if="route.name === 'title'" :key="`${routeKey}-${welcomeDone}`" />
         <NamesScreen v-else-if="route.name === 'names'" :key="routeKey" />
+        <GachaScreen v-else-if="route.name === 'gacha'" :key="routeKey" />
         <ProfileScreen v-else-if="route.name === 'profile'" :key="routeKey" />
         <RoomScreen v-else-if="route.name === 'room'" :key="routeKey" />
         <CategoryScreen v-else-if="route.name === 'category'" :key="routeKey" :category="route.category" />

@@ -10,7 +10,8 @@ import { NAME_MAX_WIDTH } from '@/data/namePool'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
 import { S } from '@/data/strings'
 import { GAMES } from '@/games/registry'
-import { TOSS_ITEMS, TOSS_SLOTS } from '@/data/tossItems'
+import { TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
+import { hasToss } from '@/core/gacha'
 import { tossSave, tossSlots } from '@/core/toss'
 import TossIcon from '@/ui/toss/TossIcon.vue'
 import Avatar from '@/ui/art/Avatar.vue'
@@ -122,10 +123,10 @@ function pickSlotBox(i: number) {
   playSound('tap')
   slotSel.value = i
 }
-function pickToss(id: string, level: number) {
+function pickToss(id: string) {
   playSound('tap')
-  const got = level <= lv.value
-  info.value = { key: `x${id}`, name: T.tossName(S.toss.items[id] ?? id), how: level > 1 ? T.partHow(level) : T.startHave, got }
+  const got = hasToss(id)
+  info.value = { key: `x${id}`, name: T.tossName(S.toss.items[id] ?? id), how: tossItem(id)?.free ? T.startHave : T.tossHow, got }
   if (!got) return
   const i = slotSel.value
   const j = draft.toss.indexOf(id)
@@ -261,12 +262,12 @@ const totals = computed(() => {
                     v-for="it in TOSS_ITEMS.filter((t) => t.kind === k)"
                     :key="it.id"
                     class="opt"
-                    :class="{ on: draft.toss.includes(it.id), locked: it.level > lv, sel: info?.key === `x${it.id}` }"
+                    :class="{ on: draft.toss.includes(it.id), locked: !hasToss(it.id), sel: info?.key === `x${it.id}` }"
                     :aria-label="S.toss.items[it.id]"
-                    @click="pickToss(it.id, it.level)"
+                    @click="pickToss(it.id)"
                   >
                     <span class="oav"><TossIcon :id="it.id" /></span>
-                    <span class="t-label on-name"><Icon v-if="it.level > lv" name="lock" class="lk" />{{ it.level > lv ? T.partLocked(it.level) : S.toss.items[it.id] }}</span>
+                    <span class="t-label on-name"><Icon v-if="!hasToss(it.id)" name="lock" class="lk" />{{ hasToss(it.id) ? S.toss.items[it.id] : T.tossLocked }}</span>
                   </button>
                 </div>
               </div>

@@ -3,6 +3,7 @@ import { reactive, watch } from 'vue'
 import type { Difficulty } from '@/engine/common/types'
 import { gainXp, resetProfile } from './profile'
 import { dailyXp, dailyResult, resetDaily } from './daily'
+import { gachaResult, resetGacha } from './gacha'
 import { loadSave, storageKey, writeSave } from './storage'
 
 export interface GamePrefs {
@@ -192,6 +193,8 @@ export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 
   stats.recent[key] = ((stats.recent[key] ?? '') + result).slice(-RECENT_MAX)
   // 這一場剛好完成每日任務（中等以上贏 2 場或挑戰贏 1 場，難度照 level）：經驗多給 dailyXp()（平日 100、週六日 150；跟這局的經驗一起跳）
   const daily = dailyResult(result, level)
+  // 轉蛋點數：贏了照難度加（跟每日任務一樣的算法）
+  gachaResult(result, level)
   gainXp(gameId, level, result, perf, daily ? dailyXp() : 0)
 }
 /** 某個玩法某個難度最近幾場的勝負和 */
@@ -206,6 +209,7 @@ export function resetStats() {
   Object.assign(stats, structuredClone(STATS_DEFAULT))
   resetProfile()
   resetDaily()
+  resetGacha()
 }
 
 watch(settings, (v) => writeSave('settings', v), { deep: true })
