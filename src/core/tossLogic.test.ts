@@ -75,8 +75,10 @@ describe('道具解鎖等級', () => {
     const bad = [...TOSS_ITEMS, { id: 'x', kind: 'fruit' as const, level: 5, fx: 'splat' as const, mood: 'shock' as const }, { id: 'y', kind: 'fruit' as const, level: 13, fx: 'splat' as const, mood: 'shock' as const }]
     expect(levelProblems(bad, taken).length).toBe(2)
   })
-  it('約 16 個、開局 2～3 個（有番茄）、99 級是金番茄', () => {
-    expect(TOSS_ITEMS.length).toBe(16)
+  it('水果、友善各 15 個，都在 100 級以內解鎖；開局 2～3 個（有番茄）、99 級是金番茄', () => {
+    expect(TOSS_ITEMS.filter((t) => t.kind === 'fruit').length).toBe(15)
+    expect(TOSS_ITEMS.filter((t) => t.kind === 'friendly').length).toBe(15)
+    expect(Math.max(...TOSS_ITEMS.map((t) => t.level))).toBeLessThanOrEqual(100)
     const free = unlockedAt(1)
     expect(free.length).toBeGreaterThanOrEqual(2)
     expect(free.length).toBeLessThanOrEqual(3)
@@ -86,7 +88,7 @@ describe('道具解鎖等級', () => {
   })
 })
 
-describe('5 格道具', () => {
+describe('快捷格道具', () => {
   it('空格補上新解鎖的，原本排好的不動', () => {
     expect(fillSlots([null, null, null, null, null], ['tomato', 'heart'], 5)).toEqual(['tomato', 'heart', null, null, null])
     expect(fillSlots(['heart', null, 'tomato', null, null], ['tomato', 'heart', 'star', 'banana'], 5)).toEqual(['heart', 'star', 'tomato', 'banana', null])

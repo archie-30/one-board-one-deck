@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { lastGain, levelOf, levelProgress, levelStart, myLook, unlockQueue, xpNeed, type Part, type Unlock } from '@/core/profile'
+import { MAX_LEVEL } from '@/data/profile'
 import { S } from '@/data/strings'
 import Avatar from './art/Avatar.vue'
 import type { Look } from './art/look'
@@ -61,7 +62,7 @@ function tween(a: number, b: number, ms: number, done: () => void) {
     const v = a + (b - a) * e
     shown.value = v
     const lv = levelOf(a)
-    fill.value = Math.min(1, (v - levelStart(lv)) / xpNeed(lv))
+    fill.value = lv >= MAX_LEVEL ? 1 : Math.min(1, (v - levelStart(lv)) / xpNeed(lv))
     if (k < 1) raf = requestAnimationFrame(step)
     else done()
   }
@@ -71,6 +72,8 @@ function tween(a: number, b: number, ms: number, done: () => void) {
 /** 一段一段加：先加到這一級滿，升級，再接著加 */
 function run(from: number, to: number) {
   const lv = levelOf(from)
+  // 滿級：數字照樣往上跳，經驗條停在滿格、不再升級
+  if (lv >= MAX_LEVEL) return tween(from, to, 900, afterBar)
   const lvEnd = levelStart(lv + 1)
   const stop = Math.min(to, lvEnd)
   // 加得多走久一點，但不拖

@@ -11,7 +11,7 @@ describe('個人資料：經驗值與稱號', () => {
     expect(levelOf(profile.xp)).toBe(1)
   })
 
-  it('分段升級：Lv 19 以前每級 200、Lv 20～49 每級 250、Lv 50 以上 300，100 級之後照樣升', () => {
+  it('分段升級：Lv 19 以前每級 200、Lv 20～49 每級 250、Lv 50 以上 300，最多 100 級', () => {
     expect(levelOf(199)).toBe(1)
     expect(levelOf(200)).toBe(2)
     expect(levelStart(20)).toBe(3800)
@@ -23,8 +23,9 @@ describe('個人資料：經驗值與稱號', () => {
     expect(levelOf(11300)).toBe(50)
     expect(levelProgress(11300 + 299)).toEqual({ into: 299, need: 300 })
     expect(levelOf(levelStart(100))).toBe(100)
-    expect(levelOf(levelStart(151) + 1)).toBe(151)
-    for (let lv = 1; lv < 120; lv++) expect(levelOf(levelStart(lv))).toBe(lv)
+    expect(levelOf(levelStart(151) + 1)).toBe(100)
+    expect(levelProgress(levelStart(100) + 50)).toEqual({ into: 300, need: 300 })
+    for (let lv = 1; lv <= 100; lv++) expect(levelOf(levelStart(lv))).toBe(lv)
   })
 
   it('贏 > 和 > 輸；輸得越接近拿越多；一局不超過上限', () => {

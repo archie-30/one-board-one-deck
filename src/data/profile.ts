@@ -11,8 +11,9 @@ export const XP_TIERS: { below: number; per: number }[] = [
 ]
 /** 舊存檔每級的經驗（照存檔的 xpv）：沒有 xpv＝200、xpv 2＝300；換算時保留等級和這一級的進度 */
 export const XP_PER_LEVEL_BY_VERSION: Record<number, number> = { 0: 200, 2: 300 }
-/** 等級先做到 100 級；超過 100 之後照樣每 300 經驗升一級，沒有上限 */
-export const LEVEL_CAP_SHOWN = 100
+/** 等級上限 100（v0.59.4 使用者要的）：到 100 級之後經驗照樣累計，但不再升級、經驗條停在滿格 */
+export const MAX_LEVEL = 100
+export const LEVEL_CAP_SHOWN = MAX_LEVEL
 /** 一局最多拿多少經驗 */
 export const XP_GAME_CAP = 50
 /** 每日任務：每天要拿幾分（贏一場：低／簡單 1 分、中以上 2 分、挑戰 3 分）、完成時多給多少經驗 */
@@ -88,7 +89,6 @@ export const TITLES: { id: string; rule: TitleRule }[] = [
   { id: 'lv66', rule: { kind: 'level', n: 66 } },
   { id: 'lv88', rule: { kind: 'level', n: 88 } },
   { id: 'lv100', rule: { kind: 'level', n: 100 } },
-  { id: 'lv250', rule: { kind: 'level', n: 250 } },
   // 每個玩法 3 個稱號（暗棋、兩種跳棋、步步為營、點格棋、九九、蜘蛛接龍、新接龍是後來加的：有自己的稱號，但「十項全能」還是原本那十種）
   ...[...ALL_GAMES, 'banqi', 'checkers', 'starcheckers', 'quoridor', 'dots', 'ninetynine', 'spider', 'freecell', 'bluff', 'pyramid', 'hex', 'morris', 'pegs', 'abalone', 'shogi', 'connect4'].flatMap((game) => [
     { id: `${game}A`, rule: { kind: 'wins', game, n: 5 } as TitleRule },

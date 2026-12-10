@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 個人資料頁（獨立一頁，不是彈窗）：左邊是頭像、名字、裝備的稱號、等級與經驗，最下面一格說明（點了稱號或頭像零件就換成它怎麼解鎖）；
-// 右邊分頁看稱號、換頭像、看戰績。改的東西先放在草稿，按左下「儲存」才生效；
+// 右邊分頁看稱號、換頭像、排丟道具的 4 格快捷、看戰績。改的東西先放在草稿，按左下「儲存」才生效；
 // 沒儲存就返回，會問「儲存／再看看／不儲存並返回」。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { playSound } from '@/core/audio'
@@ -10,6 +10,9 @@ import { NAME_MAX_WIDTH } from '@/data/namePool'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
 import { S } from '@/data/strings'
 import { GAMES } from '@/games/registry'
+import { TOSS_ITEMS, TOSS_SLOTS } from '@/data/tossItems'
+import { tossSave, tossSlots } from '@/core/toss'
+import TossIcon from '@/ui/toss/TossIcon.vue'
 import Avatar from '@/ui/art/Avatar.vue'
 import Icon from '@/ui/art/Icon.vue'
 import type { Look } from '@/ui/art/look'
@@ -23,15 +26,24 @@ const lv = computed(() => levelOf(profile.xp))
 const prog = computed(() => levelProgress(profile.xp))
 
 // ── 草稿：按「儲存」才寫回 ──
-const draft = reactive({ name: profile.name, equipped: profile.equipped.slice(), look: safeLook(profile.look) })
+const draft = reactive({ name: profile.name, equipped: profile.equipped.slice(), look: safeLook(profile.look), toss: tossSlots().slice() })
 const dirty = computed(
-  () => tidyName(draft.name) !== profile.name || draft.equipped.join() !== profile.equipped.join() || JSON.stringify(draft.look) !== JSON.stringify(safeLook(profile.look)),
+  () =>
+    tidyName(draft.name) !== profile.name ||
+    draft.equipped.join() !== profile.equipped.join() ||
+    JSON.stringify(draft.look) !== JSON.stringify(safeLook(profile.look)) ||
+    draft.toss.join() !== tossSlots().join(),
 )
+/** 寫回（個人資料＋丟道具的 4 格） */
+function commit() {
+  saveProfile(draft)
+  tossSave.slots = draft.toss.slice()
+}
 const savedFlash = ref(false)
 let flashTimer = 0
 function save() {
   if (!dirty.value) return
-  saveProfile(draft)
+  commit()
   draft.name = profile.name
   playSound('correct')
   savedFlash.value = true
@@ -53,7 +65,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(flashTimer)
 })
 function leaveSave() {
-  saveProfile(draft)
+  commit()
   leaveOpen.value = false
   back(true)
 }
@@ -63,8 +75,8 @@ function leaveDiscard() {
 }
 
 // ── 分頁 ──
-const tab = ref<'titles' | 'avatar' | 'record'>('titles')
-const tabs = (['titles', 'avatar', 'record'] as const).map((value) => ({ value, label: T.tabs[value] }))
+const tab = ref<'titles' | 'avatar' | 'toss' | 'record'>('titles')
+const tabs = (['titles', 'avatar', 'toss', 'record'] as const).map((value) => ({ value, label: T.tabs[value] }))
 function switchTab(v: string) {
   tab.value = v as typeof tab.value
   info.value = null
@@ -102,6 +114,25 @@ function pickPart(part: Part, value: string, level: number, name: string) {
   const got = level <= lv.value
   info.value = { key: `p${part}${value}`, name: T.partName(T.parts[part], name), how: level > 1 ? T.partHow(level) : T.startHave, got }
   if (got) draft.look = withPart(part, value)
+}
+
+// ── 丟道具的 4 格快捷：點上面一格選起來，再點下面的道具換上（已經在別格就對調），換完自動跳到下一格 ──
+const slotSel = ref(0)
+function pickSlotBox(i: number) {
+  playSound('tap')
+  slotSel.value = i
+}
+function pickToss(id: string, level: number) {
+  playSound('tap')
+  const got = level <= lv.value
+  info.value = { key: `x${id}`, name: T.tossName(S.toss.items[id] ?? id), how: level > 1 ? T.partHow(level) : T.startHave, got }
+  if (!got) return
+  const i = slotSel.value
+  const j = draft.toss.indexOf(id)
+  if (j === i) return
+  if (j >= 0) draft.toss[j] = draft.toss[i]
+  draft.toss[i] = id
+  slotSel.value = (i + 1) % TOSS_SLOTS
 }
 
 const totals = computed(() => {
@@ -143,7 +174,7 @@ const totals = computed(() => {
         </div>
         <div class="xp">
           <span class="bar"><span :style="{ width: `${(prog.into / prog.need) * 100}%` }" /></span>
-          <span class="t-label nxt">{{ T.xpNext(prog.need - prog.into, lv + 1) }}</span>
+          <span class="t-label nxt">{{ lv >= LEVEL_CAP_SHOWN ? T.xpMax : T.xpNext(prog.need - prog.into, lv + 1) }}</span>
           <span class="t-label tot">{{ T.xpTotal(profile.xp) }}</span>
         </div>
         <!-- 說明格：經驗怎麼算 ↔ 點到的稱號／零件怎麼解鎖 -->
@@ -207,6 +238,35 @@ const totals = computed(() => {
                   >
                     <span class="oav"><Avatar :look="withPart(p.part, o.value)" /></span>
                     <span class="t-label on-name"><Icon v-if="o.level > lv" name="lock" class="lk" />{{ o.level > lv ? T.partLocked(o.level) : p.names[o.value] }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <!-- 丟道具：長按頭像的 4 格快捷 -->
+            <div v-else-if="tab === 'toss'" key="toss" class="tossp">
+              <p class="hint">{{ T.tossHint }}</p>
+              <div class="qslots">
+                <button v-for="(id, i) in draft.toss" :key="i" class="qs" :class="{ on: slotSel === i }" :aria-label="id ? S.toss.items[id] : T.tossSlot(i + 1)" @click="pickSlotBox(i)">
+                  <span class="t-slab qn">{{ T.tossSlot(i + 1) }}</span>
+                  <Transition name="swap" mode="out-in">
+                    <span :key="id ?? 'none'" class="qi"><TossIcon v-if="id" :id="id" /></span>
+                  </Transition>
+                  <span class="t-label on-name">{{ id ? S.toss.items[id] : '' }}</span>
+                </button>
+              </div>
+              <div v-for="k in (['fruit', 'friendly'] as const)" :key="k" class="prow">
+                <span class="t-label pl">{{ T.tossKind[k] }}</span>
+                <div class="opts">
+                  <button
+                    v-for="it in TOSS_ITEMS.filter((t) => t.kind === k)"
+                    :key="it.id"
+                    class="opt"
+                    :class="{ on: draft.toss.includes(it.id), locked: it.level > lv, sel: info?.key === `x${it.id}` }"
+                    :aria-label="S.toss.items[it.id]"
+                    @click="pickToss(it.id, it.level)"
+                  >
+                    <span class="oav"><TossIcon :id="it.id" /></span>
+                    <span class="t-label on-name"><Icon v-if="it.level > lv" name="lock" class="lk" />{{ it.level > lv ? T.partLocked(it.level) : S.toss.items[it.id] }}</span>
                   </button>
                 </div>
               </div>
@@ -654,6 +714,57 @@ const totals = computed(() => {
   font-size: 0.54rem;
   letter-spacing: 0.04em;
   white-space: nowrap;
+}
+.tossp .pl {
+  width: 3.6rem;
+}
+.qslots {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.2rem 0 0.9rem;
+}
+.qs {
+  position: relative;
+  display: flex;
+  width: 4.4rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  border: 0.13rem solid var(--color-ink);
+  background: var(--color-card);
+  box-shadow: 0.16rem 0.16rem 0 var(--color-ink);
+  padding: 0.45rem 0.2rem 0.3rem;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 160ms ease;
+}
+.qs.on {
+  border-color: var(--color-red);
+  box-shadow: 0.16rem 0.16rem 0 var(--color-red);
+  transform: translateY(-0.12rem);
+}
+.qs:active {
+  transform: translate(0.12rem, 0.12rem);
+  box-shadow: 0.04rem 0.04rem 0 var(--color-ink);
+}
+.qn {
+  position: absolute;
+  left: 0.25rem;
+  top: 0.1rem;
+  font-size: 0.7rem;
+  color: var(--color-ink-3);
+}
+.qs.on .qn {
+  color: var(--color-red);
+}
+.qi {
+  display: block;
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.opt.sel {
+  background: var(--color-card);
 }
 .sum {
   display: flex;
