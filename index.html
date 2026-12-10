@@ -9,6 +9,18 @@
       try { var st = JSON.parse(localStorage.getItem('obod.settings.v1') || 'null'); if (false && st && st.theme === 'dark') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').setAttribute('content', '#191816') } } catch (e) {}
       // 語言：英文時把「請轉成橫向」換成英文、html 的 lang 換掉（core/lang.ts 照同一份存檔）
       try { var lg = JSON.parse(localStorage.getItem('obod.lang.v1') || 'null'); if (lg && lg.lang === 'en') { document.documentElement.lang = 'en'; document.documentElement.classList.add('en') } } catch (e) {}
+      // 網站剛更新時，瀏覽器可能還留著舊的這一頁，裡面要的遊戲檔已經被新版換掉 → 一直卡在載入畫面。
+      // 遊戲檔（script／css）載入失敗就跳過快取重新載入一次（15 秒內最多一次，跟 core/staleReload.ts 同一個記號）
+      window.addEventListener('error', function (e) {
+        var t = e.target
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return
+        try {
+          var last = Number(sessionStorage.getItem('obod.reloadedAt') || 0)
+          if (Date.now() - last < 15000) return
+          sessionStorage.setItem('obod.reloadedAt', String(Date.now()))
+        } catch (err) {}
+        location.replace(location.pathname + '?r=' + Date.now())
+      }, true)
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>One Board One Deck</title>
