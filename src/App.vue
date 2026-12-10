@@ -16,6 +16,7 @@ import TitleScreen from '@/screens/TitleScreen.vue'
 import LaunchOverlay from '@/ui/LaunchOverlay.vue'
 import RoomCountdown from '@/ui/RoomCountdown.vue'
 import UnlockDialog from '@/ui/UnlockDialog.vue'
+import TossLayer from '@/ui/toss/TossLayer.vue'
 import NewsDialog from '@/ui/NewsDialog.vue'
 import UpdateDialog from '@/ui/UpdateDialog.vue'
 import WelcomeScreen from '@/ui/WelcomeScreen.vue'
@@ -62,6 +63,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         />
         <PlayScreen v-else :key="routeKey" :game-id="route.gameId" />
     </Transition>
+    <TossLayer />
     <UnlockDialog />
     <UpdateDialog />
     <NewsDialog />

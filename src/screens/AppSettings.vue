@@ -139,6 +139,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </div>
           <div class="row rise" style="--i: 7">
             <div>
+              <p class="t-black lb">{{ T.noToss }}</p>
+              <p class="help">{{ T.noTossHelp }}</p>
+            </div>
+            <Switch :on="!!settings.noToss" :label="T.noToss" @change="(v) => (settings.noToss = v)" />
+          </div>
+          <div class="row rise" style="--i: 7">
+            <div>
               <p class="t-black lb">{{ T.autoPause }}</p>
               <p class="help">{{ T.autoPauseHelp }}</p>
             </div>
