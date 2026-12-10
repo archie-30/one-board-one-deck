@@ -344,7 +344,8 @@ function finish() {
     const top = Math.max(...pts)
     const second = Math.max(...pts.filter((_, p) => p !== ME))
     const perf = w.includes(ME) ? (pts[ME] - second) / 60 : top > 0 ? pts[ME] / top : 0.5
-    recordResult('redpoint', 'all', !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf)
+    const place = 1 + pts.filter((x) => x > pts[ME]).length
+    recordResult('redpoint', 'all', !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
     stats.redpoint.best = Math.max(stats.redpoint.best, scores.value[ME].points)
   }
   void countUp().then((ok) => {

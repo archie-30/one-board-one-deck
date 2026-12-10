@@ -235,7 +235,9 @@ function finish() {
     const pen = pens.value
     const others = pen.filter((_, p) => p !== ME)
     const perf = w.includes(ME) ? (Math.min(...others) - pen[ME]) / 40 : 1 - (pen[ME] - Math.min(...pen)) / 60
-    recordResult('sevens', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf)
+    // 名次：罰分比我少的人數＋1（並列算同名次）
+    const place = 1 + pen.filter((x) => x < pen[ME]).length
+    recordResult('sevens', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
   }
   playSound(w.includes(ME) && !watching ? 'win' : 'lose')
   later(() => (resultOpen.value = true), 900)

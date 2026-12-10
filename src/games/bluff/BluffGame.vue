@@ -400,7 +400,7 @@ function finish() {
     stats.bluff.rounds++
     if (pl[ME] === 1) stats.bluff.wins++
     // 表現：名次越前面越好
-    recordResult('bluff', difficulty, pl[ME] === 1 ? 'w' : 'l', pl[ME] === 1 ? 0.6 : (4 - pl[ME]) / 3)
+    recordResult('bluff', difficulty, pl[ME] === 1 ? 'w' : 'l', pl[ME] === 1 ? 0.6 : (4 - pl[ME]) / 3, pl[ME])
   }
   playSound(pl[ME] === 1 && !watching ? 'win' : 'lose')
   later(() => (resultOpen.value = true), 900)

@@ -73,3 +73,5 @@ export const tossItem = (id: string) => TOSS_ITEMS.find((t) => t.id === id)
 export const GACHA_COST = 5
 export const GACHA_REFUND = 2
 export const GACHA_OWNED_WEIGHT = 0.5
+/** 扭蛋殼的顏色（上半殼） */
+export const GACHA_CAP_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']

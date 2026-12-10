@@ -1,198 +1,282 @@
 <script setup lang="ts">
-// 轉蛋頁（v1.1.0 使用者要的）：左邊扭蛋機，右邊點數、「抽一次」、收集進度；左下返回旁邊「規則」（i）跳視窗。
-// 抽一次的動畫（全部只動 transform、opacity，每一段接著下一段）：
-//   把手轉一圈、裡面的扭蛋晃 → 扭蛋從出口掉下來彈兩下 → 背景淡下來、扭蛋飛到畫面中間放大
-//   → 抖三下 → 上半殼往上飛走、下半殼往下掉、一圈閃光＋光芒、道具彈出來、彩紙噴開 → 名字、新的／重複 → 「收下／再抽一次」
-// 減少動態：直接顯示結果。
+// 轉蛋頁（v1.1.0 使用者要的）：左邊扭蛋機（點數燈在機身上，點機器＝轉把手抽一次）、中間自己的頭像、
+// 右邊長按頭像的 4 格快捷＋30 個道具（點道具：看名字、朝自己的頭像丟一顆試試；有選一格快捷就換上去，不自動跳下一格）。
+// 標題旁小 i ＝規則；右上角是點數。
+// 抽一次是全螢幕動畫（約 4.8 秒），所有零件一開始就排好時間（Web Animations 的 delay），中途不跑 JS、只動 transform／opacity：
+//   機器從頁面上的位置放大到畫面中間 → 5 顆硬幣從點數燈一顆顆跳進投幣口 → 把手轉一圈、玻璃罩裡的扭蛋翻滾、機身抖
+//   → 扭蛋從出口掉出來彈兩下 → 機器往下退場、扭蛋飛到中間放大轉一圈 → 抖三下 → 打開：上半殼飛走、下半殼掉、閃光＋光芒、道具彈出、彩紙
+//   → 名字、新的／重複 →「收下／再抽一次」。減少動態：直接顯示結果。
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { gacha, pull, type PullResult } from '@/core/gacha'
-import { playSound } from '@/core/audio'
+import { gacha, hasToss, pull, type PullResult } from '@/core/gacha'
+import { launchToss, tossSave, tossSlots } from '@/core/toss'
+import { myLook, profile } from '@/core/profile'
+import { playSound, type Sound as SfxName } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
-import { GACHA_COST, TOSS_ITEMS } from '@/data/tossItems'
+import { GACHA_CAP_COLORS, GACHA_COST, TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { S } from '@/data/strings'
+import type { Mood } from '@/ui/art/look'
+import Avatar from '@/ui/art/Avatar.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
+import GachaMachine from '@/ui/GachaMachine.vue'
+import IconBtn from '@/ui/IconBtn.vue'
 import Page from '@/ui/Page.vue'
 import TossIcon from '@/ui/toss/TossIcon.vue'
 
 const T = S.gacha
 const owned = computed(() => TOSS_ITEMS.filter((t) => gacha.owned.includes(t.id)).length)
 const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
-/** 進度條：這一次還差幾點（滿了就全亮） */
+/** 機身上的點數燈：這一次還差幾點（夠抽就全亮） */
 const pips = computed(() => (pulls.value > 0 ? GACHA_COST : gacha.points % GACHA_COST))
 const rulesOpen = ref(false)
 
-// 扭蛋機裡的扭蛋（位置固定，顏色交錯）
-const CAPS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green, #3a8f4a)']
-const balls = [
-  [70, 112, 0, 20], [100, 118, 1, -30], [130, 112, 2, 40], [56, 88, 3, 10], [86, 92, 2, -60],
-  [116, 90, 0, 70], [144, 86, 1, -10], [72, 64, 1, 50], [102, 66, 3, -40], [130, 60, 0, 15],
-].map(([x, y, c, r]) => ({ x, y, c: CAPS[c], r }))
+// ── 4 格快捷＋道具 ──
+tossSlots() // 補齊 4 格、清掉沒有的
+const slotSel = ref<number | null>(null)
+const picked = ref<string | null>(null)
+const pickedName = computed(() => {
+  const id = picked.value
+  if (!id) return ''
+  return hasToss(id) ? S.toss.items[id] : `${S.toss.items[id]}・${T.locked}`
+})
+function pickSlot(i: number) {
+  playSound('tap')
+  slotSel.value = slotSel.value === i ? null : i
+  picked.value = tossSave.slots[i] ?? null
+}
+const meAv = ref<HTMLElement>()
+const react = ref<Mood | null>(null)
+let reactTimer = 0
+function pickItem(id: string, ev: MouseEvent) {
+  picked.value = id
+  if (!hasToss(id)) {
+    playSound('error')
+    const el = ev.currentTarget as HTMLElement
+    if (!reducedMotion()) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 220 })
+    return
+  }
+  // 選了一格快捷就換上去（已經在別格就對調）；換完停在同一格
+  const i = slotSel.value
+  if (i !== null) {
+    const slots = tossSave.slots.slice()
+    const j = slots.indexOf(id)
+    if (j !== i) {
+      if (j >= 0) slots[j] = slots[i]
+      slots[i] = id
+      tossSave.slots = slots
+    }
+  }
+  // 朝自己的頭像丟一顆試試
+  const to = meAv.value?.getBoundingClientRect()
+  if (!to) return
+  const from = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+  launchToss(id, from, to, () => {
+    react.value = tossItem(id)!.mood
+    window.clearTimeout(reactTimer)
+    reactTimer = window.setTimeout(() => (react.value = null), 1800)
+  })
+}
 
-const knob = ref<SVGGElement>()
-const inner = ref<SVGGElement>()
-const drop = ref<HTMLElement>()
-const cap = ref<HTMLElement>()
-const top = ref<HTMLElement>()
-const bot = ref<HTMLElement>()
-const flash = ref<HTMLElement>()
-const rays = ref<HTMLElement>()
-const prize = ref<HTMLElement>()
-const burst = ref<HTMLElement>()
-
-/** 進行中（按鈕鎖住） */
+// ── 抽 ──
+const pageMachine = ref<HTMLElement>()
+const gx = ref<HTMLElement>()
 const busy = ref(false)
-/** 揭曉層：null＝沒開；stage 控制文字、按鈕出現 */
-const show = ref<{ res: PullResult; color: string; stage: 'fly' | 'open' | 'done'; closing: boolean } | null>(null)
-const dropColor = ref(CAPS[0])
-const dropOn = ref(false)
+const show = ref<{ res: PullResult; color: string; stage: 'run' | 'done'; closing: boolean } | null>(null)
+const CONFETTI = 26
+const CF_COLORS = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
 
 let alive = true
 const anims: Animation[] = []
+const timers: number[] = []
 onBeforeUnmount(() => {
   alive = false
   anims.forEach((a) => a.cancel())
+  timers.forEach((t) => window.clearTimeout(t))
+  window.clearTimeout(reactTimer)
 })
-const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
-function run(el: Element | undefined, frames: Keyframe[], opts: KeyframeAnimationOptions) {
-  if (!el) return Promise.resolve()
-  const a = el.animate(frames, { fill: 'forwards', ...opts })
-  anims.push(a)
-  return a.finished.then(() => undefined).catch(() => undefined)
+const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(() => alive && fn(), ms))
+const sfx = (ms: number, name: SfxName) => at(ms, () => playSound(name))
+const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+function run(el: Element | null | undefined, frames: Keyframe[], delay: number, duration: number, easing = 'ease-in-out', fill: FillMode = 'forwards') {
+  if (!el) return
+  anims.push(el.animate(frames, { delay, duration, easing, fill }))
 }
 
 async function doPull() {
-  if (busy.value) return
+  if (busy.value || pulls.value < 1) return
   const res = pull()
   if (!res) return
   busy.value = true
-  const color = CAPS[Math.floor(Math.random() * CAPS.length)]
+  anims.splice(0).forEach((a) => a.cancel())
+  const color = GACHA_CAP_COLORS[Math.floor(Math.random() * GACHA_CAP_COLORS.length)]
+  show.value = { res, color, stage: 'run', closing: false }
+  await nextTick()
+  const root = gx.value
+  if (!alive || !root) return
   if (reducedMotion()) {
-    show.value = { res, color, stage: 'done', closing: false }
-    playSound(res.fresh ? 'win' : 'reveal')
+    show.value.stage = 'done'
     busy.value = false
+    playSound(res.fresh ? 'win' : 'reveal')
     return
   }
-  // 1. 把手轉一圈、扭蛋晃
-  playSound('tick')
-  const spin = run(knob.value, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(380deg)', offset: 0.8 }, { transform: 'rotate(360deg)' }], { duration: 820, easing: 'cubic-bezier(.45,0,.25,1)' })
-  run(inner.value, [
-    { transform: 'translate(0,0) rotate(0deg)' },
-    { transform: 'translate(-3px,2px) rotate(-3deg)' },
-    { transform: 'translate(4px,-2px) rotate(3deg)' },
-    { transform: 'translate(-3px,-1px) rotate(-2deg)' },
-    { transform: 'translate(2px,2px) rotate(2deg)' },
-    { transform: 'translate(0,0) rotate(0deg)' },
-  ], { duration: 820, easing: 'ease-in-out' })
-  window.setTimeout(() => alive && playSound('tick'), 280)
-  window.setTimeout(() => alive && playSound('tick'), 560)
-  await spin
-  if (!alive) return
-  // 2. 扭蛋從出口掉下來、彈兩下
-  dropColor.value = color
-  dropOn.value = true
-  await nextTick()
-  playSound('piece')
-  await run(drop.value, [
-    { transform: 'translateY(-26px) scale(.8)', opacity: 0 },
-    { transform: 'translateY(0) scale(1.08, .9)', opacity: 1, offset: 0.4 },
-    { transform: 'translateY(-12px) scale(.96, 1.04)', offset: 0.62 },
-    { transform: 'translateY(0) scale(1.04, .95)', offset: 0.8 },
-    { transform: 'translateY(-3px) scale(1)', offset: 0.9 },
-    { transform: 'translateY(0) scale(1)', opacity: 1 },
-  ], { duration: 620, easing: 'ease-out' })
-  if (!alive) return
-  // 3. 飛到畫面中間放大
-  const from = drop.value?.getBoundingClientRect()
-  show.value = { res, color, stage: 'fly', closing: false }
-  await nextTick()
-  dropOn.value = false
-  const to = cap.value?.getBoundingClientRect()
-  if (from && to) {
-    const dx = from.left + from.width / 2 - (to.left + to.width / 2)
-    const dy = from.top + from.height / 2 - (to.top + to.height / 2)
-    const k = from.width / to.width
-    playSound('whoosh')
-    await run(cap.value, [
-      { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(0deg)` },
-      { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 40}px) scale(${(k + 1) / 2}) rotate(-200deg)`, offset: 0.55 },
-      { transform: 'translate(0, 0) scale(1.08) rotate(-372deg)', offset: 0.85 },
-      { transform: 'translate(0, 0) scale(1) rotate(-360deg)' },
-    ], { duration: 720, easing: 'cubic-bezier(.3,.1,.3,1)' })
-  }
-  if (!alive) return
-  // 4. 抖三下（越抖越大）
-  await run(cap.value, [
-    { transform: 'rotate(0deg) scale(1)' },
-    { transform: 'rotate(-6deg) scale(1.02)', offset: 0.12 },
-    { transform: 'rotate(6deg) scale(1.02)', offset: 0.24 },
-    { transform: 'rotate(0deg) scale(1)', offset: 0.34 },
-    { transform: 'rotate(-10deg) scale(1.04)', offset: 0.48 },
-    { transform: 'rotate(10deg) scale(1.04)', offset: 0.6 },
-    { transform: 'rotate(0deg) scale(1)', offset: 0.7 },
-    { transform: 'rotate(-14deg) scale(1.07)', offset: 0.8 },
-    { transform: 'rotate(14deg) scale(1.09)', offset: 0.9 },
-    { transform: 'rotate(0deg) scale(1.12)' },
-  ], { duration: 900, easing: 'ease-in-out' })
-  if (!alive) return
-  // 5. 打開
-  show.value.stage = 'open'
-  playSound(res.fresh ? 'win' : 'reveal')
-  run(top.value, [{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: 'translate(-34px,-150px) rotate(-40deg)', opacity: 1, offset: 0.6 }, { transform: 'translate(-50px,-190px) rotate(-55deg)', opacity: 0 }], { duration: 620, easing: 'cubic-bezier(.2,.7,.4,1)' })
-  run(bot.value, [{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: 'translate(26px,120px) rotate(28deg)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.5,0,.8,.6)' })
-  run(flash.value, [{ transform: 'scale(.2)', opacity: 0.95 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.2,.7,.3,1)' })
-  run(rays.value, [{ transform: 'scale(0) rotate(0deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(40deg)', opacity: 1, offset: 0.25 }, { transform: 'scale(1) rotate(120deg)', opacity: 1 }], { duration: 3600, easing: 'cubic-bezier(.2,.6,.4,1)' })
-  run(prize.value, [
-    { transform: 'translateY(30px) scale(0) rotate(-25deg)', opacity: 0 },
-    { transform: 'translateY(-14px) scale(1.25) rotate(8deg)', opacity: 1, offset: 0.55 },
-    { transform: 'translateY(4px) scale(.94) rotate(-3deg)', offset: 0.78 },
-    { transform: 'translateY(0) scale(1) rotate(0deg)', opacity: 1 },
-  ], { duration: 720, easing: 'cubic-bezier(.3,.8,.4,1)' })
-  confetti(res.fresh ? 28 : 14)
-  await wait(520)
-  if (!alive || !show.value) return
-  show.value.stage = 'done'
-  busy.value = false
-}
+  const q = (s: string) => root.querySelector<HTMLElement>(s)
+  const qa = (s: string) => [...root.querySelectorAll<HTMLElement>(s)]
+  const mach = q('.mach')!
+  const cap = q('.cap')!
+  const mcap = q('.gm-mcap')!
+  // 先量好（機器還沒被移動）：出口裡的扭蛋、中間的大扭蛋
+  const a = mcap.getBoundingClientRect()
+  const b = cap.getBoundingClientRect()
 
-/** 彩紙：每一片各自飛（方向、距離、轉幾圈、多久都不一樣） */
-function confetti(n: number) {
-  const box = burst.value
-  if (!box) return
-  const colors = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green, #3a8f4a)', 'var(--color-card)']
-  for (let i = 0; i < n; i++) {
-    const el = document.createElement('i')
-    const w = 6 + Math.random() * 6
-    el.style.cssText = `width:${w}px;height:${w * (0.45 + Math.random() * 0.6)}px;background:${colors[i % colors.length]}`
-    box.appendChild(el)
-    const ang = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5
-    const d = 110 + Math.random() * 150
+  // 0. 背景鋪滿、機器從頁面上的位置放大到中間（0～0.65 秒）
+  run(q('.bg'), [{ opacity: 0 }, { opacity: 1 }], 0, 450, 'ease-out', 'both')
+  const pr = pageMachine.value?.getBoundingClientRect()
+  const mr = mach.getBoundingClientRect()
+  if (pr && pr.width) {
+    const dx = pr.left + pr.width / 2 - (mr.left + mr.width / 2)
+    const dy = pr.top + pr.height / 2 - (mr.top + mr.height / 2)
+    const k = pr.height / mr.height
+    run(mach, [{ transform: `translate(${dx}px, ${dy}px) scale(${k})` }, { transform: 'translate(0, 0) scale(1)' }], 0, 650, 'cubic-bezier(.6,0,.2,1)', 'both')
+  }
+  sfx(0, 'whoosh')
+
+  // 1. 5 顆硬幣從點數燈一顆顆跳進投幣口（0.65～1.35 秒）
+  const coins = qa('.gm-coin')
+  const lits = qa('.gm-pip .lit')
+  coins.forEach((c, i) => {
+    const t = 650 + i * 110
+    const dx = 7.96 - (1.625 + i * 1.27)
+    run(c, [
+      { transform: 'translate(0, 0) scale(.6)', opacity: 0 },
+      { transform: 'translate(0, -0.5em) scale(1.1)', opacity: 1, offset: 0.18 },
+      { transform: `translate(${dx * 0.55}em, -2.2em) scale(1)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx}em, 0.1em) scale(.55)`, opacity: 1, offset: 0.92 },
+      { transform: `translate(${dx}em, 0.35em) scale(.4)`, opacity: 0 },
+    ], t, 480, 'cubic-bezier(.3,0,.5,1)')
+    run(lits[i], [{ opacity: 1 }, { opacity: 0 }], t, 140, 'ease-out')
+    sfx(t + 420, 'tick')
+  })
+
+  // 2. 把手轉一圈（分兩段、有段落感），扭蛋在罩裡翻滾、機身抖（1.35～2.35 秒）
+  const T2 = 1350
+  run(q('.gm-knob'), [
+    { transform: 'rotate(0deg)' },
+    { transform: 'rotate(195deg)', offset: 0.42 },
+    { transform: 'rotate(180deg)', offset: 0.52 },
+    { transform: 'rotate(378deg)', offset: 0.9 },
+    { transform: 'rotate(360deg)' },
+  ], T2, 1000)
+  sfx(T2 + 100, 'tick')
+  sfx(T2 + 420, 'tick')
+  sfx(T2 + 800, 'tick')
+  const jit: Keyframe[] = []
+  for (let i = 0; i <= 10; i++) jit.push({ transform: i === 0 || i === 10 ? 'translate(0, 0) rotate(0deg)' : `translate(${rnd(-0.09, 0.09)}em, ${rnd(-0.07, 0.07)}em) rotate(${rnd(-0.7, 0.7)}deg)` })
+  run(q('.gm-shake'), jit, T2, 1000, 'linear')
+  for (const b of qa('.gm-ball')) {
+    const fr: Keyframe[] = [{ transform: 'translate(0, 0) rotate(0deg)' }]
+    let r = 0
+    for (let i = 1; i <= 3; i++) {
+      r += rnd(-160, 160)
+      fr.push({ transform: `translate(${rnd(-0.8, 0.8)}em, ${rnd(-1, 0.5)}em) rotate(${r}deg)` })
+    }
+    fr.push({ transform: `translate(${rnd(-0.25, 0.25)}em, ${rnd(-0.1, 0.15)}em) rotate(${r + rnd(-40, 40)}deg)` })
+    run(b, fr, T2 + rnd(0, 120), 1000 - rnd(0, 120), 'ease-in-out')
+  }
+  sfx(T2 + 250, 'shuffle')
+
+  // 3. 扭蛋從出口掉出來彈兩下（2.35～2.9 秒）
+  const T3 = 2350
+  run(mcap, [
+    { transform: 'translate(-0.6em, -1.3em) scale(.6)', opacity: 0 },
+    { transform: 'translate(0, 0) scale(1.1, .88)', opacity: 1, offset: 0.38 },
+    { transform: 'translate(0, -0.6em) scale(.96, 1.05)', opacity: 1, offset: 0.6 },
+    { transform: 'translate(0, 0) scale(1.04, .95)', opacity: 1, offset: 0.8 },
+    { transform: 'translate(0, -0.12em) scale(1)', opacity: 1, offset: 0.9 },
+    { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+  ], T3, 550, 'ease-out')
+  sfx(T3 + 200, 'piece')
+  sfx(T3 + 400, 'stone')
+
+  // 4. 機器往下退場，扭蛋飛到中間放大、轉一圈（2.9～3.6 秒）
+  const T4 = 2900
+  run(mach, [{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: 'translate(0, 45vh) scale(.8)', opacity: 0 }], T4, 650, 'cubic-bezier(.5,0,.8,.6)')
+  run(mcap, [{ opacity: 1 }, { opacity: 0 }], T4, 1)
+  {
+    const dx = a.left + a.width / 2 - (b.left + b.width / 2)
+    const dy = a.top + a.height / 2 - (b.top + b.height / 2)
+    const k = a.width / b.width
+    run(cap, [
+      { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(0deg)`, opacity: 1 },
+      { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 50}px) scale(${k + (1 - k) * 0.7}) rotate(-220deg)`, opacity: 1, offset: 0.55 },
+      { transform: 'translate(0, 0) scale(1.08) rotate(-372deg)', opacity: 1, offset: 0.86 },
+      { transform: 'translate(0, 0) scale(1) rotate(-360deg)', opacity: 1 },
+    ], T4, 700, 'cubic-bezier(.3,.1,.3,1)')
+  }
+  sfx(T4, 'whoosh')
+
+  // 5. 抖三下，一次比一次大（3.6～4.3 秒）
+  const T5 = 3600
+  run(cap, [
+    { transform: 'rotate(0deg) scale(1)' },
+    { transform: 'rotate(-6deg) scale(1.02)', offset: 0.1 },
+    { transform: 'rotate(6deg) scale(1.02)', offset: 0.2 },
+    { transform: 'rotate(0deg) scale(1)', offset: 0.3 },
+    { transform: 'rotate(-10deg) scale(1.05)', offset: 0.44 },
+    { transform: 'rotate(10deg) scale(1.05)', offset: 0.56 },
+    { transform: 'rotate(0deg) scale(1)', offset: 0.66 },
+    { transform: 'rotate(-15deg) scale(1.08)', offset: 0.77 },
+    { transform: 'rotate(15deg) scale(1.1)', offset: 0.88 },
+    { transform: 'rotate(0deg) scale(1.14)' },
+  ], T5, 700, 'ease-in-out')
+  sfx(T5 + 40, 'tick')
+  sfx(T5 + 300, 'tick')
+  sfx(T5 + 560, 'tick')
+
+  // 6. 打開（4.3 秒）
+  const T6 = 4300
+  run(q('.cap .h.t'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(-2.4rem, -10rem) rotate(-40deg)', opacity: 1, offset: 0.6 }, { transform: 'translate(-3.4rem, -13rem) rotate(-58deg)', opacity: 0 }], T6, 620, 'cubic-bezier(.2,.7,.4,1)')
+  run(q('.cap .h.b'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(2rem, 9rem) rotate(30deg)', opacity: 0 }], T6, 560, 'cubic-bezier(.5,0,.8,.6)')
+  run(q('.flash'), [{ transform: 'scale(.2)', opacity: 0.95 }, { transform: 'scale(3)', opacity: 0 }], T6, 520, 'cubic-bezier(.2,.7,.3,1)')
+  run(q('.rays'), [{ transform: 'scale(.2) rotate(0deg)', opacity: 0 }, { transform: 'scale(1.04) rotate(18deg)', opacity: 1, offset: 0.18 }, { transform: 'scale(1) rotate(70deg)', opacity: 1 }], T6, 3200, 'cubic-bezier(.2,.6,.4,1)')
+  run(q('.prize'), [
+    { transform: 'translateY(2rem) scale(0) rotate(-25deg)', opacity: 0 },
+    { transform: 'translateY(-1rem) scale(1.28) rotate(8deg)', opacity: 1, offset: 0.55 },
+    { transform: 'translateY(.3rem) scale(.94) rotate(-3deg)', opacity: 1, offset: 0.78 },
+    { transform: 'translateY(0) scale(1) rotate(0deg)', opacity: 1 },
+  ], T6 + 60, 720, 'cubic-bezier(.3,.8,.4,1)')
+  for (const c of qa('.cf')) {
+    const ang = rnd(0, Math.PI * 2)
+    const d = rnd(130, 300)
     const x = Math.cos(ang) * d
     const y = Math.sin(ang) * d
-    const rot = (Math.random() - 0.5) * 900
-    const a = el.animate(
-      [
-        { transform: 'translate(0,0) rotate(0deg) scale(.4)', opacity: 1 },
-        { transform: `translate(${x * 0.8}px, ${y * 0.8 - 20}px) rotate(${rot * 0.6}deg) scale(1)`, opacity: 1, offset: 0.45 },
-        { transform: `translate(${x}px, ${y + 70}px) rotate(${rot}deg) scale(.8)`, opacity: 0 },
-      ],
-      { duration: 900 + Math.random() * 600, delay: Math.random() * 60, easing: 'cubic-bezier(.15,.7,.4,1)', fill: 'forwards' },
-    )
-    anims.push(a)
-    a.onfinish = () => el.remove()
+    const r = rnd(-900, 900)
+    run(c, [
+      { transform: 'translate(0, 0) rotate(0deg) scale(.4)', opacity: 1 },
+      { transform: `translate(${x * 0.8}px, ${y * 0.8 - 30}px) rotate(${r * 0.6}deg) scale(1)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${x}px, ${y + rnd(60, 140)}px) rotate(${r}deg) scale(.8)`, opacity: 0 },
+    ], T6 + rnd(0, 80), rnd(1000, 1700), 'cubic-bezier(.15,.7,.4,1)')
   }
+  sfx(T6, res.fresh ? 'win' : 'reveal')
+  if (res.fresh) sfx(T6 + 250, 'chime')
+
+  // 7. 名字、按鈕
+  at(T6 + 480, () => {
+    if (show.value) show.value.stage = 'done'
+    busy.value = false
+  })
 }
 
 /** 收下：整層往下沉、淡掉 */
 async function closeShow() {
-  if (!show.value || show.value.closing) return
+  if (!show.value || show.value.closing || show.value.stage !== 'done') return
   show.value.closing = true
   playSound('tap')
-  await wait(reducedMotion() ? 0 : 260)
-  if (alive) show.value = null
+  await new Promise((r) => window.setTimeout(r, reducedMotion() ? 0 : 280))
+  if (!alive) return
+  anims.splice(0).forEach((a) => a.cancel())
+  show.value = null
 }
 async function again() {
-  if (busy.value) return
   await closeShow()
   if (alive) doPull()
 }
@@ -200,91 +284,79 @@ async function again() {
 
 <template>
   <Page :title="T.title" label="GACHA" :num="T.pts(gacha.points)">
+    <template #head>
+      <span class="info rise" style="--i: 2"><IconBtn icon="info" size="1.75rem" :label="T.rules" @click="rulesOpen = true" /></span>
+    </template>
     <div class="wrap">
-      <!-- 扭蛋機 -->
+      <!-- 扭蛋機：點了就抽 -->
       <div class="stage rise" style="--i: 1">
-        <div class="machine obj">
-          <svg viewBox="0 0 200 270" aria-hidden="true">
-            <rect x="34" y="168" width="140" height="100" rx="8" fill="var(--color-ink)" />
-            <!-- 玻璃罩 -->
-            <circle cx="104" cy="92" r="80" fill="var(--color-ink)" />
-            <circle cx="100" cy="88" r="80" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="4" />
-            <g ref="inner" class="inner">
-              <g v-for="(b, i) in balls" :key="i" :transform="`translate(${b.x} ${b.y}) rotate(${b.r})`">
-                <path d="M-14 0a14 14 0 0 1 28 0z" :fill="b.c" stroke="var(--color-ink)" stroke-width="2.6" />
-                <path d="M-14 0a14 14 0 0 0 28 0z" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="2.6" />
-              </g>
-            </g>
-            <path d="M48 52a62 62 0 0 1 40-30" fill="none" stroke="var(--color-card)" stroke-width="7" stroke-linecap="round" opacity=".9" />
-            <!-- 底座 -->
-            <rect x="30" y="164" width="140" height="100" rx="8" fill="var(--color-red)" stroke="var(--color-ink)" stroke-width="4" />
-            <rect x="44" y="176" width="112" height="10" rx="3" fill="var(--color-ink)" opacity=".18" />
-            <g ref="knob" class="knob">
-              <circle cx="100" cy="212" r="22" fill="var(--color-yellow)" stroke="var(--color-ink)" stroke-width="4" />
-              <rect x="94" y="192" width="12" height="40" rx="5" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="3.4" />
-            </g>
-            <!-- 出口 -->
-            <rect x="122" y="236" width="38" height="22" rx="4" fill="var(--color-ink)" />
-          </svg>
-          <span v-if="dropOn" ref="drop" class="drop">
-            <span class="half t" :style="{ background: dropColor }" />
-            <span class="half b" />
-          </span>
-        </div>
+        <button class="mbtn" :class="{ gone: show }" :disabled="pulls < 1 || busy" :aria-label="T.turn" @click="doPull">
+          <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" /></span>
+        </button>
+        <p class="t-label hint" :class="{ go: pulls > 0 }">{{ pulls > 0 ? T.turn : T.need(GACHA_COST - pips) }}</p>
       </div>
 
-      <!-- 點數、抽、收集 -->
-      <section class="side">
-        <div class="pts rise" style="--i: 2">
-          <span class="t-label">{{ T.points }}</span>
-          <span class="t-slab big">{{ gacha.points }}</span>
-          <div class="pips">
-            <span v-for="i in GACHA_COST" :key="i" :class="{ on: i <= pips }" />
-          </div>
-          <span class="t-label sub">{{ pulls > 0 ? T.can(pulls) : T.need(GACHA_COST - pips) }}</span>
+      <!-- 自己的頭像（道具丟過來試試） -->
+      <div class="me rise" style="--i: 2">
+        <span ref="meAv" class="av"><Avatar :look="myLook()" :mood="react ?? 'idle'" /></span>
+        <span v-if="profile.name" class="t-black nm">{{ profile.name }}</span>
+      </div>
+
+      <!-- 快捷 4 格＋道具 -->
+      <section class="side rise" style="--i: 3">
+        <p class="t-label sh">{{ T.slotsHint }}</p>
+        <div class="qslots">
+          <button v-for="i in TOSS_SLOTS" :key="i" class="qs" :class="{ on: slotSel === i - 1 }" :aria-label="tossSave.slots[i - 1] ? S.toss.items[tossSave.slots[i - 1]!] : String(i)" @click="pickSlot(i - 1)">
+            <span class="t-slab qn">{{ i }}</span>
+            <Transition name="swap" mode="out-in">
+              <span :key="tossSave.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="tossSave.slots[i - 1]" :id="tossSave.slots[i - 1]!" /></span>
+            </Transition>
+          </button>
+          <p class="t-label cnt">{{ T.collection }} <b class="t-black">{{ T.count(owned, TOSS_ITEMS.length) }}</b></p>
         </div>
-        <div class="rise" style="--i: 3">
-          <Btn size="lg" tone="red" :disabled="pulls < 1 || busy" @click="doPull">{{ T.pull }}<small class="cost">{{ T.cost(GACHA_COST) }}</small></Btn>
-        </div>
-        <div class="col rise" style="--i: 4">
-          <p class="t-label">{{ T.collection }} <b class="t-black">{{ T.count(owned, TOSS_ITEMS.length) }}</b></p>
-          <div class="coll">
-            <span v-for="t in TOSS_ITEMS" :key="t.id" class="gi" :class="{ have: gacha.owned.includes(t.id) }" :title="gacha.owned.includes(t.id) ? S.toss.items[t.id] : '?'">
-              <TossIcon :id="t.id" />
-            </span>
-          </div>
+        <Transition name="nm" mode="out-in">
+          <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">{{ picked ? pickedName : T.pick }}</p>
+        </Transition>
+        <div v-for="k in (['fruit', 'friendly'] as const)" :key="k" class="coll">
+          <button
+            v-for="t in TOSS_ITEMS.filter((x) => x.kind === k)"
+            :key="t.id"
+            class="gi"
+            :class="{ have: gacha.owned.includes(t.id), sel: picked === t.id, inslot: tossSave.slots.includes(t.id) }"
+            :aria-label="S.toss.items[t.id]"
+            @click="pickItem(t.id, $event)"
+          >
+            <TossIcon :id="t.id" />
+          </button>
         </div>
       </section>
     </div>
 
-    <template #foot>
-      <Btn icon="info" size="sm" @click="rulesOpen = true">{{ T.rules }}</Btn>
-    </template>
-
     <Teleport to="body">
-    <Dialog :open="rulesOpen" wide :title="T.rulesTitle" label="GACHA" tone="ink" close-x @close="rulesOpen = false">
-      <ul class="rl">
-        <li v-for="(l, i) in T.rulesLines" :key="i">{{ l }}</li>
-      </ul>
-    </Dialog>
+      <Dialog :open="rulesOpen" wide :title="T.rulesTitle" label="GACHA" tone="ink" close-x @close="rulesOpen = false">
+        <ul class="rl">
+          <li v-for="(l, i) in T.rulesLines" :key="i">{{ l }}</li>
+        </ul>
+      </Dialog>
     </Teleport>
 
-    <!-- 揭曉 -->
+    <!-- 抽：全螢幕動畫 -->
     <Teleport to="body">
-      <div v-if="show" class="gx" :class="{ closing: show.closing, done: show.stage === 'done', }" @click.self="show.stage === 'done' && closeShow()">
-        <div class="dim" />
+      <div v-if="show" ref="gx" class="gx" :class="{ closing: show.closing, done: show.stage === 'done' }" @click.self="closeShow">
+        <div class="bg" />
+        <div class="mach"><GachaMachine :pips="GACHA_COST" coins :cap-color="show.color" /></div>
         <div class="center">
-          <span ref="rays" class="rays" :style="{ opacity: show.stage === 'fly' ? 0 : undefined }" />
-          <span ref="flash" class="flash" />
-          <span ref="burst" class="burst" />
-          <span ref="prize" class="prize obj" :style="{ opacity: show.stage === 'fly' ? 0 : undefined }"><TossIcon :id="show.res.id" /></span>
-          <span v-if="show.stage === 'fly' || show.stage === 'open'" ref="cap" class="cap">
-            <span ref="top" class="half t" :style="{ background: show.color }" />
-            <span ref="bot" class="half b" />
+          <span class="rays" />
+          <span class="flash" />
+          <i v-for="n in CONFETTI" :key="n" class="cf" :style="{ background: CF_COLORS[n % CF_COLORS.length], width: `${6 + (n % 4) * 2}px`, height: `${4 + (n % 3) * 3}px` }" />
+          <span class="prize obj"><TossIcon :id="show.res.id" /></span>
+          <span class="cap">
+            <span class="h t" :style="{ background: show.color }" />
+            <span class="h b" />
           </span>
         </div>
         <div class="txt">
-          <p class="t-black nm">{{ S.toss.items[show.res.id] }}</p>
+          <p class="t-black nm2">{{ S.toss.items[show.res.id] }}</p>
           <p class="t-label tag" :class="{ fresh: show.res.fresh }">{{ show.res.fresh ? T.fresh : T.dup(show.res.refund) }}</p>
           <div class="acts">
             <Btn size="sm" @click="closeShow">{{ T.ok }}</Btn>
@@ -297,129 +369,182 @@ async function again() {
 </template>
 
 <style scoped>
+.info {
+  align-self: center;
+}
 .wrap {
   display: flex;
   height: 100%;
-  gap: 2rem;
+  gap: 1.4rem;
   align-items: stretch;
 }
+/* ── 扭蛋機 ── */
 .stage {
-  position: relative;
-  flex: 1;
+  display: flex;
+  width: 30%;
   min-width: 0;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  container-type: size;
 }
-.machine {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  height: min(100%, 22rem);
-  max-width: 100%;
-  aspect-ratio: 200 / 270;
+.mbtn {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  place-items: center;
+  transition: transform 140ms ease;
 }
-.machine svg {
+.mbtn:not(:disabled):active {
+  transform: translate(0.12rem, 0.12rem);
+}
+.mbtn:disabled {
+  cursor: default;
+}
+.mbtn.gone {
+  opacity: 0;
+}
+.mm {
+  display: block;
+  /* 機器 10 × 14.2 em，照這一欄的高度、寬度放得下 */
+  font-size: min(5.9cqh, 8.6cqw, 1.45rem);
+}
+.hint {
+  margin-top: 0.35rem;
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.hint.go {
+  color: var(--color-red);
+}
+/* ── 自己的頭像 ── */
+.me {
+  display: flex;
+  width: 17%;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.av {
+  display: block;
+  width: min(100%, 7.5rem);
+  aspect-ratio: 1;
+}
+.av :deep(svg) {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
 }
-.knob {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.inner {
-  transform-box: view-box;
-  transform-origin: 100px 90px;
-}
-/* 掉出來的扭蛋（出口位置，照機器大小的比例） */
-.drop {
-  position: absolute;
-  left: 61%;
-  top: 80%;
-  width: 16%;
-  aspect-ratio: 1;
-  border-radius: 50%;
+.nm {
+  max-width: 100%;
   overflow: hidden;
-  border: 0.14rem solid var(--color-ink);
-  will-change: transform;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.half {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 50%;
-}
-.drop .half.t,
-.cap .half.t {
-  top: 0;
-}
-.drop .half.b,
-.cap .half.b {
-  bottom: 0;
-  background: var(--color-card);
-}
+/* ── 快捷＋道具 ── */
 .side {
   display: flex;
-  width: min(24rem, 48%);
-  flex: none;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
   justify-content: center;
-  gap: 1rem;
+  gap: 0.45rem;
 }
-.pts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: end;
-  column-gap: 0.8rem;
-  row-gap: 0.3rem;
+.sh {
+  color: var(--color-ink-3);
 }
-.pts .t-label:first-child {
-  grid-column: 1 / -1;
-}
-.big {
-  font-size: 2.8rem;
-  line-height: 1;
-}
-.pips {
+.qslots {
   display: flex;
-  gap: 0.3rem;
-  padding-bottom: 0.5rem;
+  align-items: flex-end;
+  gap: 0.5rem;
 }
-.pips span {
-  height: 0.5rem;
-  flex: 1;
-  border: 0.12rem solid var(--color-ink);
+.qs {
+  position: relative;
+  display: grid;
+  width: 3.3rem;
+  height: 3.3rem;
+  place-items: center;
+  border: 0.13rem solid var(--color-ink);
   background: var(--color-card);
-  transition: background-color 0.3s;
+  box-shadow: 0.16rem 0.16rem 0 var(--color-ink);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 160ms ease;
 }
-.pips span.on {
-  background: var(--color-yellow);
+.qs.on {
+  border-color: var(--color-red);
+  box-shadow: 0.16rem 0.16rem 0 var(--color-red);
+  transform: translateY(-0.14rem);
 }
-.sub {
-  grid-column: 1 / -1;
-  color: var(--color-ink-2);
+.qs:active {
+  transform: translate(0.12rem, 0.12rem);
+  box-shadow: 0.04rem 0.04rem 0 var(--color-ink);
 }
-.cost {
-  margin-left: 0.6rem;
-  font-size: 0.75em;
-  opacity: 0.8;
+.qn {
+  position: absolute;
+  left: 0.22rem;
+  top: 0.05rem;
+  font-size: 0.65rem;
+  color: var(--color-ink-3);
 }
-.col .t-label {
-  margin-bottom: 0.4rem;
+.qs.on .qn {
+  color: var(--color-red);
+}
+.qi {
+  display: block;
+  width: 2.2rem;
+  height: 2.2rem;
+}
+.cnt {
+  margin-left: auto;
+  color: var(--color-ink-3);
+}
+.cnt b {
+  color: var(--color-ink);
+}
+.pname {
+  min-height: 1.4em;
+  font-size: 1rem;
+}
+.pname.dim {
+  color: var(--color-ink-3);
+  font-size: 0.85rem;
 }
 .coll {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 0.25rem;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 0.2rem;
 }
 .gi {
+  position: relative;
   aspect-ratio: 1;
-  padding: 0.12rem;
+  padding: 0.14rem;
+  border: 0.1rem solid transparent;
+  border-radius: 0.3rem;
+  transition:
+    transform 140ms ease,
+    background-color 160ms ease;
+}
+.gi :deep(svg) {
   opacity: 0.18;
   filter: grayscale(1) brightness(0.2);
 }
-.gi.have {
+.gi.have :deep(svg) {
   opacity: 1;
   filter: none;
+}
+.gi.inslot {
+  background: color-mix(in srgb, var(--color-yellow) 35%, transparent);
+}
+.gi.sel {
+  border-color: var(--color-red);
+}
+.gi:active {
+  transform: scale(0.9);
 }
 .rl {
   display: flex;
@@ -429,60 +554,81 @@ async function again() {
   list-style: disc;
   font-size: 0.92rem;
 }
-/* ── 揭曉層 ── */
+.swap-enter-active,
+.swap-leave-active {
+  transition:
+    transform 0.16s ease,
+    opacity 0.16s ease;
+}
+.swap-enter-from {
+  transform: translateY(0.5rem) scale(0.6);
+  opacity: 0;
+}
+.swap-leave-to {
+  transform: translateY(-0.4rem) scale(0.6);
+  opacity: 0;
+}
+.nm-enter-active,
+.nm-leave-active {
+  transition:
+    transform 0.16s ease,
+    opacity 0.16s ease;
+}
+.nm-enter-from {
+  transform: translateY(0.4rem);
+  opacity: 0;
+}
+.nm-leave-to {
+  transform: translateY(-0.3rem);
+  opacity: 0;
+}
+
+/* ── 全螢幕動畫 ── */
 .gx {
   position: fixed;
   inset: 0;
   z-index: 960;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
+  overflow: hidden;
 }
-.dim {
+.bg {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--color-paper) 88%, transparent);
-  animation: gx-in 0.3s ease-out both;
-  pointer-events: none;
+  /* 光芒外圈淡成紙色，背景也要是同一個紙色，不然看得到一圈邊 */
+  background: var(--color-paper);
+  opacity: 0;
+  will-change: opacity;
 }
-@keyframes gx-in {
-  from {
-    opacity: 0;
-  }
+.mach {
+  position: absolute;
+  inset: 0;
+  width: 10em;
+  height: 14.2em;
+  margin: auto;
+  font-size: min(5.4vh, 6.4vw);
+  will-change: transform, opacity;
 }
 .center {
-  position: relative;
+  position: absolute;
+  inset: 0;
   width: 9rem;
   height: 9rem;
-  flex: none;
+  margin: auto;
+  transform: translateY(-1.6rem);
   pointer-events: none;
 }
-/* 每一層都疊在正中間（光芒比框大，用負的 inset 往外撐） */
 .center > * {
   position: absolute;
   inset: 0;
   margin: auto;
 }
-.cap {
-  position: relative;
-  width: 7.5rem;
-  height: 7.5rem;
-  will-change: transform;
-}
-.cap .half {
-  border: 0.22rem solid var(--color-ink);
+.center > .rays {
+  inset: -9rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 14%, var(--color-paper) 68%),
+    repeating-conic-gradient(color-mix(in srgb, var(--color-yellow) 75%, var(--color-paper)) 0deg 9deg, transparent 9deg 24deg);
+  opacity: 0;
   will-change: transform, opacity;
-}
-.cap .half.t {
-  border-radius: 7.5rem 7.5rem 0 0;
-  border-bottom-width: 0.12rem;
-  box-shadow: inset -0.5rem 0.4rem 0 rgb(255 255 255 / 0.28);
-}
-.cap .half.b {
-  border-radius: 0 0 7.5rem 7.5rem;
-  border-top-width: 0.12rem;
 }
 .flash {
   width: 7rem;
@@ -490,48 +636,65 @@ async function again() {
   border-radius: 50%;
   background: var(--color-yellow);
   opacity: 0;
+  will-change: transform, opacity;
 }
-.center > .rays {
-  inset: -5.5rem;
-  border-radius: 50%;
-  background: repeating-conic-gradient(color-mix(in srgb, var(--color-yellow) 70%, transparent) 0deg 10deg, transparent 10deg 30deg);
-  mask: radial-gradient(circle, #000 25%, transparent 68%);
+.cf {
+  width: 8px;
+  height: 6px;
+  border: 1.2px solid var(--color-ink);
   opacity: 0;
+  will-change: transform, opacity;
 }
 .prize {
   display: block;
-  width: 6.5rem;
-  height: 6.5rem;
+  width: 6.8rem;
+  height: 6.8rem;
   opacity: 0;
-  filter: drop-shadow(0.2rem 0.25rem 0 rgb(20 20 20 / 0.3));
+  will-change: transform, opacity;
 }
 .prize :deep(svg) {
   display: block;
   width: 100%;
   height: 100%;
 }
+.cap {
+  width: 7.5rem;
+  height: 7.5rem;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.cap .h {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  border: 0.24rem solid var(--color-ink);
+  will-change: transform, opacity;
+}
+.cap .h.t {
+  top: 0;
+  border-bottom-width: 0.12rem;
+  border-radius: 7.5rem 7.5rem 0 0;
+}
+.cap .h.b {
+  bottom: 0;
+  border-top-width: 0.12rem;
+  border-radius: 0 0 7.5rem 7.5rem;
+  background: var(--color-card);
+}
 .done .prize,
 .done .rays {
   opacity: 1;
 }
-.burst {
-  width: 0;
-  height: 0;
-}
-.burst :deep(i) {
+.txt {
   position: absolute;
   left: 0;
-  top: 0;
-  border: 1.2px solid var(--color-ink);
-  will-change: transform, opacity;
-}
-.txt {
-  position: relative;
+  right: 0;
+  top: calc(50% + 3.4rem);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
-  margin-top: 1.6rem;
   opacity: 0;
   transform: translateY(0.8rem);
   transition:
@@ -544,59 +707,51 @@ async function again() {
   transform: none;
   pointer-events: auto;
 }
-.nm {
+.nm2 {
   font-size: 1.7rem;
 }
 .tag {
   color: var(--color-ink-2);
 }
 .tag.fresh {
-  background: var(--color-yellow);
-  color: var(--on-yellow, var(--color-ink));
   padding: 0.1rem 0.5rem;
+  background: var(--color-yellow);
+  color: var(--on-yellow);
 }
 .acts {
   display: flex;
   gap: 0.7rem;
-  margin-top: 0.6rem;
+  margin-top: 0.5rem;
 }
 .closing {
-  transition: opacity 0.26s ease-in;
   opacity: 0;
+  transition: opacity 0.26s ease-in;
 }
-.closing .center,
 .closing .txt {
+  transform: translateY(1.2rem);
   transition: transform 0.26s ease-in;
-  transform: translateY(1.2rem) scale(0.94);
-}
-@media (prefers-reduced-motion: reduce) {
-  .dim {
-    animation: none;
-  }
-  .txt {
-    transition: none;
-  }
 }
 @media (max-height: 430px) {
   .center {
     width: 7rem;
     height: 7rem;
-  }
-  .cap {
-    width: 5.6rem;
-    height: 5.6rem;
-  }
-  .prize {
-    width: 5rem;
-    height: 5rem;
+    transform: translateY(-2.2rem);
   }
   .center > .rays {
-    inset: -4rem;
+    inset: -7rem;
+  }
+  .cap {
+    width: 5.8rem;
+    height: 5.8rem;
+  }
+  .prize {
+    width: 5.2rem;
+    height: 5.2rem;
   }
   .txt {
-    margin-top: 0.6rem;
+    top: calc(50% + 1.6rem);
   }
-  .nm {
+  .nm2 {
     font-size: 1.4rem;
   }
 }

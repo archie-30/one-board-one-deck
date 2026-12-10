@@ -4,7 +4,6 @@
 import { reactive, watch } from 'vue'
 import { GACHA_COST, GACHA_OWNED_WEIGHT, GACHA_REFUND, TOSS_ITEMS } from '@/data/tossItems'
 import { freeToss, gachaPick } from './tossLogic'
-import { dailyPoints } from './daily'
 import { levelOf, profile } from './profile'
 import { loadSave, writeSave } from './storage'
 
@@ -37,11 +36,9 @@ export const ownedToss = () => gacha.owned
 export const hasToss = (id: string) => gacha.owned.includes(id)
 export const canPull = () => gacha.points >= GACHA_COST
 
-/** 贏一場（recordResult 叫）：照難度加點數，回傳加了幾點 */
-export function gachaResult(result: 'w' | 'l' | 'd', level = 'mid'): number {
-  if (result !== 'w') return 0
-  const pts = dailyPoints(level)
-  gacha.points += pts
+/** 一局結束（recordResult 叫）：加這一局拿到的點數（daily.ts 的 resultPoints） */
+export function gachaResult(pts: number): number {
+  if (pts > 0) gacha.points += pts
   return pts
 }
 

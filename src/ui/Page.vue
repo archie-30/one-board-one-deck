@@ -11,6 +11,7 @@ defineProps<{ title: string; label?: string; num?: string; backLabel?: string; b
   <section class="page">
     <header class="head">
       <h1 class="t-black title"><span class="mask"><span>{{ title }}</span></span></h1>
+      <slot name="head" />
       <p v-if="label" class="t-label rise" style="--i: 2">{{ label }}</p>
       <span v-if="num" class="t-slab num rise" style="--i: 1">{{ num }}</span>
     </header>
