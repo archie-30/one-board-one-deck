@@ -9,7 +9,7 @@
 // 右上角一組控制：「2D｜3D」滑軌＋回到預設視角（圖示），位置自己找不擋東西的地方。設定 settings.board3d 所有棋類共用、會記住。
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
-import { setProjector } from '@/core/board3d'
+import { setProjector, setZoom2d } from '@/core/board3d'
 import { liteFx } from '@/core/fx'
 import { reducedMotion } from '@/core/motion'
 import { settings } from '@/core/settings'
@@ -32,7 +32,9 @@ const stage = ref<HTMLElement>()
 const layer = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 
-const on = computed(() => !!settings.board3d)
+/** 設定「2D／3D 選單」關掉＝不放膠囊（只剩原本的選單按鈕）、一律 2D（v1.1.3） */
+const ctl = computed(() => !props.off && settings.board3dMenu !== false)
+const on = computed(() => !!settings.board3d && ctl.value)
 /** flat＝2D；to3d／to2d＝切換動畫中；d3＝3D */
 const mode = ref<'flat' | 'to3d' | 'd3' | 'to2d'>('flat')
 /** 3D 畫布看得到（淡入淡出用） */
@@ -550,22 +552,41 @@ function panTo(px: number, py: number, zoom = world?.view.zoom ?? 1) {
   syncDefault()
 }
 // ── 2D 也能移動棋盤：兩指一起滑（滑鼠右鍵拖也行），整個 2D 棋盤跟著平移；「回到預設視角」歸零 ──
-const pan2d = ref({ x: 0, y: 0 })
+const pan2d = ref({ x: 0, y: 0, s: 1 })
+const ZOOM2D: [number, number] = [1, 3]
 /** 放手後歸零時才加過渡（拖著的時候要跟手） */
 const pan2dEase = ref(false)
-const layerStyle = computed(() => (pan2d.value.x || pan2d.value.y ? { translate: `${pan2d.value.x}px ${pan2d.value.y}px` } : undefined))
+const layerStyle = computed(() => {
+  const { x, y, s } = pan2d.value
+  if (!x && !y && s === 1) return undefined
+  return { translate: `${x}px ${y}px`, scale: s === 1 ? undefined : `${s}` }
+})
+watch(() => pan2d.value.s, (s) => setZoom2d(s))
 const touches2d = new Map<number, { x: number; y: number; target: EventTarget | null }>()
-let g2: { ids: number[]; mx: number; my: number; px: number; py: number } | null = null
+/** 兩指手勢開始時的狀態：中點 m、平移 p、放大 s0、兩指距離 d0（0＝一根手指／滑鼠，只平移）、棋盤沒移動時的中心 c */
+let g2: { ids: number[]; mx: number; my: number; px: number; py: number; s0: number; d0: number; cx: number; cy: number } | null = null
 let synthetic = false
 const mid2d = (ids: number[]) => {
   const ps = ids.map((i) => touches2d.get(i)!)
   return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length }
 }
-function pan2dTo(x: number, y: number) {
+function pan2dTo(x: number, y: number, s = pan2d.value.s) {
   const r = stage.value?.getBoundingClientRect()
-  const lx = (r?.width ?? 0) * 0.5
-  const ly = (r?.height ?? 0) * 0.5
-  pan2d.value = { x: clamp(x, [-lx, lx]), y: clamp(y, [-ly, ly]) }
+  const lx = (r?.width ?? 0) * 0.5 * s
+  const ly = (r?.height ?? 0) * 0.5 * s
+  pan2d.value = { x: clamp(x, [-lx, lx]), y: clamp(y, [-ly, ly]), s }
+}
+const dist2d = (ids: number[]) => {
+  if (ids.length < 2) return 0
+  const [a, b] = ids.map((i) => touches2d.get(i)!)
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+/** 記下手勢起點（換手指時也重記，不會跳） */
+function grip(ids: number[]) {
+  const m = mid2d(ids)
+  const r = layer.value?.getBoundingClientRect()
+  const { x, y, s } = pan2d.value
+  g2 = { ids, mx: m.x, my: m.y, px: x, py: y, s0: s, d0: dist2d(ids), cx: (r ? r.left + r.width / 2 : 0) - x, cy: (r ? r.top + r.height / 2 : 0) - y }
 }
 /** 棋盤原本的手勢（選子、拖子）收掉：送 pointercancel 給一開始按下去的元素 */
 function cancelBoard(id: number) {
@@ -586,8 +607,7 @@ function down2d(e: PointerEvent) {
   const ids = mouse ? [e.pointerId] : [...touches2d.keys()].filter((i) => i !== -1)
   if (!mouse && ids.length < 2) return
   if (!g2) for (const i of ids) if (i !== e.pointerId) cancelBoard(i)
-  const m = mid2d(ids.slice(0, 2))
-  g2 = { ids: ids.slice(0, 2), mx: m.x, my: m.y, px: pan2d.value.x, py: pan2d.value.y }
+  grip(ids.slice(0, 2))
   pan2dEase.value = false
   e.stopPropagation()
   e.preventDefault()
@@ -600,7 +620,15 @@ function move2d(e: PointerEvent) {
   t.y = e.clientY
   if (!g2 || !g2.ids.includes(e.pointerId)) return
   const m = mid2d(g2.ids)
-  pan2dTo(g2.px + m.x - g2.mx, g2.py + m.y - g2.my)
+  const d = dist2d(g2.ids)
+  if (!g2.d0 || !d) {
+    pan2dTo(g2.px + m.x - g2.mx, g2.py + m.y - g2.my)
+  } else {
+    // 兩指捏合：照兩指距離放大縮小，手指底下那一點跟著手指走
+    const s = clamp((g2.s0 * d) / g2.d0, ZOOM2D)
+    const k = s / g2.s0
+    pan2dTo(m.x - g2.cx - k * (g2.mx - g2.cx - g2.px), m.y - g2.cy - k * (g2.my - g2.cy - g2.py), s)
+  }
   e.stopPropagation()
   e.preventDefault()
 }
@@ -612,10 +640,7 @@ function up2d(e: PointerEvent) {
   e.stopPropagation()
   if (touches2d.size === 0) g2 = null
   else g2.ids = g2.ids.filter((i) => i !== e.pointerId)
-  if (g2 && g2.ids.length) {
-    const m = mid2d(g2.ids)
-    g2 = { ids: g2.ids, mx: m.x, my: m.y, px: pan2d.value.x, py: pan2d.value.y }
-  }
+  if (g2 && g2.ids.length) grip(g2.ids)
 }
 /** 平移後手指放開時會冒出 click：這段時間內擋掉 */
 let blockClickUntil = 0
@@ -630,11 +655,11 @@ function upGuard(e: PointerEvent) {
   up2d(e)
   if (panning) blockClickUntil = performance.now() + 350
 }
-const pan2dMoved = computed(() => Math.abs(pan2d.value.x) > 1 || Math.abs(pan2d.value.y) > 1)
+const pan2dMoved = computed(() => Math.abs(pan2d.value.x) > 1 || Math.abs(pan2d.value.y) > 1 || Math.abs(pan2d.value.s - 1) > 0.01)
 async function resetPan2d(animate = true) {
   if (!pan2dMoved.value) return
   pan2dEase.value = animate && !reducedMotion()
-  pan2d.value = { x: 0, y: 0 }
+  pan2d.value = { x: 0, y: 0, s: 1 }
   if (pan2dEase.value) await wait(320)
 }
 
@@ -647,6 +672,9 @@ function rotateBy(dx: number, dy: number) {
 // ── 畫布鋪滿整個對局畫面：搬到對局畫面（最外層的 section）裡面 ──
 const host = shallowRef<HTMLElement | null>(null)
 watch(shown, (v) => host.value?.classList.toggle('b3-shown', v))
+watch([host, ctl], ([h, c]) => h?.classList.toggle('b3-noctl', !c), { immediate: true })
+/** 2D 放大時棋盤會伸到兩旁底下：跟 3D 一樣墊紙色、空白處讓點擊穿過去 */
+watch([host, () => pan2d.value.s > 1.02], ([h, z]) => h?.classList.toggle('b3-zoom', z), { immediate: true })
 
 let ro: ResizeObserver | null = null
 let enterTimer = 0
@@ -687,7 +715,8 @@ onBeforeUnmount(() => {
     h.removeEventListener('pointercancel', upGuard, true)
     h.removeEventListener('click', click2d, true)
   }
-  host.value?.classList.remove('b3-host', 'b3-shown')
+  host.value?.classList.remove('b3-host', 'b3-shown', 'b3-noctl', 'b3-zoom')
+  setZoom2d(1)
   dropWorld()
 })
 </script>
@@ -713,7 +742,7 @@ onBeforeUnmount(() => {
       />
     </Teleport>
     <!-- 左上角：選單（☰）、2D／3D、回到預設視角三格一樣大，做成同一顆膠囊（第一格就是選單；原本的圓形選單按鈕藏起來，按這格＝按它） -->
-    <Teleport v-if="host" :to="host">
+    <Teleport v-if="host && ctl" :to="host">
       <div class="b3-ctl" :class="{ on, busy }" role="group" :aria-label="S.board3d.toggle">
         <button class="menu" :aria-label="S.common.menu" @click="openMenu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12" /></svg>
@@ -761,7 +790,7 @@ onBeforeUnmount(() => {
   z-index: 2;
 }
 /* 3D 時兩旁的欄蓋在畫布上面：空白的地方讓手指穿過去（棋盤轉到旁邊也點得到、轉得動），按鈕照常 */
-.b3-host.b3-shown > aside {
+.b3-host:is(.b3-shown, .b3-zoom) > aside {
   pointer-events: none;
   /* 墨黑的字（「換你了！」等）轉到深色的棋盤上也看得清楚：一圈紙色的光暈（按鈕裡的字不用） */
   text-shadow:
@@ -770,14 +799,14 @@ onBeforeUnmount(() => {
     0 0 0.45rem var(--color-paper),
     0 0 0.7rem var(--color-paper);
 }
-.b3-host.b3-shown > aside :is(button, [role='button']) {
+.b3-host:is(.b3-shown, .b3-zoom) > aside :is(button, [role='button']) {
   text-shadow: none;
 }
 /* 減少動畫效果：光暈只畫一層 */
-html.lite .b3-host.b3-shown > aside {
+html.lite .b3-host:is(.b3-shown, .b3-zoom) > aside {
   text-shadow: 0 0 0.4rem var(--color-paper);
 }
-.b3-host.b3-shown > aside :is(button, a, input, label, [role='button'], [tabindex]) {
+.b3-host:is(.b3-shown, .b3-zoom) > aside :is(button, a, input, label, [role='button'], [tabindex]) {
   pointer-events: auto;
 }
 /* 3D 時棋盤可能轉到名字、提示字底下：兩旁墊一層往棋盤那邊漸漸透明的紙色，字才不會跟棋盤混在一起（右下角按鈕那段不墊） */
@@ -790,7 +819,7 @@ html.lite .b3-host.b3-shown > aside {
   pointer-events: none;
   transition: opacity 300ms ease;
 }
-.b3-host.b3-shown > aside::before {
+.b3-host:is(.b3-shown, .b3-zoom) > aside::before {
   opacity: 1;
 }
 .b3-host > aside:first-of-type::before {
@@ -801,7 +830,7 @@ html.lite .b3-host.b3-shown > aside {
   mask-image: linear-gradient(180deg, #000 0 80%, transparent 92%);
 }
 /* 輪到誰的淡黃漸層（TurnGlow）平常墊在最底下；3D 時兩旁墊了紙色會把它蓋掉：改疊在上面、用相乘的方式染色（字還是看得清楚、點擊照樣穿過去） */
-.b3-host.b3-shown > .turn-glow {
+.b3-host:is(.b3-shown, .b3-zoom) > .turn-glow {
   z-index: 3;
   mix-blend-mode: multiply;
 }
@@ -833,7 +862,7 @@ html.lite .b3-host.b3-shown > aside {
   }
 }
 /* 3D 棋類：原本的圓形選單按鈕藏起來（選單在膠囊第一格） */
-.b3-host > .corner {
+.b3-host:not(.b3-noctl) > .corner {
   visibility: hidden;
 }
 .b3-ctl .menu {
@@ -951,7 +980,8 @@ html.lite .b3-host.b3-shown > aside {
 .layer.ease {
   transition:
     opacity 220ms ease,
-    translate 300ms var(--ease-out);
+    translate 300ms var(--ease-out),
+    scale 300ms var(--ease-out);
 }
 .b3.shown .layer {
   opacity: 0;

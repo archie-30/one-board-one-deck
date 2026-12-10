@@ -192,11 +192,8 @@ function onUp(e: PointerEvent) {
   if (m.sticky || m.closing) return
   finger.value = null
   const p = pickSlot(e.clientX - m.cx, e.clientY - m.cy, m.angles, m.fan, 26, RADIUS + 70)
-  if (p === 'center') {
-    // 在中央放開：選單留著，改用點的
-    m.sticky = true
-    hover.value = -1
-  } else if (typeof p === 'number' && !entries.value[p].empty) choose(p)
+  // 放開在某一格上＝選那一格；其他地方（包括中央）放開＝選單收起來（v1.1.2 使用者要的）
+  if (typeof p === 'number' && !entries.value[p].empty) choose(p)
   else closeMenu()
 }
 function onCancel(e: PointerEvent) {

@@ -148,6 +148,11 @@ export async function finishBoot() {
   bar.style.transition = `opacity 240ms ease, transform 320ms ${EASE}`
   bar.style.opacity = '0'
   bar.style.transform = 'translate(-50%, 1.2vmin)'
+  const ver = boot.querySelector<HTMLElement>('.ver')
+  if (ver) {
+    ver.style.transition = 'opacity 240ms ease'
+    ver.style.opacity = '0'
+  }
   await wait(380)
 
   // 3. 主畫面開始進場（插圖先藏著），牌扇、棋盤飛過去

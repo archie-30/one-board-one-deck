@@ -10,6 +10,7 @@ import { reducedMotion } from '@/core/motion'
 import { lastGain, levelOf, levelProgress, levelStart, myLook, unlockQueue, xpNeed, type Part, type Unlock } from '@/core/profile'
 import { MAX_LEVEL } from '@/data/profile'
 import { S } from '@/data/strings'
+import { openProfile } from '@/core/nav'
 import Avatar from './art/Avatar.vue'
 import type { Look } from './art/look'
 import DailyReward from './DailyReward.vue'
@@ -109,6 +110,16 @@ function afterBar() {
   later(hide, 250 + n * 260 + (n ? 2600 : 1800))
 }
 
+/** 點剛解鎖的東西：卡片收走、打開個人資料那一頁（稱號或頭像分頁） */
+function openGot() {
+  if (!card.value || leaving.value) return
+  playSound('tap')
+  const tab = items.value.some((i) => i.kind === 'title') ? 'titles' : 'avatar'
+  clearAll()
+  hide()
+  openProfile(tab)
+}
+
 function hide() {
   leaving.value = true
   later(() => {
@@ -202,7 +213,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
         </div>
       </div>
       <!-- 這次解鎖的東西 -->
-      <div v-if="items.length && revealed" class="got">
+      <!-- 點這一塊＝打開個人資料（v1.1.2 使用者要的） -->
+      <div v-if="items.length && revealed" class="got" role="button" tabindex="0" @click="openGot">
         <TransitionGroup name="got">
           <template v-for="(it, i) in visible" :key="it.kind === 'title' ? 't' + it.id : 'a' + it.part + it.value">
             <span v-if="i < revealed" class="item">
@@ -417,6 +429,8 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 }
 /* 解鎖的東西 */
 .got {
+  pointer-events: auto;
+  cursor: pointer;
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.4rem;

@@ -54,9 +54,9 @@ function close() {
   confirmReset.value = false
   emit('close')
 }
-/** 幫電腦取名字（v1.1.0 從主畫面左下移過來）：關掉設定、換到那一頁 */
+/** 為電腦命名（v1.1.0 從主畫面左下移過來）：直接換頁，設定頁跟著主畫面一起沉下去
+ *  （先關設定再換頁的話，設定淡掉的那一下會露出主畫面＝閃一下） */
 function openNames() {
-  close()
   go({ name: 'names' })
 }
 // 網頁版按 Esc：關掉設定（格式化的最後確認開著時先關那個）
@@ -136,6 +136,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
               <p class="help">{{ T.avoidCutoutHelp }}</p>
             </div>
             <Switch :on="settings.avoidCutout" :label="T.avoidCutout" @change="(v) => (settings.avoidCutout = v)" />
+          </div>
+          <div class="row rise" style="--i: 6">
+            <div>
+              <p class="t-black lb">{{ T.board3dMenu }}</p>
+              <p class="help">{{ T.board3dMenuHelp }}</p>
+            </div>
+            <Switch :on="settings.board3dMenu !== false" :label="T.board3dMenu" @change="(v) => (settings.board3dMenu = v)" />
           </div>
           <div class="row rise" style="--i: 6">
             <div>

@@ -19,7 +19,6 @@ import Avatar from '@/ui/art/Avatar.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import GachaMachine from '@/ui/GachaMachine.vue'
-import IconBtn from '@/ui/IconBtn.vue'
 import Page from '@/ui/Page.vue'
 import TossIcon from '@/ui/toss/TossIcon.vue'
 
@@ -49,15 +48,9 @@ const react = ref<Mood | null>(null)
 let reactTimer = 0
 function pickItem(id: string, ev: MouseEvent) {
   picked.value = id
-  if (!hasToss(id)) {
-    playSound('error')
-    const el = ev.currentTarget as HTMLElement
-    if (!reducedMotion()) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 220 })
-    return
-  }
-  // 選了一格快捷就換上去（已經在別格就對調）；換完停在同一格
+  // 選了一格快捷就換上去（已經在別格就對調）；換完停在同一格。還沒抽到的不能放進快捷，但一樣可以丟丟看
   const i = slotSel.value
-  if (i !== null) {
+  if (i !== null && hasToss(id)) {
     const slots = tossSave.slots.slice()
     const j = slots.indexOf(id)
     if (j !== i) {
@@ -285,7 +278,7 @@ async function again() {
 <template>
   <Page :title="T.title" label="GACHA" :num="T.pts(gacha.points)">
     <template #head>
-      <span class="info rise" style="--i: 2"><IconBtn icon="info" size="1.75rem" :label="T.rules" @click="rulesOpen = true" /></span>
+      <button class="info rise" style="--i: 2" :aria-label="T.rules" @click="rulesOpen = true">{{ T.rules }}</button>
     </template>
     <div class="wrap">
       <!-- 扭蛋機：點了就抽 -->
@@ -317,12 +310,12 @@ async function again() {
         <Transition name="nm" mode="out-in">
           <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">{{ picked ? pickedName : T.pick }}</p>
         </Transition>
-        <div v-for="k in (['fruit', 'friendly'] as const)" :key="k" class="coll">
+        <div class="coll">
           <button
-            v-for="t in TOSS_ITEMS.filter((x) => x.kind === k)"
+            v-for="t in TOSS_ITEMS"
             :key="t.id"
             class="gi"
-            :class="{ have: gacha.owned.includes(t.id), sel: picked === t.id, inslot: tossSave.slots.includes(t.id) }"
+            :class="{ have: gacha.owned.includes(t.id), sel: picked === t.id }"
             :aria-label="S.toss.items[t.id]"
             @click="pickItem(t.id, $event)"
           >
@@ -370,7 +363,24 @@ async function again() {
 
 <style scoped>
 .info {
-  align-self: center;
+  /* 規則：標題旁一行淡淡的小字（使用者嫌圓形 i 按鈕太顯眼） */
+  align-self: flex-end;
+  margin-bottom: 0.55rem;
+  border-bottom: 0.08rem dashed currentColor;
+  color: var(--color-ink-3);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  transition: color 160ms ease;
+}
+.info:active {
+  color: var(--color-ink);
+}
+@media (hover: hover) {
+  .info:hover {
+    color: var(--color-ink);
+  }
 }
 .wrap {
   display: flex;
@@ -420,7 +430,7 @@ async function again() {
 /* ── 自己的頭像 ── */
 .me {
   display: flex;
-  width: 17%;
+  width: 14%;
   flex: none;
   flex-direction: column;
   align-items: center;
@@ -516,13 +526,15 @@ async function again() {
 }
 .coll {
   display: grid;
-  grid-template-columns: repeat(15, 1fr);
-  gap: 0.2rem;
+  /* 30 個排成 3 排，一格大一點（使用者嫌太小） */
+  grid-template-columns: repeat(10, 1fr);
+  gap: 0.3rem;
+  max-width: 40rem;
 }
 .gi {
   position: relative;
   aspect-ratio: 1;
-  padding: 0.14rem;
+  padding: 0.08rem;
   border: 0.1rem solid transparent;
   border-radius: 0.3rem;
   transition:
@@ -530,15 +542,17 @@ async function again() {
     background-color 160ms ease;
 }
 .gi :deep(svg) {
-  opacity: 0.18;
-  filter: grayscale(1) brightness(0.2);
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 圖示本身在 40 格的畫布裡留了邊，放大一點填滿格子 */
+  transform: scale(1.3);
+  opacity: 0.22;
+  filter: grayscale(1) brightness(0.25);
 }
 .gi.have :deep(svg) {
   opacity: 1;
   filter: none;
-}
-.gi.inslot {
-  background: color-mix(in srgb, var(--color-yellow) 35%, transparent);
 }
 .gi.sel {
   border-color: var(--color-red);

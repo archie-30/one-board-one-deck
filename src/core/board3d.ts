@@ -10,6 +10,12 @@ export function setProjector(p: Projector | null) {
   projector = p
 }
 
+/** 2D 棋盤雙指放大了幾倍（Board3D 設定）：用螢幕 px 直接當位移的拖曳要除以它，棋子才跟得上手指 */
+export let zoom2d = 1
+export function setZoom2d(s: number) {
+  zoom2d = s
+}
+
 /** 螢幕上的點 → 棋盤平放時的點（2D 棋盤收到的點已經換算好了，原封不動） */
 export function toFlat(x: number, y: number, _el?: Element | null): { x: number; y: number } {
   return { x, y }
