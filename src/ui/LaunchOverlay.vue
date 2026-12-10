@@ -18,7 +18,7 @@ const showFill = ref(false)
 const ease = 'cubic-bezier(0.77, 0, 0.175, 1)'
 const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)'
 /** 各段長度（毫秒）。進場：拿起翻面 lift → 展開 grow → 揭開 wipe；離開：蓋住 cover → 縮回 shrink → 翻回飛走 back */
-const D = { lift: 560, grow: 300, nameOut: 200, wipeDelay: 60, wipe: 300, cover: 300, nameIn: 260, nameInDelay: 100, shrink: 260, back: 520 }
+const D = { lift: 560, grow: 300, nameOut: 140, wipeDelay: 30, wipe: 190, cover: 190, nameIn: 180, nameInDelay: 60, shrink: 260, back: 520 }
 let safety = 0
 /** 展開成整個畫面的速度曲線：一開始就有速度（接住翻面最後那一下），慢慢停 */
 const growEase = 'cubic-bezier(0.32, 0.55, 0.2, 1)'

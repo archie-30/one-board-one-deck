@@ -2,7 +2,7 @@
 // 5 點抽一次；30 個道具機率一樣、已經有的砍半；抽到重複的返還 2 點。存檔 obod.gacha.v1。
 // 改版那一次（以前照等級解鎖道具）：道具收回只剩一開始的 3 個，照目前等級送點數（每級 1 點）。
 import { reactive, watch } from 'vue'
-import { GACHA_COST, GACHA_OWNED_WEIGHT, GACHA_REFUND, TOSS_ITEMS } from '@/data/tossItems'
+import { GACHA_COST, GACHA_DECAY, GACHA_MAX_PULLS, GACHA_REFUND, TOSS_ITEMS } from '@/data/tossItems'
 import { freeToss, gachaPick } from './tossLogic'
 import { levelOf, profile } from './profile'
 import { loadSave, writeSave } from './storage'
@@ -34,7 +34,9 @@ tidy()
 /** 已經有的道具 */
 export const ownedToss = () => gacha.owned
 export const hasToss = (id: string) => gacha.owned.includes(id)
-export const canPull = () => gacha.points >= GACHA_COST
+/** 還有抽得到的道具嗎（每個都被抽滿 5 次就沒有了） */
+export const gachaLeft = () => TOSS_ITEMS.some((t) => (gacha.pulls[t.id] ?? 0) < GACHA_MAX_PULLS)
+export const canPull = () => gacha.points >= GACHA_COST && gachaLeft()
 
 /** 一局結束（recordResult 叫）：加這一局拿到的點數（daily.ts 的 resultPoints） */
 export function gachaResult(pts: number): number {
@@ -52,8 +54,9 @@ export interface PullResult {
 /** 抽一次（點數不夠回 null） */
 export function pull(rand: () => number = Math.random): PullResult | null {
   if (!canPull()) return null
+  const id = gachaPick(gacha.pulls, rand(), GACHA_DECAY, GACHA_MAX_PULLS)
+  if (!id) return null
   gacha.points -= GACHA_COST
-  const id = gachaPick(gacha.owned, rand(), GACHA_OWNED_WEIGHT)
   const fresh = !gacha.owned.includes(id)
   gacha.pulls[id] = (gacha.pulls[id] ?? 0) + 1
   if (fresh) gacha.owned.push(id)

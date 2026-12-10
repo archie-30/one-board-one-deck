@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTossGate, fanFor, fillSlots, freeToss, gachaPick, pickSlot, slotAngles } from './tossLogic'
+import { createTossGate, fanFor, fillSlots, freeToss, gachaPick, gachaWeight, pickSlot, slotAngles } from './tossLogic'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_SLOTS } from '@/data/tossItems'
 
 const N = TOSS_SLOTS + 1
@@ -68,20 +68,25 @@ describe('道具與轉蛋', () => {
     expect(free).toContain(DEFAULT_TOSS)
     expect(new Set(TOSS_ITEMS.map((t) => t.id)).size).toBe(TOSS_ITEMS.length)
   })
-  it('每個都抽得到；已經有的機率砍半', () => {
-    const owned = TOSS_ITEMS.slice(0, 10).map((t) => t.id)
+  it('每個都抽得到；每抽到一次乘 2/3，5 次之後不再出現', () => {
+    const pulls: Record<string, number> = { [TOSS_ITEMS[0].id]: 1, [TOSS_ITEMS[1].id]: 2, [TOSS_ITEMS[2].id]: 5 }
     const count = new Map<string, number>()
     const N = 30000
     for (let i = 0; i < N; i++) {
-      const id = gachaPick(owned, (i + 0.5) / N, 0.5)
+      const id = gachaPick(pulls, (i + 0.5) / N, 2 / 3, 5)!
       count.set(id, (count.get(id) ?? 0) + 1)
     }
-    expect(count.size).toBe(TOSS_ITEMS.length)
-    // 10 個有的（權重 0.5）＋20 個沒有的（權重 1）＝總權重 25
-    expect(count.get(owned[0])! / N).toBeCloseTo(0.5 / 25, 2)
-    expect(count.get(TOSS_ITEMS[20].id)! / N).toBeCloseTo(1 / 25, 2)
-    expect(gachaPick([], 0, 0.5)).toBe(TOSS_ITEMS[0].id)
-    expect(gachaPick([], 1, 0.5)).toBe(TOSS_ITEMS[TOSS_ITEMS.length - 1].id)
+    expect(count.size).toBe(TOSS_ITEMS.length - 1)
+    expect(count.has(TOSS_ITEMS[2].id)).toBe(false)
+    const total = 27 + 2 / 3 + 4 / 9
+    expect(count.get(TOSS_ITEMS[0].id)! / N).toBeCloseTo(2 / 3 / total, 2)
+    expect(count.get(TOSS_ITEMS[1].id)! / N).toBeCloseTo(4 / 9 / total, 2)
+    expect(count.get(TOSS_ITEMS[20].id)! / N).toBeCloseTo(1 / total, 2)
+    expect(gachaWeight(5, 2 / 3, 5)).toBe(0)
+    expect(gachaPick({}, 0, 2 / 3, 5)).toBe(TOSS_ITEMS[0].id)
+    expect(gachaPick({}, 1, 2 / 3, 5)).toBe(TOSS_ITEMS[TOSS_ITEMS.length - 1].id)
+    const all = Object.fromEntries(TOSS_ITEMS.map((t) => [t.id, 5]))
+    expect(gachaPick(all, 0.5, 2 / 3, 5)).toBeNull()
   })
 })
 

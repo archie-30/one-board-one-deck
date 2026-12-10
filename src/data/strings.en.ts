@@ -347,8 +347,9 @@ export const en: Strings = {
     rulesLines: [
       'Win a game to earn points: Low/Easy 1, Mid and High 2, Master 3 (games without levels give 2; solo clears count too).',
       'Card games: 2nd place also earns points, 1 less than that level gives (same for the daily task).',
+      'Solo clears: Spider 1/2/3, Klondike 1/2, FreeCell 2, Pyramid 1/2; Peg Solitaire gives 1 with 4 or fewer pegs left, 2 with 2 or fewer, 3 for a full clear.',
       '5 points per pull. Items you get can be thrown at opponents by tapping their avatar.',
-      'All 30 items have the same chance; ones you already own are half as likely.',
+      'All 30 items start with the same chance; each time one is pulled, its chance is multiplied by 2/3, and after 5 pulls it stops appearing.',
       'Pulling an item you already own refunds 2 points.',
       'Pass-and-play and watch mode don\'t earn points.',
     ],

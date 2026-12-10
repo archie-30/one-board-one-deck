@@ -2,7 +2,7 @@
 import { reactive, watch } from 'vue'
 import type { Difficulty } from '@/engine/common/types'
 import { gainXp, resetProfile } from './profile'
-import { dailyXp, dailyResult, resetDaily, resultPoints } from './daily'
+import { dailyXp, dailyResult, resetDaily, resultPoints, soloPoints } from './daily'
 import { gachaResult, resetGacha } from './gacha'
 import { loadSave, storageKey, writeSave } from './storage'
 
@@ -190,12 +190,12 @@ export const RECENT_MAX = 100
  * 記一場結果（每個玩法、每個難度各自記；沒有難度的玩法用 'all'），同時給經驗值（個人資料）。
  * perf：這一局的表現 0～1（贏多少／輸的話差多少，1＝差一點就贏），算不出來就不給（當 0.5）。
  */
-/** place：撲克牌的名次（第 2 名也拿點數，少 1 點；v1.1.0） */
-export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 'd', perf?: number, place?: number) {
+/** place：撲克牌的名次（第 2 名也拿點數，少 1 點；v1.1.0）；remain：孔明棋剩幾顆（照它給點數，daily.ts 的 soloPoints） */
+export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 'd', perf?: number, place?: number, remain?: number) {
   const key = `${gameId}:${level}`
   stats.recent[key] = ((stats.recent[key] ?? '') + result).slice(-RECENT_MAX)
   // 這一場剛好完成每日任務（中等以上贏 2 場或挑戰贏 1 場，難度照 level）：經驗多給 dailyXp()（平日 100、週六日 150；跟這局的經驗一起跳）
-  const pts = resultPoints(result, level, place)
+  const pts = soloPoints(gameId, level, result, remain) ?? resultPoints(result, level, place)
   const daily = dailyResult(pts)
   // 轉蛋點數：跟每日任務一樣的算法
   gachaResult(pts)

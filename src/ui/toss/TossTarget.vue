@@ -10,7 +10,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { S } from '@/data/strings'
 import { TOSS_COOLDOWN_MS, TOSS_HOLD_MS, TOSS_PER_MATCH, TOSS_SLOP_PX, tossItem } from '@/data/tossItems'
 import { createTossGate, fanFor, pickSlot, slotAngles, type Fan } from '@/core/tossLogic'
-import { type TossInfo, avatarRect, lastToss, launchToss, registerAvatar, tossAllowed, tossSave, tossSlots } from '@/core/toss'
+import { type TossInfo, avatarRect, netOf, registerNetAvatar, sendToss, lastToss, launchToss, registerAvatar, tossAllowed, tossSave, tossSlots } from '@/core/toss'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import type { Mood } from '@/ui/art/look'
@@ -29,14 +29,20 @@ const props = defineProps<{
   info?: TossInfo
   /** 暫時不能丟（觀戰、看電腦玩） */
   off?: boolean
+  /** 連線對局：這顆頭像是房間裡第幾號座位（絕對座位）；有給才會送給別人看、收別人丟的 */
+  net?: number
 }>()
 const emit = defineEmits<{ toss: [item: string] }>()
 
 const T = S.toss
 const root = ref<HTMLElement>()
-onMounted(() => registerAvatar(props.seat, root.value ?? null))
+onMounted(() => {
+  registerAvatar(props.seat, root.value ?? null, props.net)
+  if (props.net !== undefined && root.value) registerNetAvatar(props.net, { el: root.value, hit: (item) => setReact(tossItem(item)!.mood) })
+})
 onBeforeUnmount(() => {
   registerAvatar(props.seat, null)
+  if (props.net !== undefined) registerNetAvatar(props.net, null)
   clearHold()
   window.clearTimeout(reactTimer)
   window.clearTimeout(hintTimer)
@@ -72,6 +78,9 @@ function throwItem(item: string) {
   const from = avatarRect(props.from!) ?? to
   if (!to || !from) return
   launchToss(item, from, to, () => setReact(tossItem(item)!.mood))
+  // 連線：丟的人是自己（有座位）、被丟的也有座位，就告訴伺服器
+  const fromNet = netOf(props.from!)
+  if (props.net !== undefined && fromNet !== undefined && fromNet !== props.net) sendToss(props.net, item)
   emit('toss', item)
 }
 

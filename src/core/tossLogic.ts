@@ -93,19 +93,26 @@ export type TossGate = ReturnType<typeof createTossGate>
 /** 一開始就有的道具 */
 export const freeToss = (items: TossItem[] = TOSS_ITEMS) => items.filter((t) => t.free).map((t) => t.id)
 
+/** 一個道具抽中的權重：一開始都是 1，每被抽到一次乘 decay，被抽到 maxPulls 次之後就是 0（v1.1.6 使用者要的） */
+export function gachaWeight(pulls: number, decay: number, maxPulls: number): number {
+  if (pulls >= maxPulls) return 0
+  return Math.pow(decay, Math.max(0, pulls))
+}
 /**
- * 轉蛋抽一個：每個道具機率一樣，已經有的機率乘 ownedWeight（砍半）。r 是 0～1 的亂數。
+ * 轉蛋抽一個：照每個道具被抽到幾次算權重（gachaWeight）。r 是 0～1 的亂數。全部都是 0 時回 null（抽完了）。
  */
-export function gachaPick(owned: string[], r: number, ownedWeight: number, items: TossItem[] = TOSS_ITEMS): string {
-  const have = new Set(owned)
-  const w = items.map((t) => (have.has(t.id) ? ownedWeight : 1))
+export function gachaPick(pulls: Record<string, number>, r: number, decay: number, maxPulls: number, items: TossItem[] = TOSS_ITEMS): string | null {
+  const w = items.map((t) => gachaWeight(pulls[t.id] ?? 0, decay, maxPulls))
   const total = w.reduce((x, y) => x + y, 0)
+  if (total <= 0) return null
   let t = Math.min(Math.max(r, 0), 0.999999) * total
   for (let i = 0; i < items.length; i++) {
+    if (!w[i]) continue
     t -= w[i]
     if (t < 0) return items[i].id
   }
-  return items[items.length - 1].id
+  for (let i = items.length - 1; i >= 0; i--) if (w[i]) return items[i].id
+  return null
 }
 
 /**

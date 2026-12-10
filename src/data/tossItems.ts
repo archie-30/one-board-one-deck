@@ -29,11 +29,11 @@ export const TOSS_ITEMS: TossItem[] = [
   { id: 'popper', kind: 'friendly', fx: 'confetti', mood: 'happy' },
   { id: 'strawberry', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'rose', kind: 'friendly', fx: 'petals', mood: 'happy' },
-  { id: 'grapes', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'grapes', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'orange', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'gift', kind: 'friendly', fx: 'confetti', mood: 'happy' },
   { id: 'trophy', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
-  { id: 'cherry', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'cherry', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'coffee', kind: 'friendly', fx: 'hearts', mood: 'happy' },
   { id: 'lemon', kind: 'fruit', fx: 'splat', mood: 'sad' },
   { id: 'music', kind: 'friendly', fx: 'stars', mood: 'happy' },
@@ -42,8 +42,8 @@ export const TOSS_ITEMS: TossItem[] = [
   { id: 'cake', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'rainbow', kind: 'friendly', fx: 'confetti', mood: 'happy' },
   { id: 'fireworks', kind: 'friendly', fx: 'confetti', mood: 'happy' },
-  { id: 'durian', kind: 'fruit', fx: 'burst', mood: 'sad' },
-  { id: 'pineapple', kind: 'fruit', fx: 'burst', mood: 'shock' },
+  { id: 'durian', kind: 'fruit', fx: 'splat', mood: 'sad' },
+  { id: 'pineapple', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'medal', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
   { id: 'pie', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'gem', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
@@ -72,6 +72,8 @@ export const tossItem = (id: string) => TOSS_ITEMS.find((t) => t.id === id)
 /** 轉蛋：抽一次要幾點、抽到重複的返還幾點、已經有的道具機率乘多少（v1.1.0 使用者要的） */
 export const GACHA_COST = 5
 export const GACHA_REFUND = 2
-export const GACHA_OWNED_WEIGHT = 0.5
+/** 每被抽到一次，下次抽中的機率再乘 2/3；被抽到 5 次之後不會再出現（v1.1.6 使用者要的） */
+export const GACHA_DECAY = 2 / 3
+export const GACHA_MAX_PULLS = 5
 /** 扭蛋殼的顏色（上半殼） */
 export const GACHA_CAP_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']
