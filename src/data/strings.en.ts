@@ -163,7 +163,7 @@ export const en: Strings = {
       game: (played: number, wins: number) => `${played} played · ${wins} won`,
       none: 'Not played yet',
     },
-    howXp: ['Every game gives XP, up to 50.', 'Wins give most, then draws; losses by how close.', 'Stronger computers give more.', 'Every 300 XP is one level,', 'and it keeps going past Lv 100.'],
+    howXp: ['Every game gives XP, up to 50.', 'Wins give most, then draws; losses by how close.', 'Stronger computers give more.', '200 XP per level, 250 from Lv 20, 300 from Lv 50,', 'and it keeps going past Lv 100.'],
     save: 'Save',
     saved: 'Saved',
     leave: {
