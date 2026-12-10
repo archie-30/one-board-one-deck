@@ -655,6 +655,21 @@ function upGuard(e: PointerEvent) {
   up2d(e)
   if (panning) blockClickUntil = performance.now() + 350
 }
+/** 2D 滾輪縮放（有滑鼠的裝置；v1.1.4：選單關掉時電腦上也要能放大），以游標那一點為準 */
+function wheel2d(e: WheelEvent) {
+  if (mode.value !== 'flat' || !stage.value) return
+  const r = layer.value?.getBoundingClientRect()
+  if (!r) return
+  const { x, y, s: s0 } = pan2d.value
+  const s = clamp(s0 * Math.exp(-e.deltaY * 0.0015), ZOOM2D)
+  if (s === s0) return
+  e.preventDefault()
+  const cx = r.left + r.width / 2 - x
+  const cy = r.top + r.height / 2 - y
+  const k = s / s0
+  pan2dEase.value = false
+  pan2dTo(e.clientX - cx - k * (e.clientX - cx - x), e.clientY - cy - k * (e.clientY - cy - y), s)
+}
 const pan2dMoved = computed(() => Math.abs(pan2d.value.x) > 1 || Math.abs(pan2d.value.y) > 1 || Math.abs(pan2d.value.s - 1) > 0.01)
 async function resetPan2d(animate = true) {
   if (!pan2dMoved.value) return
@@ -689,6 +704,7 @@ onMounted(() => {
     h.addEventListener('pointerup', upGuard, true)
     h.addEventListener('pointercancel', upGuard, true)
     h.addEventListener('click', click2d, true)
+    h.addEventListener('wheel', wheel2d, { passive: false })
   }
   ro = new ResizeObserver(() => {
     if (world && stage.value && canvas.value) {
@@ -714,6 +730,7 @@ onBeforeUnmount(() => {
     h.removeEventListener('pointerup', upGuard, true)
     h.removeEventListener('pointercancel', upGuard, true)
     h.removeEventListener('click', click2d, true)
+    h.removeEventListener('wheel', wheel2d)
   }
   host.value?.classList.remove('b3-host', 'b3-shown', 'b3-noctl', 'b3-zoom')
   setZoom2d(1)
@@ -823,9 +840,12 @@ html.lite .b3-host:is(.b3-shown, .b3-zoom) > aside {
   opacity: 1;
 }
 .b3-host > aside:first-of-type::before {
+  /* 一直墊到螢幕最左邊（放大的棋盤伸到邊緣也蓋得住，v1.1.4） */
+  left: -50vw;
   background: linear-gradient(90deg, var(--color-paper) 0 58%, color-mix(in srgb, var(--color-paper) 0%, transparent));
 }
 .b3-host > aside:last-of-type::before {
+  right: -50vw;
   background: linear-gradient(270deg, var(--color-paper) 0 58%, color-mix(in srgb, var(--color-paper) 0%, transparent));
   mask-image: linear-gradient(180deg, #000 0 80%, transparent 92%);
 }

@@ -11,6 +11,7 @@ import { NEWS } from '@/data/news'
 import { S } from '@/data/strings'
 import { getGame } from '@/games/registry'
 import Btn from './Btn.vue'
+import TossNews from './TossNews.vue'
 
 const T = S.app
 const games = computed(() => NEWS.games.map((id) => getGame(id)).filter((g) => g.id && NEWS.games.includes(g.id)))
@@ -23,6 +24,12 @@ function open(id: string) {
   settings.lastGame[g.category] = g.id
   newsOpen.value = false
   window.setTimeout(() => go({ name: 'category', category: g.category }), 220)
+}
+/** 新功能公告：去轉蛋頁 */
+function openGacha() {
+  playSound('tap')
+  newsOpen.value = false
+  window.setTimeout(() => go({ name: 'gacha' }), 220)
 }
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || !newsOpen.value) return
@@ -40,13 +47,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
     <section v-if="newsOpen" class="np" role="dialog" aria-modal="true">
       <div class="backdrop" />
       <header class="head">
-        <h1 class="t-black title"><span class="mask"><span>{{ T.newsTitle }}</span></span></h1>
+        <h1 class="t-black title"><span class="mask"><span>{{ NEWS.feature ? T.newsFeatTitle : T.newsTitle }}</span></span></h1>
         <p class="t-label rise badge" style="--i: 2">{{ T.newsLabel }}</p>
       </header>
       <div class="rule wipe" style="--i: 2" />
-      <p class="lead rise" style="--i: 2">{{ T.newsLead(games.length) }}</p>
+      <!-- 新功能：左邊小動畫、右邊三句怎麼用 -->
+      <template v-if="NEWS.feature === 'toss'">
+        <p class="lead rise" style="--i: 2">{{ T.newsFeatLead }}</p>
+        <div class="feat">
+          <div class="fstage rise" style="--i: 3"><TossNews /></div>
+          <ol class="flines">
+            <li v-for="(l, i) in T.newsFeatLines" :key="i" class="rise" :style="{ '--i': i + 3 }"><b class="t-slab no">{{ i + 1 }}</b><span>{{ l }}</span></li>
+          </ol>
+        </div>
+      </template>
+      <p v-else class="lead rise" style="--i: 2">{{ T.newsLead(games.length) }}</p>
       <p v-if="NEWS.extra" class="extra rise" style="--i: 2"><b class="tag t-slab">{{ T.newsExtra[NEWS.extra].tag }}</b>{{ T.newsExtra[NEWS.extra].text }}</p>
-      <div class="tiles" :class="{ many: games.length >= 3, crowd: games.length >= 4 }">
+      <div v-if="!NEWS.feature" class="tiles" :class="{ many: games.length >= 3, crowd: games.length >= 4 }">
         <button v-for="(g, i) in games" :key="g.id" class="tile rise" :class="g.category" :style="{ '--i': i + 3 }" @click="open(g.id)">
           <span class="cv halftone"><component :is="g.cover" active /></span>
           <span class="info">
@@ -60,6 +77,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         </button>
       </div>
       <footer class="foot rise" style="--i: 5">
+        <Btn v-if="NEWS.feature === 'toss'" tone="red" @click="openGacha">{{ T.newsFeatGo }}</Btn>
         <Btn tone="ink" arrow data-back @click="close">{{ T.newsOk }}</Btn>
       </footer>
     </section>
@@ -252,6 +270,58 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 .foot {
   display: flex;
   justify-content: flex-end;
+  gap: 0.8rem;
+}
+/* 新功能：左邊動畫舞台（紙卡）、右邊三句 */
+.feat {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.6rem;
+  padding: 0.7rem 0.45rem 0.9rem 0;
+}
+.fstage {
+  height: 100%;
+  min-height: 0;
+  border: 0.16rem solid var(--color-ink);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+  box-shadow: 0.35rem 0.35rem 0 var(--color-ink);
+}
+.flines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.flines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.flines .no {
+  display: grid;
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border: 0.12rem solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-yellow);
+  color: var(--on-yellow);
+  font-size: 0.85rem;
+}
+@media (max-height: 420px) {
+  .flines {
+    gap: 0.5rem;
+  }
+  .flines li {
+    font-size: 0.88rem;
+  }
 }
 .np-enter-active {
   transition:

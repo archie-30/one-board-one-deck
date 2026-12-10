@@ -41,19 +41,23 @@ const force = rnd(0.75, 1.3)
 /** 數量也隨機一點 */
 const many = (n: number) => Math.max(2, Math.round(n * rnd(0.7, 1.35)))
 
-/** 汁液的顏色 */
-const JUICE: Record<string, string> = {
-  tomato: 'var(--color-red)',
-  banana: 'var(--color-yellow)',
-  egg: 'var(--color-yellow)',
-  watermelon: 'var(--color-red)',
-  lemon: 'var(--color-yellow)',
-  cake: 'var(--color-card)',
-  strawberry: 'var(--color-red)',
-  orange: 'var(--color-yellow)',
-  peach: 'var(--color-red)',
-  pie: 'var(--color-card)',
-  goldtomato: 'var(--color-yellow)',
+/** 汁液的顏色（主色、副色；v1.1.4 使用者要的：每種不一樣，不要一堆紅色） */
+const JUICE: Record<string, string[]> = {
+  tomato: ['var(--color-red)', '#ffd84a'],
+  banana: ['#ffe27a', '#fff6d0'],
+  egg: ['#ffb41f', '#fffaf0'],
+  watermelon: ['#ff6f86', '#2b8a4a'],
+  lemon: ['#e4ef5a', '#fffbd0'],
+  cake: ['#8a4b2a', '#fff3e0'],
+  strawberry: ['#ff4f86', '#ffd0df'],
+  orange: ['#ff9426', '#ffd28a'],
+  peach: ['#ffab8a', '#ffe3d4'],
+  pie: ['#fff3e0', '#d99a52'],
+  goldtomato: ['var(--color-yellow)', '#fff4b0'],
+  grapes: ['#8150c4', '#c7a6f0'],
+  cherry: ['#b5173b', '#ff6f86'],
+  durian: ['#bccf4c', '#f3f0a0'],
+  pineapple: ['#ffd23f', '#3a8f4a'],
 }
 const PARTY = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
 
@@ -185,7 +189,8 @@ function impact(still: boolean) {
   switch (item.fx) {
     case 'splat':
     case 'golden': {
-      const c = JUICE[item.id] ?? 'var(--color-red)'
+      const cs = JUICE[item.id] ?? ['var(--color-red)']
+      const c = cs[0]
       const w = hitR * rnd(1.1, 1.6)
       // 污漬（每次轉不同角度、壓扁的方向不同）：先壓扁擴散，停 2 秒，再淡掉
       const rot = `rotate(${rnd(0, 360)}deg)`
@@ -206,7 +211,7 @@ function impact(still: boolean) {
         { duration: 2600, easing: 'ease-out' },
         w,
       )
-      spray(still ? 5 : 10, [c], [hitR * 0.9, hitR * 2], [4, 9], 'dot', still)
+      spray(still ? 5 : 10, [c, c, ...cs.slice(1)], [hitR * 0.9, hitR * 2], [4, 9], 'dot', still)
       if (item.fx === 'golden') {
         spray(still ? 6 : 14, ['var(--color-yellow)', 'var(--color-card)', 'var(--color-red)'], [hitR * 1.2, hitR * 2.6], [5, 8], 'rect', still)
         for (let i = 0; i < 6; i++) sparkle(i, still)
@@ -275,8 +280,9 @@ function impact(still: boolean) {
       life = 2000
       break
     case 'burst': {
-      const c = item.id === 'grapes' ? 'var(--color-blue)' : item.id === 'cherry' ? 'var(--color-red)' : item.id === 'durian' ? 'var(--color-green, #3a8f4a)' : 'var(--color-yellow)'
-      spray(still ? 4 : 7, [c], [hitR * 1.2, hitR * 2.4], [10, 14], 'dot', still)
+      const cs = JUICE[item.id] ?? ['var(--color-yellow)']
+      spray(still ? 4 : 7, [cs[0]], [hitR * 1.2, hitR * 2.4], [10, 14], 'dot', still)
+      spray(still ? 3 : 6, cs, [hitR * 0.8, hitR * 1.8], [4, 7], 'dot', still)
       break
     }
   }
