@@ -139,6 +139,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
           </div>
           <div class="row rise" style="--i: 6">
             <div>
+              <p class="t-black lb">{{ T.board3dMenu }}</p>
+              <p class="help">{{ T.board3dMenuHelp }}</p>
+            </div>
+            <Switch :on="settings.board3dMenu !== false" :label="T.board3dMenu" @change="(v) => (settings.board3dMenu = v)" />
+          </div>
+          <div class="row rise" style="--i: 6">
+            <div>
               <p class="t-black lb">{{ T.cardStarts }}</p>
               <p class="help">{{ T.cardStartsHelp }}</p>
             </div>

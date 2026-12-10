@@ -3,7 +3,7 @@
 // 動畫：走一步時棋子沿著路線一格一格跳過去（連吃就連跳），被吃的子在原地縮小消失；
 //       悔棋時倒著播（棋子沿原路跳回去、被吃的子冒回來）。
 // 純畫面：點哪一格就往外丟 pick(格子)，規則與輪到誰由外面決定。
-import { toFlat } from '@/core/board3d'
+import { toFlat, zoom2d } from '@/core/board3d'
 import { computed, nextTick, ref, watch } from 'vue'
 import { reducedMotion } from '@/core/motion'
 import { cssColor, useScene3D } from '@/ui/three/useScene'
@@ -50,7 +50,7 @@ function move(e: PointerEvent) {
     root.value?.setPointerCapture(e.pointerId)
     emit('grab', d.from)
   }
-  drag.value = { ...d, dx, dy, moved: true }
+  drag.value = { ...d, dx: dx / zoom2d, dy: dy / zoom2d, moved: true }
 }
 function up(e: PointerEvent) {
   const d = drag.value

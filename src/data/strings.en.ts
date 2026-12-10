@@ -617,6 +617,8 @@ export const en: Strings = {
     ],
     keepAwake: 'Keep screen on',
     keepAwakeHelp: "The screen won't dim or lock while the game is open, so take your time; other apps follow your phone's setting.",
+    board3dMenu: '2D/3D menu',
+    board3dMenuHelp: 'The 2D/3D switch and reset-view button at the top left of board games. Turn it off to keep only the menu button; boards stay 2D.',
     avoidCutout: 'Avoid camera notch',
     avoidCutoutHelp: "On phones with a notch or punch-hole camera, the screen shrinks slightly so buttons, cards and pieces aren't hidden.",
     liteFx: 'Reduce effects',
