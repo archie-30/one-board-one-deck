@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { playSound } from '@/core/audio'
 import { back, setBackGuard } from '@/core/nav'
-import { hasTitle, levelOf, titleProgress, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
+import { hasTitle, isFresh, seeTitle, levelOf, titleProgress, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
 import { NAME_MAX_WIDTH } from '@/data/namePool'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
 import { S } from '@/data/strings'
@@ -78,6 +78,7 @@ const info = ref<{ key: string; name: string; how: string; got: boolean; prog?: 
 function pickTitle(id: string) {
   playSound('tap')
   const got = hasTitle(id)
+  seeTitle(id)
   info.value = { key: `t${id}`, name: T.titles[id].name, how: T.titles[id].how, got, prog: titleProgress(id) }
   if (!got) return
   const i = draft.equipped.indexOf(id)
@@ -180,6 +181,10 @@ const totals = computed(() => {
                   <button class="tt" :class="{ locked: !hasTitle(t.id), on: draft.equipped.includes(t.id), sel: info?.key === `t${t.id}` }" @click="pickTitle(t.id)">
                     <Icon v-if="!hasTitle(t.id)" name="lock" class="lk" />
                     <span class="t-black">{{ T.titles[t.id].name }}</span>
+                    <!-- 剛解鎖還沒看過：左上角黃底 NEW，點一下就收起來 -->
+                    <Transition name="badge">
+                      <span v-if="isFresh(t.id)" class="t-label fresh">{{ T.fresh }}</span>
+                    </Transition>
                     <Transition name="badge">
                       <span v-if="draft.equipped.includes(t.id)" class="t-label use">{{ T.equipped }}</span>
                     </Transition>
@@ -571,6 +576,17 @@ const totals = computed(() => {
   color: var(--on-accent);
   padding: 0 0.3rem;
   font-size: 0.55rem;
+}
+.fresh {
+  position: absolute;
+  top: -0.55rem;
+  left: 0.3rem;
+  border: 0.1rem solid var(--color-ink);
+  background: var(--color-yellow);
+  color: var(--on-yellow);
+  padding: 0 0.25rem;
+  font-size: 0.55rem;
+  line-height: 1.25;
 }
 .badge-enter-active {
   animation: tag-in 320ms var(--ease-back);
