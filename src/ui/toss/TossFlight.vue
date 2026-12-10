@@ -41,6 +41,10 @@ const JUICE: Record<string, string> = {
   watermelon: 'var(--color-red)',
   lemon: 'var(--color-yellow)',
   cake: 'var(--color-card)',
+  strawberry: 'var(--color-red)',
+  orange: 'var(--color-yellow)',
+  peach: 'var(--color-red)',
+  pie: 'var(--color-card)',
   goldtomato: 'var(--color-yellow)',
 }
 const PARTY = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
@@ -258,7 +262,7 @@ function impact(still: boolean) {
       life = 2000
       break
     case 'burst': {
-      const c = item.id === 'grapes' ? 'var(--color-blue)' : 'var(--color-yellow)'
+      const c = item.id === 'grapes' ? 'var(--color-blue)' : item.id === 'cherry' ? 'var(--color-red)' : item.id === 'durian' ? 'var(--color-green, #3a8f4a)' : 'var(--color-yellow)'
       spray(still ? 4 : 7, [c], [hitR * 1.2, hitR * 2.4], [10, 14], 'dot', still)
       break
     }

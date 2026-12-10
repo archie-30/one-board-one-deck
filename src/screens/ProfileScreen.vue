@@ -174,7 +174,7 @@ const totals = computed(() => {
         </div>
         <div class="xp">
           <span class="bar"><span :style="{ width: `${(prog.into / prog.need) * 100}%` }" /></span>
-          <span class="t-label nxt">{{ T.xpNext(prog.need - prog.into, lv + 1) }}</span>
+          <span class="t-label nxt">{{ lv >= LEVEL_CAP_SHOWN ? T.xpMax : T.xpNext(prog.need - prog.into, lv + 1) }}</span>
           <span class="t-label tot">{{ T.xpTotal(profile.xp) }}</span>
         </div>
         <!-- 說明格：經驗怎麼算 ↔ 點到的稱號／零件怎麼解鎖 -->

@@ -17,6 +17,7 @@ export interface TossItem {
 }
 
 export const TOSS_ITEMS: TossItem[] = [
+  // 水果 15 個、友善 15 個（v0.59.4 使用者要的），照解鎖等級排
   { id: 'tomato', kind: 'fruit', level: 1, fx: 'splat', mood: 'shock' },
   { id: 'heart', kind: 'friendly', level: 1, fx: 'hearts', mood: 'happy' },
   { id: 'star', kind: 'friendly', level: 1, fx: 'stars', mood: 'happy' },
@@ -24,14 +25,28 @@ export const TOSS_ITEMS: TossItem[] = [
   { id: 'egg', kind: 'fruit', level: 17, fx: 'splat', mood: 'shock' },
   { id: 'bouquet', kind: 'friendly', level: 19, fx: 'petals', mood: 'happy' },
   { id: 'watermelon', kind: 'fruit', level: 21, fx: 'splat', mood: 'shock' },
+  { id: 'thumbsup', kind: 'friendly', level: 23, fx: 'stars', mood: 'smug' },
   { id: 'popper', kind: 'friendly', level: 25, fx: 'confetti', mood: 'happy' },
+  { id: 'strawberry', kind: 'fruit', level: 27, fx: 'splat', mood: 'shock' },
+  { id: 'rose', kind: 'friendly', level: 28, fx: 'petals', mood: 'happy' },
   { id: 'grapes', kind: 'fruit', level: 29, fx: 'burst', mood: 'shock' },
+  { id: 'orange', kind: 'fruit', level: 31, fx: 'splat', mood: 'shock' },
+  { id: 'gift', kind: 'friendly', level: 32, fx: 'confetti', mood: 'happy' },
   { id: 'trophy', kind: 'friendly', level: 33, fx: 'sparkle', mood: 'smug' },
+  { id: 'cherry', kind: 'fruit', level: 34, fx: 'burst', mood: 'shock' },
+  { id: 'coffee', kind: 'friendly', level: 36, fx: 'hearts', mood: 'happy' },
   { id: 'lemon', kind: 'fruit', level: 37, fx: 'splat', mood: 'sad' },
+  { id: 'music', kind: 'friendly', level: 39, fx: 'stars', mood: 'happy' },
   { id: 'balloon', kind: 'friendly', level: 43, fx: 'pop', mood: 'happy' },
+  { id: 'peach', kind: 'fruit', level: 46, fx: 'splat', mood: 'shock' },
   { id: 'cake', kind: 'fruit', level: 53, fx: 'splat', mood: 'shock' },
+  { id: 'rainbow', kind: 'friendly', level: 56, fx: 'confetti', mood: 'happy' },
   { id: 'fireworks', kind: 'friendly', level: 64, fx: 'confetti', mood: 'happy' },
+  { id: 'durian', kind: 'fruit', level: 70, fx: 'burst', mood: 'sad' },
   { id: 'pineapple', kind: 'fruit', level: 77, fx: 'burst', mood: 'shock' },
+  { id: 'medal', kind: 'friendly', level: 82, fx: 'sparkle', mood: 'smug' },
+  { id: 'pie', kind: 'fruit', level: 90, fx: 'splat', mood: 'shock' },
+  { id: 'gem', kind: 'friendly', level: 95, fx: 'sparkle', mood: 'smug' },
   { id: 'goldtomato', kind: 'fruit', level: 99, fx: 'golden', mood: 'shock' },
 ]
 

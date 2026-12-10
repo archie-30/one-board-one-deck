@@ -15,6 +15,7 @@ import {
   XP_LEVEL_BONUS,
   XP_PER_LEVEL_BY_VERSION,
   XP_TIERS,
+  MAX_LEVEL,
   XP_RULE,
   type TitleRule,
 } from '@/data/profile'
@@ -79,8 +80,11 @@ export function levelStart(level: number) {
   }
   return xp
 }
-/** 等級：從 1 級開始，沒有上限 */
+/** 等級：從 1 級開始，最多 MAX_LEVEL（100） */
 export function levelOf(xp: number) {
+  return Math.min(MAX_LEVEL, rawLevel(xp))
+}
+function rawLevel(xp: number) {
   let lv = 1
   let start = 0
   for (const t of XP_TIERS) {
@@ -94,6 +98,8 @@ export function levelOf(xp: number) {
 /** 這一級已經累積多少、還要多少 */
 export function levelProgress(xp: number) {
   const lv = levelOf(xp)
+  // 滿級：經驗條停在滿格
+  if (lv >= MAX_LEVEL) return { into: xpNeed(lv), need: xpNeed(lv) }
   return { into: xp - levelStart(lv), need: xpNeed(lv) }
 }
 

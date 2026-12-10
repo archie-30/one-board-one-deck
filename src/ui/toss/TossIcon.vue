@@ -75,6 +75,84 @@ defineProps<{ id: string }>()
       <ellipse cx="20" cy="25" rx="10" ry="12" fill="var(--color-yellow)" />
       <path d="M13 19l14 12M27 19 13 31" fill="none" stroke-width="1.4" opacity=".6" />
     </template>
+    <template v-else-if="id === 'thumbsup'">
+      <path d="M8 18h6v16H8z" fill="var(--color-blue)" />
+      <path d="M14 19l5-12c3 0 4 2 3 6l-1 4h9c2 0 3 2 2 4l-3 10c-1 2-2 3-4 3H14z" fill="var(--color-yellow)" />
+    </template>
+    <template v-else-if="id === 'strawberry'">
+      <path d="M8 15c0-4 24-4 24 0 0 9-7 19-12 20C15 34 8 24 8 15z" fill="var(--color-red)" />
+      <path d="M11 13l4-5 5 3 5-3 4 5-9 2z" fill="var(--color-green, #3a8f4a)" />
+      <g fill="var(--color-yellow)" stroke="none"><circle cx="15" cy="20" r="1.1" /><circle cx="22" cy="19" r="1.1" /><circle cx="18" cy="25" r="1.1" /><circle cx="25" cy="25" r="1.1" /><circle cx="20" cy="30" r="1.1" /></g>
+    </template>
+    <template v-else-if="id === 'rose'">
+      <path d="M20 22v13M20 29c-4-1-6-4-6-6 3 0 5 2 6 6z" fill="var(--color-green, #3a8f4a)" />
+      <path d="M11 11c2-6 16-6 18 0 1 7-4 11-9 11s-10-4-9-11z" fill="var(--color-red)" />
+      <path d="M15 12c2 3 8 3 10 0M17 8c1 3 5 3 6 0" fill="none" stroke-width="1.6" />
+    </template>
+    <template v-else-if="id === 'orange'">
+      <circle cx="20" cy="22" r="13" fill="var(--color-yellow)" />
+      <path d="M20 9c1-3 4-4 7-3-1 3-4 4-7 3z" fill="var(--color-green, #3a8f4a)" stroke-width="1.6" />
+      <g fill="var(--color-ink)" stroke="none" opacity=".25"><circle cx="25" cy="26" r="1" /><circle cx="15" cy="28" r="1" /><circle cx="27" cy="19" r="1" /></g>
+      <ellipse cx="14" cy="18" rx="3" ry="2" fill="var(--color-card)" stroke="none" opacity=".7" />
+    </template>
+    <template v-else-if="id === 'gift'">
+      <path d="M7 16h26v6H7zM9 22h22v12H9z" fill="var(--color-red)" />
+      <path d="M17 16h6v18h-6z" fill="var(--color-yellow)" stroke-width="1.6" />
+      <path d="M20 16c-4-8-11-5-8 0zM20 16c4-8 11-5 8 0z" fill="var(--color-yellow)" stroke-width="1.8" />
+    </template>
+    <template v-else-if="id === 'cherry'">
+      <path d="M13 26c3-9 6-16 13-20M27 26c-1-8-1-14-1-20" fill="none" stroke="var(--color-green, #3a8f4a)" stroke-width="2.4" />
+      <path d="M26 6c-4 0-7 2-8 5 4 0 7-2 8-5z" fill="var(--color-green, #3a8f4a)" stroke-width="1.6" />
+      <circle cx="13" cy="28" r="6" fill="var(--color-red)" />
+      <circle cx="27" cy="28" r="6" fill="var(--color-red)" />
+      <circle cx="11" cy="26" r="1.5" fill="var(--color-card)" stroke="none" opacity=".75" />
+      <circle cx="25" cy="26" r="1.5" fill="var(--color-card)" stroke="none" opacity=".75" />
+    </template>
+    <template v-else-if="id === 'coffee'">
+      <path d="M8 15h20v10a9 9 0 0 1-9 9h-2a9 9 0 0 1-9-9z" fill="var(--color-card)" />
+      <path d="M28 18h2a4 4 0 0 1 0 8h-3" fill="none" />
+      <path d="M18 27l-3.5-3.5a2.2 2.2 0 0 1 3.5-2.7 2.2 2.2 0 0 1 3.5 2.7z" fill="var(--color-red)" stroke-width="1.4" />
+      <path d="M14 11c-2-2 2-4 0-6M20 11c-2-2 2-4 0-6" fill="none" stroke-width="1.8" opacity=".55" />
+    </template>
+    <template v-else-if="id === 'music'">
+      <path d="M15 28V9l16-4v19" fill="none" stroke-width="2.6" />
+      <path d="M15 12l16-4" stroke-width="5" />
+      <ellipse cx="11" cy="29" rx="5" ry="4" fill="var(--color-blue)" />
+      <ellipse cx="27" cy="25" rx="5" ry="4" fill="var(--color-blue)" />
+    </template>
+    <template v-else-if="id === 'peach'">
+      <path d="M20 10c9-3 15 5 13 13-2 8-8 12-13 12S9 31 7 23C5 15 11 7 20 10z" fill="var(--color-red)" />
+      <path d="M20 11c-2 6-2 14 1 23" fill="none" stroke-width="1.6" opacity=".6" />
+      <path d="M20 10c2-4 6-6 10-5-2 4-6 5-10 5z" fill="var(--color-green, #3a8f4a)" stroke-width="1.6" />
+      <ellipse cx="13" cy="18" rx="3" ry="2" fill="var(--color-card)" stroke="none" opacity=".6" />
+    </template>
+    <template v-else-if="id === 'rainbow'">
+      <path d="M4 30a16 16 0 0 1 32 0h-5a11 11 0 0 0-22 0z" fill="var(--color-red)" />
+      <path d="M9 30a11 11 0 0 1 22 0h-4a7 7 0 0 0-14 0z" fill="var(--color-yellow)" stroke-width="1.6" />
+      <path d="M13 30a7 7 0 0 1 14 0h-4a3 3 0 0 0-6 0z" fill="var(--color-blue)" stroke-width="1.6" />
+      <ellipse cx="7" cy="31" rx="5" ry="3" fill="var(--color-card)" />
+      <ellipse cx="33" cy="31" rx="5" ry="3" fill="var(--color-card)" />
+    </template>
+    <template v-else-if="id === 'durian'">
+      <ellipse cx="20" cy="22" rx="13" ry="12" fill="var(--color-yellow)" />
+      <path d="M8 18l-3-2 4-1M10 11l-1-4 4 2M17 9l1-4 3 4M25 9l3-3v4M31 13l4-1-2 4M33 21l3 2-4 1M31 30l2 3-4-1M22 34l-1 3-2-3M13 33l-3 2 1-4M8 27l-4 1 3-3" fill="none" stroke-width="1.8" />
+      <path d="M13 17l3 3M24 16l3 3M17 26l3 3M27 25l-2 3" fill="none" stroke-width="1.4" opacity=".5" />
+    </template>
+    <template v-else-if="id === 'medal'">
+      <path d="M12 4h6l4 12h-6zM28 4h-6l-4 12h6z" fill="var(--color-blue)" stroke-width="1.8" />
+      <circle cx="20" cy="25" r="10" fill="var(--color-yellow)" />
+      <path d="M20 19l1.8 3.7 4 .5-2.9 2.8.7 4-3.6-2-3.6 2 .7-4-2.9-2.8 4-.5z" fill="var(--color-card)" stroke-width="1.4" />
+    </template>
+    <template v-else-if="id === 'pie'">
+      <path d="M5 22h30l-3 10H8z" fill="var(--color-yellow)" />
+      <path d="M6 22c0-8 7-12 14-12s14 4 14 12c-3 2-4-1-7 1s-4-2-7 0-4-2-7 0-4-1-7-1z" fill="var(--color-card)" />
+      <circle cx="20" cy="9" r="3" fill="var(--color-red)" />
+    </template>
+    <template v-else-if="id === 'gem'">
+      <path d="M11 8h18l6 9-15 18L5 17z" fill="var(--color-blue)" />
+      <path d="M5 17h30M15 8l-3 9 8 18 8-18-3-9" fill="none" stroke-width="1.6" />
+      <path d="M14 11l-2 5" stroke="var(--color-card)" stroke-width="2" opacity=".8" />
+    </template>
     <template v-else-if="id === 'profile'">
       <circle cx="20" cy="15" r="7" fill="var(--color-card)" />
       <path d="M7 34c1-8 7-11 13-11s12 3 13 11z" fill="var(--color-card)" />
