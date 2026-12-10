@@ -14,6 +14,7 @@ import {
   XP_GAME_CAP,
   XP_LEVEL_BONUS,
   XP_PER_LEVEL,
+  XP_PER_LEVEL_OLD,
   XP_RULE,
   type TitleRule,
 } from '@/data/profile'
@@ -40,16 +41,29 @@ interface Profile {
   played: number
   /** 累計輸幾場（稱號「屢敗屢戰」） */
   lost: number
+  /** 解鎖了還沒看過的稱號（個人資料裡標 NEW，點一下就算看過） */
+  fresh: string[]
+  /** 經驗換算版本：0＝每級 200 的舊存檔，2＝已換算成每級 300 */
+  xpv: number
 }
 
 const FREE = TITLES.filter((t) => t.rule.kind === 'free').map((t) => t.id)
-const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0 }
+const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0, fresh: [], xpv: 2 }
 const KNOWN = new Set(TITLES.map((t) => t.id))
 
 export const profile = reactive(loadSave<Profile>('profile', structuredClone(DEFAULT)))
+/** 存檔裡還沒有 xpv（v0.58.7 以前的舊存檔）：經驗要照新的每級經驗換算 */
+const needsXpScale = (() => {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('obod.profile.v1') ?? localStorage.getItem('obod.profile.v1.bak')
+    return !!raw && !/"xpv"\s*:/.test(raw)
+  } catch {
+    return false
+  }
+})()
 watch(profile, (v) => writeSave('profile', v), { deep: true })
 
-/** 等級：每 300 經驗升一級，從 1 級開始，沒有上限 */
+/** 等級：每 XP_PER_LEVEL 經驗升一級，從 1 級開始，沒有上限 */
 export const levelOf = (xp: number) => Math.floor(xp / XP_PER_LEVEL) + 1
 /** 這一級已經累積多少、還要多少 */
 export const levelProgress = (xp: number) => ({ into: xp % XP_PER_LEVEL, need: XP_PER_LEVEL })
@@ -173,6 +187,7 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
   for (const t of TITLES)
     if (!profile.titles.includes(t.id) && earned(t.rule)) {
       profile.titles.push(t.id)
+      profile.fresh.push(t.id)
       items.push({ kind: 'title', id: t.id })
     }
   lastGain.xp = xp
@@ -186,6 +201,13 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
 
 /** 稱號解鎖了沒（個人頁用） */
 export const hasTitle = (id: string) => profile.titles.includes(id)
+/** 剛解鎖、還沒看過的稱號（個人頁標 NEW） */
+export const isFresh = (id: string) => profile.fresh.includes(id)
+/** 看過了：拿掉 NEW */
+export function seeTitle(id: string) {
+  const i = profile.fresh.indexOf(id)
+  if (i >= 0) profile.fresh.splice(i, 1)
+}
 
 /** 格式化遊戲進度：經驗、稱號、累計歸零（名字留著） */
 export function resetProfile() {
@@ -198,6 +220,9 @@ export function resetProfile() {
 function migrate() {
   const old = profile as Profile & { title?: string }
   delete old.title
+  // v0.58.7 每級經驗 200 → 300：舊存檔（沒有 xpv，讀進來補成 DEFAULT 的 2）要分辨，所以看存檔原文
+  if (needsXpScale) profile.xp = Math.round((profile.xp * XP_PER_LEVEL) / XP_PER_LEVEL_OLD)
+  profile.xpv = 2
   profile.titles = profile.titles.filter((id) => KNOWN.has(id))
   for (const t of TITLES) if (!profile.titles.includes(t.id) && earned(t.rule)) profile.titles.push(t.id)
   profile.equipped = profile.equipped.filter((id) => profile.titles.includes(id)).slice(0, TITLE_SLOTS)

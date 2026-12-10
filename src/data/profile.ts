@@ -2,14 +2,16 @@
 // 稱號名稱與「怎麼解鎖」的說明文字在 strings.ts 的 S.profile.titles。
 import type { Acc, Fill, Shape, Tone } from '@/ui/art/look'
 
-/** 每升一級要的經驗值（固定，每一級都一樣；原本 300，使用者覺得升太慢改成 200） */
-export const XP_PER_LEVEL = 200
+/** 每升一級要的經驗值（固定，每一級都一樣；原本 300，使用者覺得升太慢改成 200，v0.58.7 又嫌太容易改成 300） */
+export const XP_PER_LEVEL = 300
+/** v0.58.7 以前每級 200：舊存檔的經驗照比例換算，等級不會因為改規則往下掉 */
+export const XP_PER_LEVEL_OLD = 200
 /** 等級先做到 100 級；超過 100 之後照樣每 200 經驗升一級，沒有上限 */
 export const LEVEL_CAP_SHOWN = 100
 /** 一局最多拿多少經驗 */
 export const XP_GAME_CAP = 50
-/** 每日任務：每天贏幾場、完成時多給多少經驗 */
-export const DAILY_GOAL = 2
+/** 每日任務：每天要拿幾分（贏一場：低／簡單 1 分、中以上 2 分、挑戰 3 分）、完成時多給多少經驗 */
+export const DAILY_GOAL = 3
 export const DAILY_XP = 100
 /** 週六、週日完成每日任務的經驗 */
 export const DAILY_XP_WEEKEND = 150

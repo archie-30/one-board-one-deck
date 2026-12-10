@@ -149,6 +149,7 @@ export const zh = {
     titleCount: (got: number, all: number) => `已解鎖 ${got}／${all}`,
     slotsHint: '點稱號裝上或拿下，最多同時裝 2 個',
     equipped: '裝備中',
+    fresh: 'NEW',
     noTitle: '還沒裝稱號',
     howTo: '怎麼解鎖',
     progress: '目前進度',
@@ -171,7 +172,7 @@ export const zh = {
       none: '還沒玩過',
     },
     /** 左下的經驗說明（一行一句） */
-    howXp: ['每局都有經驗，一局最多 50。', '贏最多、和次之，輸了看差多少。', '電腦越強，拿得越多。', '每 200 經驗升一級，', '100 級之後還能一直升。'],
+    howXp: ['每局都有經驗，一局最多 50。', '贏最多、和次之，輸了看差多少。', '電腦越強，拿得越多。', '每 300 經驗升一級，', '100 級之後還能一直升。'],
     save: '儲存',
     saved: '已儲存',
     leave: {
@@ -382,7 +383,8 @@ export const zh = {
     rulesSubGo: '氣、提子、眼、算地',
     pickGame: '選一個模式',
     daily: '每日任務',
-    dailyGoal: (n: number) => `中等以上贏 ${n} 場或挑戰贏 1 場`,
+    dailyGoal: (_n: number) => '每日積分',
+    dailyRule: '低 1・中以上 2・挑戰 3',
     dailyDone: '今天完成了！',
     dailyReward: (xp: number) => `+${xp} 經驗`,
     dailyGot: '已領取',

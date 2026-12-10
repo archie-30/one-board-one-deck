@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 每日任務的進度（簡約：沒有框，兩行小字＋細進度線）：模式選單右上角、主畫面左下都用這個。
-// 上面灰色小標「每日任務 · +100 經驗」，下面「贏得 3 場」＋一場一段的進度線；完成後變綠、寫「已領取」。
+// 上面灰色小標「低 1・中以上 2・挑戰 3 · +100 經驗」（贏一場拿幾分），下面「每日積分」＋一分一段的進度線（3 分）；完成後小標換回「每日任務」、變綠、寫「已領取」。
 // 進度線的顏色是外面給的 --tone（模式選單是分類色），沒給就用朱紅。
 import { computed } from 'vue'
 import { DAILY_GOAL, daily, dailyXp, refreshDaily } from '@/core/daily'
@@ -13,7 +13,7 @@ const done = computed(() => daily.wins >= DAILY_GOAL)
 <template>
   <div class="daily" :class="{ done }" role="status" :aria-label="`${S.lobby.daily} ${Math.min(daily.wins, DAILY_GOAL)}/${DAILY_GOAL}`">
     <span class="dhead t-label">
-      {{ S.lobby.daily }}<span class="drw">{{ done ? S.lobby.dailyGot : S.lobby.dailyReward(dailyXp()) }}</span>
+      {{ done ? S.lobby.daily : S.lobby.dailyRule }}<span class="drw">{{ done ? S.lobby.dailyGot : S.lobby.dailyReward(dailyXp()) }}</span>
     </span>
     <span class="drow">
       <span class="dg t-black">{{ done ? S.lobby.dailyDone : S.lobby.dailyGoal(DAILY_GOAL) }}</span>

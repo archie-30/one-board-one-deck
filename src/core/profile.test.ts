@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { gainXp, hasTitle, levelOf, profile, resetProfile, saveProfile, unlockQueue } from './profile'
+import { gainXp, hasTitle, isFresh, seeTitle, levelOf, profile, resetProfile, saveProfile, unlockQueue } from './profile'
 import { XP_GAME_CAP, XP_PER_LEVEL } from '@/data/profile'
 
 describe('個人資料：經驗值與稱號', () => {
@@ -11,7 +11,7 @@ describe('個人資料：經驗值與稱號', () => {
     expect(levelOf(profile.xp)).toBe(1)
   })
 
-  it('每 200 經驗升一級，100 級之後照樣升', () => {
+  it('每 XP_PER_LEVEL（300）經驗升一級，100 級之後照樣升', () => {
     expect(levelOf(XP_PER_LEVEL - 1)).toBe(1)
     expect(levelOf(XP_PER_LEVEL)).toBe(2)
     expect(levelOf(XP_PER_LEVEL * 99)).toBe(100)
@@ -41,6 +41,10 @@ describe('個人資料：經驗值與稱號', () => {
     gainXp('sevens', 'easy', 'w')
     expect(hasTitle('sevensA')).toBe(true)
     expect(unlockQueue.at(-1)!.items).toContainEqual({ kind: 'title', id: 'sevensA' })
+    // 剛解鎖的稱號標 NEW，看過就拿掉
+    expect(isFresh('sevensA')).toBe(true)
+    seeTitle('sevensA')
+    expect(isFresh('sevensA')).toBe(false)
     gainXp('sevens', 'high', 'w')
     gainXp('sevens', 'high', 'w')
     expect(hasTitle('sevensTop')).toBe(false)
