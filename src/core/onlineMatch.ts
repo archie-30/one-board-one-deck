@@ -53,6 +53,8 @@ export interface LiveMatch extends MatchIntro {
   onEvent: (() => void) | null
   /** 伺服器沒收自己送的動作（不合規則、不是輪到自己）：遊戲畫面解除「等確認」 */
   onReject: (() => void) | null
+  /** 哪一間房的對局（每間房第一局的編號都是 1，只看編號會把上一間房的對局當成這一局） */
+  room: string
 }
 
 /** 目前的連線對局（沒有就是 null） */
@@ -83,7 +85,8 @@ let pendingTimer = 0
 export function receiveMatch(intro: MatchIntro & { log?: MatchEvent[] }) {
   const cur = liveMatch.value
   // 加回來的：不管之前留著什麼，都當成新拿到這一局（從頭補播）
-  if (cur && cur.n === intro.n && !rejoining) {
+  const room = online.room?.code ?? ''
+  if (cur && cur.n === intro.n && cur.room === room && !rejoining) {
     // 連回來：補上沒收到的
     for (const e of intro.log ?? []) receiveAct(intro.n, e)
     return
@@ -93,7 +96,7 @@ export function receiveMatch(intro: MatchIntro & { log?: MatchEvent[] }) {
   readyLocal = log?.length ? 0 : Date.now() + START_DELAY_MS - 300
   window.clearTimeout(pendingTimer)
   liveOver.value = false
-  liveMatch.value = { ...rest, queue: [], lastSeq: 0, onEvent: null, onReject: null }
+  liveMatch.value = { ...rest, queue: [], lastSeq: 0, onEvent: null, onReject: null, room }
   for (const e of log ?? []) receiveAct(intro.n, e)
   // 加回來的：直接進這一局，離開期間的每一步快轉補播
   if (rejoining && intro.seat >= 0) {
@@ -138,7 +141,7 @@ export function rejectAct() {
 /** 遊戲畫面開局時拿：這個玩法現在有連線對局才會拿到（觀戰的人也拿得到，seat 是 -1） */
 export function joinLiveMatch(gameId: string): LiveMatch | null {
   const m = liveMatch.value
-  return online.room && m && m.gameId === gameId ? m : null
+  return online.room && m && m.room === online.room.code && m.gameId === gameId ? m : null
 }
 /** 在觀戰（沒有座位，只能看） */
 export const isWatching = (m: MatchIntro) => m.seat < 0
