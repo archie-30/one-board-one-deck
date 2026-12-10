@@ -281,6 +281,8 @@ const badge = computed(() => lastToss())
   height: 100%;
 }
 .toss-tg.live {
+  /* 3D 棋盤時兩旁的欄是 pointer-events: none（手指穿過去轉棋盤），頭像要自己接得到 */
+  pointer-events: auto;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
