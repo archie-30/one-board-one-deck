@@ -39,7 +39,7 @@ onBeforeUnmount(() => window.clearTimeout(swapTimer))
 </script>
 
 <template>
-  <Page :title="S.names.title" label="OPPONENTS" num="30">
+  <Page :title="S.names.title" label="OPPONENTS" num="30" :back-label="S.names.home">
     <div class="scroll-y h-full pr-[0.8rem]">
       <ul class="grid">
         <li v-for="(o, i) in OPPONENTS" :key="i" class="row rise" :style="{ '--i': Math.min(i, 8) * 0.5 }">

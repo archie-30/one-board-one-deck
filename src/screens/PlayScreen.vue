@@ -6,7 +6,7 @@ import { gamePrefs, settings } from '@/core/settings'
 import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { revealLaunch, startExit } from '@/core/launch'
 import { reducedMotion } from '@/core/motion'
-import { back, resetTo } from '@/core/nav'
+import { back, go, resetTo } from '@/core/nav'
 import { leaveRoom, online } from '@/core/online'
 import { leaveMid, liveMatch, liveOver, rejoinMatch } from '@/core/onlineMatch'
 import { runTurbo } from '@/core/turbo'
@@ -135,6 +135,14 @@ function onExit() {
   else void leave()
 }
 onBeforeUnmount(() => (leaveMid.value = null))
+// 經驗卡上點了剛解鎖的東西（經驗是打完才給的）：照一般的離開過場離開對局，再打開個人資料（連線對局不理，要回房間）
+function onProfile(e: Event) {
+  if (onlineMatch) return
+  const tab = (e as CustomEvent<'titles' | 'avatar'>).detail
+  void leave().then(() => go({ name: 'profile', tab }))
+}
+window.addEventListener('obod:profile', onProfile)
+onBeforeUnmount(() => window.removeEventListener('obod:profile', onProfile))
 // 同機雙打結束：之後的視窗都正著打開
 onBeforeUnmount(() => (hotFace.value = 0))
 async function leaveRoomHome() {

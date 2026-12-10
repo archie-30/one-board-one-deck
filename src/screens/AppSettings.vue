@@ -54,9 +54,9 @@ function close() {
   confirmReset.value = false
   emit('close')
 }
-/** 幫電腦取名字（v1.1.0 從主畫面左下移過來）：關掉設定、換到那一頁 */
+/** 為電腦命名（v1.1.0 從主畫面左下移過來）：直接換頁，設定頁跟著主畫面一起沉下去
+ *  （先關設定再換頁的話，設定淡掉的那一下會露出主畫面＝閃一下） */
 function openNames() {
-  close()
   go({ name: 'names' })
 }
 // 網頁版按 Esc：關掉設定（格式化的最後確認開著時先關那個）

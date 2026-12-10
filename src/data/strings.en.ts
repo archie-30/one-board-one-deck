@@ -309,6 +309,7 @@ export const en: Strings = {
   names: {
     open: 'Name the bots',
     title: 'Name the bots',
+    home: 'Main menu',
     auto: 'Blank = default name',
     reset: 'Reset',
     note: 'Saved as you type; names can repeat. Blank ones use the default name; Reset puts all of them back to the defaults.',

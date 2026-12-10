@@ -318,8 +318,9 @@ export const zh = {
     } as Record<string, { name: string; how: string }>,
   },
   names: {
-    open: '幫電腦取名字',
-    title: '幫電腦取名字',
+    open: '為電腦命名',
+    title: '為電腦命名',
+    home: '回到主畫面',
     auto: '留空＝自動取名',
     reset: '恢復預設',
     note: '改完就自動存，名字可以重複。留空的會用原本的預設名字；恢復預設會全部改回預設名字。',

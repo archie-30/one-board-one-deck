@@ -4,7 +4,7 @@
 // 沒儲存就返回，會問「儲存／再看看／不儲存並返回」。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { playSound } from '@/core/audio'
-import { back, setBackGuard } from '@/core/nav'
+import { back, route, setBackGuard } from '@/core/nav'
 import { hasTitle, isFresh, seeTitle, levelOf, titleProgress, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
 import { NAME_MAX_WIDTH } from '@/data/namePool'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
@@ -70,7 +70,7 @@ function leaveDiscard() {
 }
 
 // ── 分頁 ──
-const tab = ref<'titles' | 'avatar' | 'record'>('titles')
+const tab = ref<'titles' | 'avatar' | 'record'>((route.value.name === 'profile' && route.value.tab) || 'titles')
 const tabs = (['titles', 'avatar', 'record'] as const).map((value) => ({ value, label: T.tabs[value] }))
 function switchTab(v: string) {
   tab.value = v as typeof tab.value
@@ -503,7 +503,8 @@ const totals = computed(() => {
   min-height: 0;
   flex: 1;
   overflow-x: hidden;
-  padding: 0.2rem 0.6rem 0.5rem 0.15rem;
+  /* 左邊要留得下選中時往外 0.25rem 的朱紅框，不然會被切掉 */
+  padding: 0.2rem 0.6rem 0.5rem 0.4rem;
 }
 /* 換分頁：舊的往下沉、新的往上浮 */
 .tab-leave-active {
