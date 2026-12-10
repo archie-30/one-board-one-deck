@@ -6,13 +6,16 @@ import { json } from './directory'
 import type { Env } from './env'
 import { Bucket } from './limits'
 import { entryFor, matchIntro, playerAct, type LogEntry } from './match/run'
-import { addMember, applyIntent, connect, createRoomState, disconnect, nextWake, parseMessage, parseProfile, parseRejoin, sameToken, tick, viewFor, type CloseReason, type RoomState } from './roomCore'
+import { addMember, applyIntent, connect, createRoomState, disconnect, nextWake, parseMessage, parseProfile, parseRejoin, sameToken, tick, tossRelay, viewFor, type CloseReason, type RoomState, type Toss } from './roomCore'
 
 const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 /** 每條連線：最多連發 10 則，每秒補 4 則；超過 3 次就斷線 */
 const BURST = 10
 const RATE = 4
+/** 丟道具：最多連丟 4 顆、每秒補 2 顆（超過默默丟掉） */
+const TOSS_BURST = 4
+const TOSS_RATE = 2
 const STRIKES = 3
 
 interface Attachment {
@@ -22,6 +25,7 @@ interface Attachment {
 export class Room extends DurableObject<Env> {
   private room: RoomState | null = null
   private buckets = new Map<WebSocket, { bucket: Bucket; strikes: number }>()
+  private tossBuckets = new Map<WebSocket, Bucket>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -72,6 +76,9 @@ export class Room extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const now = Date.now()
+    const msg = parseMessage(raw)
+    // 丟道具另外限速（一直點也不會吃掉出牌的額度、不會因此被斷線）：超過就默默丟掉
+    if (msg?.t === 'toss') return this.relayToss(ws, msg, now)
     // 頻率限制
     let b = this.buckets.get(ws)
     if (!b) this.buckets.set(ws, (b = { bucket: new Bucket(BURST, RATE, now), strikes: 0 }))
@@ -80,7 +87,6 @@ export class Room extends DurableObject<Env> {
       else this.send(ws, { t: 'error', code: 'rate' })
       return
     }
-    const msg = parseMessage(raw)
     if (!msg) return this.send(ws, { t: 'error', code: 'format' })
     const room = this.room
     if (!room) return ws.close(4404, 'gone')
@@ -134,6 +140,7 @@ export class Room extends DurableObject<Env> {
   }
   private async lost(ws: WebSocket) {
     this.buckets.delete(ws)
+    this.tossBuckets.delete(ws)
     const att = ws.deserializeAttachment() as Attachment | null
     if (!att || !this.room) return
     // 同一個人還有別條連線（剛連回來）就不算斷線
@@ -173,6 +180,18 @@ export class Room extends DurableObject<Env> {
     await this.save()
     if (r.changed) this.broadcast()
     if (r.entries.length) this.sendEntries(r.entries)
+  }
+
+  /** 丟道具：轉給房間裡其他人（不存檔） */
+  private relayToss(ws: WebSocket, msg: Toss, now: number) {
+    let tb = this.tossBuckets.get(ws)
+    if (!tb) this.tossBuckets.set(ws, (tb = new Bucket(TOSS_BURST, TOSS_RATE, now)))
+    if (!tb.take(now) || !this.room) return
+    const att = ws.deserializeAttachment() as Attachment | null
+    if (!att) return
+    const r = tossRelay(this.room, att.pid, msg)
+    if (!r) return
+    for (const o of this.ctx.getWebSockets()) if (o !== ws && o.deserializeAttachment()) this.send(o, { t: 'toss', ...r })
   }
 
   /** 對局開局資訊（每個人自己的視角）；withLog：連回來的人一起補上到目前為止的每一步 */

@@ -588,14 +588,14 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
     <aside class="side left">
       <!-- 左上那位 -->
       <div class="pl" :class="{ active: phase === 'playing' && state.turn === seatAt(1) }">
-        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="infoOf(seatAt(1))"><Avatar :look="lookOf(seatAt(1))" :mood="mood ?? moods[1]" talk /></TossTarget></span>
+        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="net ? seatAt(1) : undefined" :off="watching || auto" :info="infoOf(seatAt(1))"><Avatar :look="lookOf(seatAt(1))" :mood="mood ?? moods[1]" talk /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${seatAt(1)}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === seatAt(1) }" />{{ nameOf(seatAt(1)) }}</p>
         <p class="t-label tg">{{ tagOf(seatAt(1)) }}</p>
         <p class="t-label rk">{{ placeOf(seatAt(1)) ? T.rank(placeOf(seatAt(1))) : T.left(leftOf(seatAt(1))) }}</p>
       </div>
       <!-- 自己 -->
       <div class="pl me" :class="{ active: phase === 'playing' && state.turn === me }">
-        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p0" :info="infoOf(me)"><Avatar :look="lookOf(me)" :mood="mood ?? moods[0]" /></TossTarget></span>
+        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p0" :net="net ? me : undefined" :info="infoOf(me)"><Avatar :look="lookOf(me)" :mood="mood ?? moods[0]" /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${me}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === me }" />{{ nameOf(me) }}</p>
         <p class="t-label rk">{{ placeOf(me) ? T.rank(placeOf(me)) : T.left(leftOf(me)) }}</p>
       </div>
@@ -609,7 +609,7 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
 
     <aside class="side right">
       <div class="pl" :class="{ active: phase === 'playing' && state.turn === seatAt(2) }">
-        <span class="av rise" style="--i: 1"><TossTarget v-slot="{ mood }" seat="p2" from="p0" :off="watching || auto" :info="infoOf(seatAt(2))"><Avatar :look="lookOf(seatAt(2))" :mood="mood ?? moods[2]" flip talk /></TossTarget></span>
+        <span class="av rise" style="--i: 1"><TossTarget v-slot="{ mood }" seat="p2" from="p0" :net="net ? seatAt(2) : undefined" :off="watching || auto" :info="infoOf(seatAt(2))"><Avatar :look="lookOf(seatAt(2))" :mood="mood ?? moods[2]" flip talk /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${seatAt(2)}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === seatAt(2) }" />{{ nameOf(seatAt(2)) }}</p>
         <p class="t-label tg">{{ tagOf(seatAt(2)) }}</p>
         <p class="t-label rk">{{ placeOf(seatAt(2)) ? T.rank(placeOf(seatAt(2))) : T.left(leftOf(seatAt(2))) }}</p>

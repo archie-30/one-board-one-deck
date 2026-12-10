@@ -42,6 +42,27 @@ export function resultPoints(result: 'w' | 'l' | 'd', level = 'mid', place?: num
   return 0
 }
 
+/**
+ * 單人玩法過關拿幾點（v1.1.6 使用者定的）：蜘蛛接龍 簡單 1／普通 2／困難 3、接龍 簡單 1／困難 2、新接龍 2、
+ * 金字塔接龍 簡單 1／困難 2；孔明棋照剩幾顆（不管有沒有過關）：剩 4 顆以下 1、2 顆以下 2、剩 1 顆（過關）3。
+ * 不是單人玩法回 undefined（照 resultPoints 算）。
+ */
+export function soloPoints(gameId: string, level: string, result: 'w' | 'l' | 'd', remain?: number): number | undefined {
+  if (gameId === 'pegs') {
+    const n = remain ?? (result === 'w' ? 1 : 99)
+    return n <= 1 && result === 'w' ? 3 : n < 3 ? 2 : n < 5 ? 1 : 0
+  }
+  const table: Record<string, Record<string, number>> = {
+    spider: { easy: 1, normal: 2, hard: 3 },
+    solitaire: { easy: 1, hard: 2 },
+    freecell: { all: 2 },
+    pyramid: { easy: 1, hard: 2 },
+  }
+  const t = table[gameId]
+  if (!t) return undefined
+  return result === 'w' ? (t[level] ?? 1) : 0
+}
+
 /** 每局結束時叫（recordResult）；pts＝這一局拿幾點（resultPoints）。這一場剛好完成今天的任務就回傳 true（要給獎勵） */
 export function dailyResult(pts: number): boolean {
   refreshDaily()

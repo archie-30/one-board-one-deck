@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DAILY_GOAL, daily, dailyPoints, dailyResult, dailyXp, resetDaily, resultPoints } from './daily'
+import { DAILY_GOAL, daily, dailyPoints, dailyResult, dailyXp, resetDaily, resultPoints, soloPoints } from './daily'
 import { profile, resetProfile } from './profile'
 import { recordResult } from './settings'
 
@@ -67,5 +67,21 @@ describe('每日任務', () => {
     expect(resultPoints('l', 'mid', 3)).toBe(0)
     expect(resultPoints('l', 'mid')).toBe(0)
     expect(resultPoints('w', 'master')).toBe(3)
+  })
+  it('單人玩法過關的點數', () => {
+    expect(soloPoints('spider', 'easy', 'w')).toBe(1)
+    expect(soloPoints('spider', 'normal', 'w')).toBe(2)
+    expect(soloPoints('spider', 'hard', 'w')).toBe(3)
+    expect(soloPoints('spider', 'hard', 'l')).toBe(0)
+    expect(soloPoints('solitaire', 'easy', 'w')).toBe(1)
+    expect(soloPoints('solitaire', 'hard', 'w')).toBe(2)
+    expect(soloPoints('freecell', 'all', 'w')).toBe(2)
+    expect(soloPoints('pyramid', 'easy', 'w')).toBe(1)
+    expect(soloPoints('pyramid', 'hard', 'w')).toBe(2)
+    expect(soloPoints('pegs', 'all', 'w', 1)).toBe(3)
+    expect(soloPoints('pegs', 'all', 'l', 2)).toBe(2)
+    expect(soloPoints('pegs', 'all', 'l', 4)).toBe(1)
+    expect(soloPoints('pegs', 'all', 'l', 5)).toBe(0)
+    expect(soloPoints('gomoku', 'mid', 'w')).toBeUndefined()
   })
 })

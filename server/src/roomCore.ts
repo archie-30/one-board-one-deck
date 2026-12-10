@@ -117,6 +117,18 @@ export type Act = { t: 'act'; a: unknown }
 
 export type Hello = { t: 'hello'; pid: string; token: string }
 
+/** 對局中丟道具（v1.1.6）：只是外觀，伺服器不存，直接轉給房間裡其他人；to 是絕對座位 */
+export type Toss = { t: 'toss'; to: number; item: string }
+
+/** 丟道具：誰（座位）丟給誰。不在對局、觀戰的人、座位不對、丟自己都不算 */
+export function tossRelay(room: RoomState, pid: string, msg: Toss): { from: number; to: number; item: string } | null {
+  const m = room.match
+  if (!m || room.phase !== 'playing') return null
+  const from = m.seats.findIndex((x) => x.pid === pid)
+  if (from < 0 || msg.to < 0 || msg.to >= m.seats.length || msg.to === from) return null
+  return { from, to: msg.to, item: msg.item }
+}
+
 /** 房間關掉的原因 */
 export type CloseReason = 'disbanded' | 'empty'
 
@@ -163,7 +175,7 @@ export function parseProfile(raw: unknown): Profile | null {
 }
 
 /** 一則 WebSocket 訊息：只收認得的意圖，欄位型別、長度都要對 */
-export function parseMessage(raw: unknown): Intent | Hello | Act | null {
+export function parseMessage(raw: unknown): Intent | Hello | Act | Toss | null {
   if (typeof raw !== 'string' || raw.length > MAX_MESSAGE) return null
   let m: unknown
   try {
@@ -193,6 +205,8 @@ export function parseMessage(raw: unknown): Intent | Hello | Act | null {
       const r = parseRules(o.gameId, o.options)
       return r ? { t: 'rules', ...r } : null
     }
+    case 'toss':
+      return typeof o.to === 'number' && Number.isInteger(o.to) && o.to >= 0 && o.to < 8 && typeof o.item === 'string' && /^[a-z]{2,16}$/.test(o.item) ? { t: 'toss', to: o.to, item: o.item } : null
     case 'act':
       return o.a && typeof o.a === 'object' && !Array.isArray(o.a) ? { t: 'act', a: o.a } : null
     default:

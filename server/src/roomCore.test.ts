@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GAME_SEATS } from './games'
-import { addMember, applyIntent, canStart, CHECK_MS, connect, CONNECT_MS, COUNTDOWN_MS, createRoomState, disconnect, GRACE_MS, HOST_GRACE_MS, IDLE_MS, nextWake, parseMessage, parseProfile, tick, viewFor, type RoomState } from './roomCore'
+import { addMember, applyIntent, canStart, CHECK_MS, connect, CONNECT_MS, COUNTDOWN_MS, createRoomState, disconnect, GRACE_MS, HOST_GRACE_MS, IDLE_MS, nextWake, parseMessage, tossRelay, parseProfile, tick, viewFor, type RoomState } from './roomCore'
 
 let n = 0
 const rand = (bytes: number) => (n++).toString(16).padStart(bytes * 2, '0')
@@ -243,5 +243,17 @@ describe('連線房間（伺服器規則）', () => {
 
   it('伺服器認得的玩法都是 2～4 人', () => {
     for (const s of Object.values(GAME_SEATS)) expect(s).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('丟道具', () => {
+  it('只收格式對的', () => {
+    expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: 'tomato' }))).toEqual({ t: 'toss', to: 1, item: 'tomato' })
+    expect(parseMessage(JSON.stringify({ t: 'toss', to: -1, item: 'tomato' }))).toBeNull()
+    expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: '<b>' }))).toBeNull()
+  })
+  it('不在對局中不轉', () => {
+    const { room: r, member } = createRoomState('3333', { name: 'A' }, T0, rand)
+    expect(tossRelay(r, member.id, { t: 'toss', to: 1, item: 'tomato' })).toBeNull()
   })
 })

@@ -143,7 +143,7 @@ function finish() {
     record.played++
     if (won) record.wins++
     // 表現：剩越少越好（剩一顆＝1）
-    recordResult('pegs', 'all', won ? 'w' : 'l', won ? (isPerfect(s) ? 1 : 0.7) : Math.max(0, 1 - (n - 2) / 12))
+    recordResult('pegs', 'all', won ? 'w' : 'l', won ? (isPerfect(s) ? 1 : 0.7) : Math.max(0, 1 - (n - 2) / 12), undefined, n)
     recorded.value = won ? 'w' : 'l'
   } else if (won && recorded.value === 'l') {
     record.wins++

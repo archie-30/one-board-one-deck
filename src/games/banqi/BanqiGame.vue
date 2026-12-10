@@ -12,7 +12,7 @@ import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { isAuto, useAutoplay } from '@/core/autoplay'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
-import { watchSeats } from '@/core/onlineMatch'
+import { toAbs, watchSeats } from '@/core/onlineMatch'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { S } from '@/data/strings'
@@ -572,7 +572,7 @@ function autoBack() {
         </svg>
       </div>
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg" :class="myColor ? `c-${myColor}` : ''">{{ colorName(myColor) }}</p>
@@ -589,7 +589,7 @@ function autoBack() {
 
     <aside class="side right">
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ colorName(state.colors[human === 0 ? 1 : 0]) }}</template></p>

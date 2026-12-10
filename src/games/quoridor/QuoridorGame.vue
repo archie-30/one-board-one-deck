@@ -7,7 +7,9 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useBoardNet } from '@/core/boardNet'
 import { useGrace } from '@/core/grace'
-import { matchPlayers, watchSeats } from '@/core/onlineMatch'
+import { matchPlayers, toAbs, watchSeats } from '@/core/onlineMatch'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import { opponentById, pickOpponents, type Opponent } from '@/core/opponents'
 import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { isAuto, useAutoplay } from '@/core/autoplay'
@@ -160,6 +162,8 @@ const targets = computed(() => (myTurn.value && !wallMode.value ? pawnMoves(stat
 const opSide = computed<Side>(() => (human.value === 0 ? 1 : 0))
 /** 雙人時右邊那位的座位；四人時「輪到的人不是自己」就算右邊 */
 const mood = (side: Side) => moods.value[side]
+/** 丟道具用的座位名稱：四人照座位 q0～q3，兩人照五子棋 p0／p1 */
+const mySeatKey = computed(() => (four ? `q${human.value}` : 'p0'))
 const canWall = computed(() => myTurn.value && state.value.wallsLeft[hot ? state.value.turn : human.value] > 0)
 /** 畫面上的預覽：點過的優先，沒有就是滑鼠停的位置 */
 const shownPreview = computed(() => {
@@ -554,7 +558,7 @@ function autoBack() {
       </div>
       <p class="t-label wl">{{ T.wallsLeft(state.wallsLeft[human]) }}</p>
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><Avatar :look="meLook()" :mood="mood(human)" /></span>
+        <span class="av"><TossTarget v-slot="{ mood: hit }" :seat="mySeatKey" :from="hot ? 'p1' : undefined" :net="bn ? (four ? human : toAbs(bn.net, 0)) : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="hit ?? mood(human)" /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${human}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
@@ -588,7 +592,7 @@ function autoBack() {
       <!-- 四人：三位對手一人一排（頭像、名字、還差幾步、剩幾道牆） -->
       <div v-if="four" class="opps">
         <div v-for="(sd, k) in others" :key="sd" class="opp rise" :style="{ '--i': k }" :class="{ active: phase === 'playing' && state.turn === sd }">
-          <span class="oav"><Avatar :look="oppOf(sd).look" :mood="mood(sd)" flip talk /></span>
+          <span class="oav"><TossTarget v-slot="{ mood: hit }" :seat="`q${sd}`" :from="mySeatKey" :off="watching || auto" :net="bn ? sd : undefined" :info="tossInfoOf(oppOf(sd))"><Avatar :look="oppOf(sd).look" :mood="hit ?? mood(sd)" flip talk /></TossTarget></span>
           <span class="oinfo">
             <span class="onm t-black"><span class="dotc" :class="`c${sd}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === sd }" />{{ oppOf(sd).name }}</span>
             <span class="orow">
@@ -600,7 +604,7 @@ function autoBack() {
       </div>
       <template v-else>
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-        <span class="av"><Avatar :look="opponent.look" :mood="mood(opSide)" flip talk /></span>
+        <span class="av"><TossTarget v-slot="{ mood: hit }" seat="p1" :from="mySeatKey" :off="watching || auto" :net="bn ? toAbs(bn.net, 1) : undefined" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="hit ?? mood(opSide)" flip talk /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="dotc" :class="`c${opSide}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(opSide) }}</template></p>

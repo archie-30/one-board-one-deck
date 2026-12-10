@@ -10,7 +10,7 @@ import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { isAuto, useAutoplay } from '@/core/autoplay'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
-import { watchSeats } from '@/core/onlineMatch'
+import { toAbs, watchSeats } from '@/core/onlineMatch'
 import { recordResult, stats } from '@/core/settings'
 import { asLevel, chessAt, extraThink } from '@/engine/common/difficulty'
 import { myLook } from '@/core/profile'
@@ -527,7 +527,7 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
         </svg>
       </div>
       <div class="who rise" :class="{ active: phase === 'playing' && A.turn(state) === human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && A.turn(state) === human }" />{{ meName }}</p>
       <p v-if="phase !== 'rps'" class="t-label tg">{{ seatName(human) }}</p>
@@ -561,7 +561,7 @@ const boardAspect = computed(() => (A.kind === 'chess' ? '1 / 1' : '94 / 104'))
 
     <aside class="side right">
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && A.turn(state) !== human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && A.turn(state) !== human }" />{{ opponent.name }}</p>
       <p class="t-label tg">{{ opponent.tag }}<template v-if="phase !== 'rps'"> · {{ seatName(human === 0 ? 1 : 0) }}</template></p>

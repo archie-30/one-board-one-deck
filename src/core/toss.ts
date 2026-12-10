@@ -62,12 +62,52 @@ export function landed(key: number) {
   if (i >= 0) flights.splice(i, 1)
 }
 
+// ── 連線對局也能丟（v1.1.6 使用者要的）：每顆頭像記它是房間裡的第幾號座位（絕對座位） ──
+// 自己丟：照常在自己畫面上飛，再告訴伺服器（伺服器轉給房間裡其他人）；別人丟：照座位找到兩顆頭像、飛過去。
+interface NetAvatar {
+  el: HTMLElement
+  /** 命中時換表情 */
+  hit: (item: string) => void
+}
+const netAvatars = new Map<number, NetAvatar>()
+export function registerNetAvatar(net: number, v: NetAvatar | null) {
+  if (v) netAvatars.set(net, v)
+  else if (netAvatars.get(net)) netAvatars.delete(net)
+}
+/** 送出去的方法（onlineWs.ts 接上；沒連線就是空的） */
+let sender: ((to: number, item: string) => void) | null = null
+export function setTossSender(fn: ((to: number, item: string) => void) | null) {
+  sender = fn
+}
+/** 連點時最多每 0.45 秒送一顆給別人看（自己畫面照常一直丟；伺服器另外也限速） */
+const SEND_GAP = 450
+let lastSend = 0
+export function sendToss(to: number, item: string) {
+  const now = performance.now()
+  if (!sender || now - lastSend < SEND_GAP) return
+  lastSend = now
+  sender(to, item)
+}
+/** 伺服器轉來：from 號座位丟 item 給 to 號座位 */
+export function receiveToss(from: number, to: number, item: string) {
+  if (!tossAllowed() || !tossItem(item)) return
+  const a = netAvatars.get(from)
+  const b = netAvatars.get(to)
+  if (!a || !b || !a.el.isConnected || !b.el.isConnected) return
+  launchToss(item, a.el.getBoundingClientRect(), b.el.getBoundingClientRect(), () => b.hit(item))
+}
+
 // ── 頭像登記：誰的頭像在哪（丟的時候從丟的人的頭像飛到被丟的人的頭像） ──
 const avatars = new Map<string, HTMLElement>()
-export function registerAvatar(seat: string, el: HTMLElement | null) {
+const avatarNet = new Map<string, number>()
+export function registerAvatar(seat: string, el: HTMLElement | null, net?: number) {
   if (el) avatars.set(seat, el)
   else avatars.delete(seat)
+  if (el && net !== undefined) avatarNet.set(seat, net)
+  else avatarNet.delete(seat)
 }
+/** 這顆頭像的絕對座位（連線對局才有） */
+export const netOf = (seat: string) => avatarNet.get(seat)
 export const avatarRect = (seat: string) => avatars.get(seat)?.getBoundingClientRect()
 
 // ── 查看個人資料要的東西 ──

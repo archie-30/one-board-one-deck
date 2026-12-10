@@ -10,7 +10,7 @@ import { hotFace, hotFlip, hotOpponent, isHot } from '@/core/hotseat'
 import { isAuto, useAutoplay } from '@/core/autoplay'
 import { createReusable } from '@/ui/reuse'
 import { useBoardNet } from '@/core/boardNet'
-import { watchSeats } from '@/core/onlineMatch'
+import { toAbs, watchSeats } from '@/core/onlineMatch'
 import { recordResult, stats } from '@/core/settings'
 import { asLevel, extraThink, gomokuAt } from '@/engine/common/difficulty'
 import { myLook } from '@/core/profile'
@@ -468,7 +468,7 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
         <span class="av">
-          <TossTarget v-slot="{ mood }" seat="p0" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)">
+          <TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)">
             <Avatar :look="meLook()" :mood="mood ?? moods[0]" />
           </TossTarget>
         </span>
@@ -488,7 +488,7 @@ const grace = useGrace(props.options, state, () => state.value.turn === human.va
     <aside class="side right">
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
         <span class="av">
-          <TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="tossInfoOf(opponent)">
+          <TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching || auto" :info="tossInfoOf(opponent)">
             <Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk />
           </TossTarget>
         </span>
