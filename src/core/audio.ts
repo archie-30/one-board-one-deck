@@ -12,7 +12,7 @@ export type Sound = SfxName
 
 const VARIANTS = 3
 /** 有音高的音樂音：不加隨機的音高變化（不然每次音準不一樣） */
-const MUSICAL = new Set<SfxName>(['win', 'lose', 'draw', 'correct'])
+const MUSICAL = new Set<SfxName>(['win', 'lose', 'draw', 'correct', 'chime', 'tick'])
 let ctx: AudioContext | null = null
 let out: GainNode | null = null
 const cache = new Map<SfxName, (AudioBuffer | undefined)[]>()
@@ -137,7 +137,7 @@ export function warmSounds() {
 const active = new Map<SfxName, number>()
 const lastAt = new Map<SfxName, number>()
 /** 同一種聲音兩次至少隔多久（毫秒）；太近就不再疊一個 */
-const MIN_GAP: Partial<Record<SfxName, number>> = { deal: 60, card: 50, collect: 50, stone: 40, piece: 40 }
+const MIN_GAP: Partial<Record<SfxName, number>> = { deal: 60, card: 50, collect: 50, stone: 40, piece: 40, tick: 30 }
 
 function start(ac: AudioContext, sound: SfxName, buf: AudioBuffer) {
   const src = ac.createBufferSource()

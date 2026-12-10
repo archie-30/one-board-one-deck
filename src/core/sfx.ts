@@ -31,6 +31,11 @@ export type SfxName =
   | 'xqPiece'
   | 'xqCapture'
   | 'piecePick'
+  // 丟道具
+  | 'tick'
+  | 'whoosh'
+  | 'splat'
+  | 'chime'
 
 // ── 基本工具 ──
 function makeRand(seed: number) {
@@ -497,6 +502,49 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
       put(b, 0.01, burst(sr, rand, P.chessMove, { shift: 3, tauMul: 2 }), 1)
       return b.normalize(0.64).data
     }
+    // ── 丟道具 ──
+    case 'tick': {
+      // 放射狀選單切換格子：很短很輕的「滴」（拇指琴單音，起音柔和、沒有玻璃的尖頭）
+      b = new Buf(sr, 0.12)
+      kalimba(b, 0, rand, 880 + v * 30, 1)
+      return b.normalize(0.12).data
+    }
+    case 'whoosh': {
+      // 道具飛過去：風聲，頻帶由低往高掃一下
+      b = new Buf(sr, 0.34)
+      const n = Math.ceil(0.32 * sr)
+      const x = biquad(noise(n, rand), sr, 'bp', (i) => 500 + 2200 * Math.pow(i / n, 1.4), 1.2)
+      for (let i = 0; i < n; i++) {
+        const p = i / n
+        x[i] *= Math.sin(Math.PI * Math.min(1, p * 1.15)) ** 2
+      }
+      put(b, 0, x, 1)
+      return b.normalize(0.16).data
+    }
+    case 'splat': {
+      // 番茄砸中：濕濕的「啪」（悶的低頻噪音爆音＋幾滴汁噴出去的小碎聲）
+      b = new Buf(sr, 0.3)
+      const n = Math.ceil(0.12 * sr)
+      const body = biquad(noise(n, rand), sr, 'lp', (i) => 2400 - 1800 * (i / n), 0.9)
+      for (let i = 0; i < n; i++) body[i] *= Math.exp(-i / (0.025 * sr)) * Math.min(1, i / (0.0015 * sr))
+      put(b, 0, body, 1)
+      put(b, 0, burst(sr, rand, P.knock, { shift: -2, tauMul: 1.4 }), 0.55)
+      for (let k = 0; k < 4; k++) {
+        const m = Math.ceil(0.02 * sr)
+        const d = biquad(noise(m, rand), sr, 'bp', 1400 + rand() * 1500, 2)
+        for (let i = 0; i < m; i++) d[i] *= Math.exp(-i / (0.004 * sr))
+        put(b, 0.03 + k * 0.025 + rand() * 0.02, d, 0.22 + rand() * 0.12)
+      }
+      return b.normalize(0.5).data
+    }
+    case 'chime': {
+      // 友善道具送到：三個往上的拇指琴短音（大三和弦），輕輕的
+      b = new Buf(sr, 0.8)
+      kalimba(b, 0, rand, 783.99, 0.7)
+      kalimba(b, 0.07, rand, 987.77, 0.8)
+      kalimba(b, 0.14, rand, 1174.66, 0.9)
+      return b.normalize(0.26).data
+    }
     case 'piecePick': {
       // 拿起一顆棋子：棋子底部擦過棋盤，離開時輕輕一聲
       b = new Buf(sr, 0.09)
@@ -507,4 +555,4 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
   }
 }
 
-export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick']
+export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick', 'tick', 'whoosh', 'splat', 'chime']

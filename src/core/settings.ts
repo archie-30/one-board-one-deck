@@ -44,6 +44,8 @@ interface Settings {
   board3d?: boolean
   /** 同機雙打「換方向」：開＝面對面坐（玩家二的面板、棋子倒過來）；沒存過＝開 */
   hotFlip?: boolean
+  /** 不接受互動：看不到別人丟來的道具，自己也不能丟（預設關） */
+  noToss?: boolean
   /** 外觀：淺色（預設）／深色。深色只換介面，棋子、牌、棋盤照原本的顏色 */
   theme?: 'light' | 'dark'
 }
