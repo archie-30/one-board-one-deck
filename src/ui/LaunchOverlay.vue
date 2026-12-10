@@ -18,8 +18,33 @@ const showFill = ref(false)
 const ease = 'cubic-bezier(0.77, 0, 0.175, 1)'
 const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)'
 /** 各段長度（毫秒）。進場：拿起翻面 lift → 展開 grow → 揭開 wipe；離開：蓋住 cover → 縮回 shrink → 翻回飛走 back */
-const D = { lift: 420, grow: 240, nameOut: 200, wipeDelay: 60, wipe: 300, cover: 300, nameIn: 260, nameInDelay: 100, shrink: 240, back: 420 }
+const D = { lift: 560, grow: 300, nameOut: 200, wipeDelay: 60, wipe: 300, cover: 300, nameIn: 260, nameInDelay: 100, shrink: 260, back: 520 }
 let safety = 0
+/** 展開成整個畫面的速度曲線：一開始就有速度（接住翻面最後那一下），慢慢停 */
+const growEase = 'cubic-bezier(0.32, 0.55, 0.2, 1)'
+
+// ── 拿起來＋翻面（v1.2.0 使用者嫌「對位感太重」：原本先飛到中間、停住、再翻，一段一段的） ──
+// 改成飛、翻、放大同時進行：位置早一點到、翻面晚一點開始，兩段重疊；整段用取樣的關鍵影格（linear 串起來），
+// 最後一點點繼續放大（1.04 倍），展開成整個畫面時從這個大小、帶著速度接下去，不會停一下。
+const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+const span = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
+/** 起飛到中間翻面的關鍵影格；back＝反過來（離開時：先翻回正面、再飛回去） */
+function flightFrames(dx: number, dy: number, scale: number, R: string, back: boolean, end = 1.04): Keyframe[] {
+  const N = 18
+  const out: Keyframe[] = []
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    // 去程：位置 0～0.74、翻面 0.16～1；回程照時間倒過來（先翻、後飛）
+    const u = back ? 1 - t : t
+    const p = smooth(span(u, 0, 0.74))
+    const r = smooth(span(u, 0.16, 1))
+    const k = 1 + (scale - 1) * p
+    const z = (back ? 2 : -2.5) * Math.sin(Math.PI * p)
+    const over = 1 + (end - 1) * span(u, 0.7, 1)
+    out.push({ transform: `translate(${dx * p}px, ${dy * p}px) scale(${k * over}) ${R}(${180 * r}deg) rotateZ(${z}deg)` })
+  }
+  return out
+}
 
 /**
  * 複製卡片（或條列的一列）放到過場層。複製品離開了原本的容器，跟容器有關的樣式（例如條列太窄時把標籤收起來的
@@ -66,25 +91,18 @@ watch(
     const scale = Math.min((H * 0.72) / r.height, (W * 0.5) / r.width)
     const dx = W / 2 - (r.left + r.width / 2)
     const dy = H / 2 - (r.top + r.height / 2)
-    const lift = f.animate(
-      [
-        { transform: `translate(0, 0) scale(1) ${R}(0deg) rotateZ(0deg)` },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(0deg) rotateZ(-2deg)`, offset: 0.38 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(180deg) rotateZ(0deg)` },
-      ],
-      { duration: D.lift, easing: ease, fill: 'forwards' },
-    )
+    const lift = f.animate(flightFrames(dx, dy, scale, R, false), { duration: D.lift, easing: 'linear', fill: 'forwards' })
     await lift.finished
-    // 背面展開成整個畫面：從卡片背面的大小開始，用 clip-path 擴到全螢幕
-    const w = r.width * scale
-    const h = r.height * scale
+    // 背面展開成整個畫面：從卡片背面的大小（含最後多放大的 1.04）開始，用 clip-path 擴到全螢幕
+    const w = r.width * scale * 1.04
+    const h = r.height * scale * 1.04
     const inset = `${(H - h) / 2}px ${(W - w) / 2}px`
     showFill.value = true
     await nextTick()
     const fl = fill.value
     if (!fl) return notifyGrown()
-    const grow = fl.animate([{ clipPath: `inset(${inset} round 0.6rem)` }, { clipPath: 'inset(0px 0px round 0rem)' }], { duration: D.grow, easing: ease, fill: 'forwards' })
-    fl.querySelector('.name')?.animate([{ transform: 'scale(0.86)' }, { transform: 'scale(1)' }], { duration: D.grow, easing: easeOut, fill: 'forwards' })
+    const grow = fl.animate([{ clipPath: `inset(${inset} round 0.6rem)` }, { clipPath: 'inset(0px 0px round 0rem)' }], { duration: D.grow, easing: growEase, fill: 'forwards' })
+    fl.querySelector('.name')?.animate([{ transform: 'scale(0.9)' }, { transform: 'scale(1)' }], { duration: D.grow, easing: growEase, fill: 'forwards' })
     await grow.finished
     notifyGrown()
     // 萬一遊戲那邊沒通知，最晚 3 秒也要揭開
@@ -116,10 +134,12 @@ async function runExit() {
   await nextFrame()
   const r = card.getBoundingClientRect()
   const scale = Math.min((H * 0.72) / r.height, (W * 0.5) / r.width)
-  const w = r.width * scale
-  const h = r.height * scale
-  fl.querySelector('.name')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.8)' }], { duration: D.shrink, easing: ease, fill: 'forwards' })
-  await fl.animate([{ clipPath: 'inset(0px 0px round 0rem)' }, { clipPath: `inset(${(H - h) / 2}px ${(W - w) / 2}px round 0.6rem)` }], { duration: D.shrink, easing: ease, fill: 'forwards' }).finished
+  const w = r.width * scale * 1.04
+  const h = r.height * scale * 1.04
+  // 縮回卡片大小：最後帶著速度交給翻面（不要停一下）
+  const shrinkEase = 'cubic-bezier(0.7, 0, 0.75, 0.6)'
+  fl.querySelector('.name')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.86)' }], { duration: D.shrink, easing: shrinkEase, fill: 'forwards' })
+  await fl.animate([{ clipPath: 'inset(0px 0px round 0rem)' }, { clipPath: `inset(${(H - h) / 2}px ${(W - w) / 2}px round 0.6rem)` }], { duration: D.shrink, easing: shrinkEase, fill: 'forwards' }).finished
   // 3. 換成一張真的卡片（背面朝上），翻回正面，飛回原位
   launch.rect = { left: r.left, top: r.top, width: r.width, height: r.height }
   showFill.value = false
@@ -132,14 +152,7 @@ async function runExit() {
   const R = setAxis(card)
   const dx = W / 2 - (r.left + r.width / 2)
   const dy = H / 2 - (r.top + r.height / 2)
-  await f.animate(
-    [
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(180deg) rotateZ(0deg)` },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) ${R}(0deg) rotateZ(2deg)`, offset: 0.55 },
-      { transform: `translate(0, 0) scale(1) ${R}(0deg) rotateZ(0deg)` },
-    ],
-    { duration: D.back, easing: ease, fill: 'forwards' },
-  ).finished
+  await f.animate(flightFrames(dx, dy, scale, R, true), { duration: D.back, easing: 'linear', fill: 'forwards' }).finished
   finishExit()
 }
 function finishExit() {

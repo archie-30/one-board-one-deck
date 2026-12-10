@@ -23,6 +23,8 @@ import Page from '@/ui/Page.vue'
 import TossIcon from '@/ui/toss/TossIcon.vue'
 
 const T = S.gacha
+/** 道具分兩類排（v1.1.4 使用者要的）：會散開的（水果、蛋、蛋糕…）、友善的 */
+const KINDS = ['fruit', 'friendly'] as const
 const owned = computed(() => TOSS_ITEMS.filter((t) => gacha.owned.includes(t.id)).length)
 const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
 /** 機身上的點數燈：這一次還差幾點（夠抽就全亮） */
@@ -310,9 +312,11 @@ async function again() {
         <Transition name="nm" mode="out-in">
           <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">{{ picked ? pickedName : T.pick }}</p>
         </Transition>
-        <div class="coll">
+        <div v-for="k in KINDS" :key="k" class="grp">
+          <p class="t-label gk">{{ T.kind[k] }}</p>
+          <div class="coll">
           <button
-            v-for="t in TOSS_ITEMS"
+            v-for="t in TOSS_ITEMS.filter((x) => x.kind === k)"
             :key="t.id"
             class="gi"
             :class="{ have: gacha.owned.includes(t.id), sel: picked === t.id }"
@@ -321,6 +325,7 @@ async function again() {
           >
             <TossIcon :id="t.id" />
           </button>
+        </div>
         </div>
       </section>
     </div>
@@ -523,6 +528,14 @@ async function again() {
 .pname.dim {
   color: var(--color-ink-3);
   font-size: 0.85rem;
+}
+.grp + .grp {
+  margin-top: 0.35rem;
+}
+.gk {
+  margin-bottom: 0.1rem;
+  color: var(--color-ink-3);
+  font-size: 0.66rem;
 }
 .coll {
   display: grid;

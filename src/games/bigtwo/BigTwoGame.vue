@@ -19,6 +19,8 @@ import type { BigTwoOptions } from '@/engine/bigtwo/options'
 import { seedRng } from '@/engine/common/rng'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import Burst from '@/ui/art/Burst.vue'
 import CardArt from '@/ui/art/Card.vue'
 import type { Mood as KidMood } from '@/ui/art/look'
@@ -92,6 +94,8 @@ if (net)
     }),
   )
 const looks = seated ? seated.map((o) => o.look) : [myLook(), ...opponents.map((o) => o.look)]
+/** 丟道具的「查看個人資料」 */
+const tossInfo = (p: number) => (seated ? tossInfoOf(seated[p]) : p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
 const tableTotals = ref(saved ? saved.tableTotals.slice() : [0, 0, 0, 0])
 
 let seed = saved ? saved.seed : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
@@ -670,7 +674,7 @@ const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
         :class="[`s${p}`, { active: phase === 'play' && state.turn === p }]"
         :style="{ left: `${seat.kid.x - seat.kid.w / 2}px`, top: `${seat.kid.y - seat.kid.w}px`, width: `${seat.kid.w}px`, height: `${seat.kid.w}px` }"
       >
-        <Avatar :look="looks[p]" :mood="moods[p]" :flip="p === 1" :talk="p !== ME" />
+        <TossTarget v-slot="{ mood }" :seat="`c${p}`" :from="p === ME ? undefined : 'c0'" :off="watching" :info="tossInfo(p)"><Avatar :look="looks[p]" :mood="mood ?? moods[p]" :flip="p === 1" :talk="p !== ME" /></TossTarget>
       </div>
       <div v-if="p !== ME || watching" class="tag" :class="[`al-${seat.label.align}`, { active: phase === 'play' && state.turn === p }]" :style="{ left: `${seat.label.x}px`, top: `${seat.label.y}px` }">
         <span class="nm t-black"><span class="hl" />{{ names[p] }}</span>

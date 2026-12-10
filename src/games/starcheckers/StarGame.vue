@@ -23,6 +23,8 @@ import { chooseStarMove } from '@/engine/starcheckers/ai'
 import { applyStar, createStar, movesFrom, nextHops, remaining, type StarState } from '@/engine/starcheckers/rules'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import type { Mood } from '@/ui/art/look'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
@@ -79,6 +81,8 @@ if (net) watchSeats(net, (ps) => (players.value = ps))
 const local = (seat: number) => (seat - me + 3) % 3
 const nameOf = (seat: number) => (local(seat) === 0 && !watching && !auto ? S.common.you : net ? players.value[local(seat)].name : cpuAt(local(seat)).name)
 const lookOf = (seat: number) => (local(seat) === 0 && !watching && !auto ? myLook() : net ? players.value[local(seat)].look : cpuAt(local(seat)).look)
+/** 丟道具的「查看個人資料」 */
+const infoOf = (seat: number) => (local(seat) === 0 && !watching && !auto ? myTossInfo() : tossInfoOf(net ? players.value[local(seat)] : cpuAt(local(seat))))
 const tagOf = (seat: number) => (net ? players.value[local(seat)].tag : local(seat) === 0 && !auto ? '' : cpuAt(local(seat)).tag)
 const seatAt = (l: number) => (me + l) % 3
 const grace = useGrace(props.options, state, () => state.value.turn === me)
@@ -584,14 +588,14 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
     <aside class="side left">
       <!-- 左上那位 -->
       <div class="pl" :class="{ active: phase === 'playing' && state.turn === seatAt(1) }">
-        <span class="av rise"><Avatar :look="lookOf(seatAt(1))" :mood="moods[1]" talk /></span>
+        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="infoOf(seatAt(1))"><Avatar :look="lookOf(seatAt(1))" :mood="mood ?? moods[1]" talk /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${seatAt(1)}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === seatAt(1) }" />{{ nameOf(seatAt(1)) }}</p>
         <p class="t-label tg">{{ tagOf(seatAt(1)) }}</p>
         <p class="t-label rk">{{ placeOf(seatAt(1)) ? T.rank(placeOf(seatAt(1))) : T.left(leftOf(seatAt(1))) }}</p>
       </div>
       <!-- 自己 -->
       <div class="pl me" :class="{ active: phase === 'playing' && state.turn === me }">
-        <span class="av rise"><Avatar :look="lookOf(me)" :mood="moods[0]" /></span>
+        <span class="av rise"><TossTarget v-slot="{ mood }" seat="p0" :info="infoOf(me)"><Avatar :look="lookOf(me)" :mood="mood ?? moods[0]" /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${me}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === me }" />{{ nameOf(me) }}</p>
         <p class="t-label rk">{{ placeOf(me) ? T.rank(placeOf(me)) : T.left(leftOf(me)) }}</p>
       </div>
@@ -605,7 +609,7 @@ const leftOf = (seat: number) => remaining(state.value.board, seat) - 20
 
     <aside class="side right">
       <div class="pl" :class="{ active: phase === 'playing' && state.turn === seatAt(2) }">
-        <span class="av rise" style="--i: 1"><Avatar :look="lookOf(seatAt(2))" :mood="moods[2]" flip talk /></span>
+        <span class="av rise" style="--i: 1"><TossTarget v-slot="{ mood }" seat="p2" from="p0" :off="watching || auto" :info="infoOf(seatAt(2))"><Avatar :look="lookOf(seatAt(2))" :mood="mood ?? moods[2]" flip talk /></TossTarget></span>
         <p class="nm t-black"><span class="dotc" :class="`c${seatAt(2)}`" /><span class="hl" :class="{ on: phase === 'playing' && state.turn === seatAt(2) }" />{{ nameOf(seatAt(2)) }}</p>
         <p class="t-label tg">{{ tagOf(seatAt(2)) }}</p>
         <p class="t-label rk">{{ placeOf(seatAt(2)) ? T.rank(placeOf(seatAt(2))) : T.left(leftOf(seatAt(2))) }}</p>

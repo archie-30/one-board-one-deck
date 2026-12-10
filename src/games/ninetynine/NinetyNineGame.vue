@@ -20,6 +20,8 @@ import { applyNinetyNine, canPlay, canTie, dealNinetyNine, kindOf, legalCards, m
 import { CardStage } from '@/games/bigtwo/cardStage'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import CardArt from '@/ui/art/Card.vue'
 import type { Mood } from '@/ui/art/look'
 import Btn from '@/ui/Btn.vue'
@@ -73,6 +75,8 @@ if (net)
     }),
   )
 const looks = seated ? seated.map((o) => o.look) : [myLook(), ...opponents.map((o) => o.look)]
+/** 丟道具的「查看個人資料」 */
+const tossInfo = (p: number) => (seated ? tossInfoOf(seated[p]) : p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
 
 const state = shallowRef<NinetyNineState>(net ? netStart() : saved ? saved.state : dealNinetyNine(seed))
 const grace = useGrace(props.options, state, () => state.value.turn === ME)
@@ -653,7 +657,7 @@ const outIndex = (p: number) => state.value.out.indexOf(p)
     <!-- 座位上的人 -->
     <template v-for="(seat, p) in L.seats" :key="p">
       <div class="who" :class="{ active: phase === 'play' && state.turn === p, gone: !state.alive[p] }" :style="{ left: `${seat.kid.x - seat.kid.w / 2}px`, top: `${seat.kid.y - seat.kid.w}px`, width: `${seat.kid.w}px`, height: `${seat.kid.w}px` }">
-        <Avatar :look="looks[p]" :mood="moods[p]" :flip="p === 1" :talk="p !== ME" />
+        <TossTarget v-slot="{ mood }" :seat="`c${p}`" :from="p === ME ? undefined : 'c0'" :off="watching" :info="tossInfo(p)"><Avatar :look="looks[p]" :mood="mood ?? moods[p]" :flip="p === 1" :talk="p !== ME" /></TossTarget>
       </div>
       <div v-if="p !== ME || watching" class="tag" :class="[`al-${seat.label.align}`, { active: phase === 'play' && state.turn === p }]" :style="{ left: `${seat.label.x}px`, top: `${seat.label.y}px` }">
         <span class="nm t-black"><span class="hl" />{{ names[p] }}</span>

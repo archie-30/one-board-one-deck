@@ -22,6 +22,8 @@ import { estimateDead } from '@/engine/go/playout'
 import { applyGo, createGo, groupAt, other, resumeGo, scoreGo, toXY, tryPlay, type Color, type GoAction, type GoSize, type GoState } from '@/engine/go/rules'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
 import Bowl from '@/ui/art/Bowl.vue'
 import type { Mood } from '@/ui/art/look'
 import Stone from '@/ui/art/Stone.vue'
@@ -647,7 +649,7 @@ const resultLine = computed(() => {
 
     <aside class="side left">
       <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><Avatar :look="meLook()" :mood="moods[0]" /></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :from="hot ? 'p1' : undefined" :info="hot ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
         <span :ref="(el) => (bowlEls[0] = el as HTMLElement | null)" class="bowl"><Bowl :black="human === 1" /></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
@@ -675,7 +677,7 @@ const resultLine = computed(() => {
 
     <aside class="side right">
       <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn === ai }">
-        <span class="av"><Avatar :look="opponent.look" :mood="moods[1]" flip talk /></span>
+        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :off="watching || auto" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
         <span :ref="(el) => (bowlEls[1] = el as HTMLElement | null)" class="bowl"><Bowl :black="ai === 1" /></span>
       </div>
       <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === ai }" />{{ opponent.name }}</p>
