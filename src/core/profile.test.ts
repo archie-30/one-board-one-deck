@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { gainXp, hasTitle, isFresh, seeTitle, levelOf, profile, resetProfile, saveProfile, unlockQueue } from './profile'
-import { XP_GAME_CAP, XP_PER_LEVEL } from '@/data/profile'
+import { gainXp, hasTitle, isFresh, seeTitle, levelOf, levelProgress, levelStart, profile, resetProfile, saveProfile, unlockQueue } from './profile'
+import { XP_GAME_CAP } from '@/data/profile'
 
 describe('個人資料：經驗值與稱號', () => {
   beforeEach(() => resetProfile())
@@ -11,11 +11,20 @@ describe('個人資料：經驗值與稱號', () => {
     expect(levelOf(profile.xp)).toBe(1)
   })
 
-  it('每 XP_PER_LEVEL（300）經驗升一級，100 級之後照樣升', () => {
-    expect(levelOf(XP_PER_LEVEL - 1)).toBe(1)
-    expect(levelOf(XP_PER_LEVEL)).toBe(2)
-    expect(levelOf(XP_PER_LEVEL * 99)).toBe(100)
-    expect(levelOf(XP_PER_LEVEL * 150)).toBe(151)
+  it('分段升級：Lv 19 以前每級 200、Lv 20～49 每級 250、Lv 50 以上 300，100 級之後照樣升', () => {
+    expect(levelOf(199)).toBe(1)
+    expect(levelOf(200)).toBe(2)
+    expect(levelStart(20)).toBe(3800)
+    expect(levelOf(3799)).toBe(19)
+    expect(levelOf(3800)).toBe(20)
+    expect(levelProgress(3800)).toEqual({ into: 0, need: 250 })
+    expect(levelStart(50)).toBe(11300)
+    expect(levelOf(11299)).toBe(49)
+    expect(levelOf(11300)).toBe(50)
+    expect(levelProgress(11300 + 299)).toEqual({ into: 299, need: 300 })
+    expect(levelOf(levelStart(100))).toBe(100)
+    expect(levelOf(levelStart(151) + 1)).toBe(151)
+    for (let lv = 1; lv < 120; lv++) expect(levelOf(levelStart(lv))).toBe(lv)
   })
 
   it('贏 > 和 > 輸；輸得越接近拿越多；一局不超過上限', () => {
@@ -75,7 +84,7 @@ describe('個人資料：經驗值與稱號', () => {
 
   it('升級時頭像零件跟著解鎖', () => {
     unlockQueue.splice(0)
-    profile.xp = XP_PER_LEVEL * 2 - 1 // Lv 2，再一點就 Lv 3（鈷藍）
+    profile.xp = levelStart(3) - 1 // Lv 2，再一點就 Lv 3（鈷藍）
     gainXp('go', 'low', 'l', 0)
     const items = unlockQueue.flatMap((u) => u.items)
     expect(items).toContainEqual({ kind: 'level', level: 3 })

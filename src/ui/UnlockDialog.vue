@@ -7,8 +7,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
-import { lastGain, myLook, unlockQueue, type Part, type Unlock } from '@/core/profile'
-import { XP_PER_LEVEL } from '@/data/profile'
+import { lastGain, levelOf, levelProgress, levelStart, myLook, unlockQueue, xpNeed, type Part, type Unlock } from '@/core/profile'
 import { S } from '@/data/strings'
 import Avatar from './art/Avatar.vue'
 import type { Look } from './art/look'
@@ -25,9 +24,11 @@ type Card = { key: number; xp: number; from: number; items: Unlock[] }
 const card = ref<Card | null>(null)
 /** 卡片上顯示的總經驗（動畫中一路往上加） */
 const shown = ref(0)
-const level = computed(() => Math.floor(shown.value / XP_PER_LEVEL) + 1)
+const level = computed(() => levelOf(shown.value))
+/** 這一級要多少經驗（剛好升級、經驗條停在滿格那一下照上一級寫） */
+const need = computed(() => xpNeed(fill.value >= 1 ? level.value - 1 : level.value))
 /** 剛好升級、經驗條還停在滿格那一下寫 200 / 200（不是 0） */
-const into = computed(() => (fill.value >= 1 ? XP_PER_LEVEL : Math.round(shown.value - (level.value - 1) * XP_PER_LEVEL)))
+const into = computed(() => (fill.value >= 1 ? need.value : Math.round(levelProgress(shown.value).into)))
 /** 經驗條長度：剛好升級那一刻停在滿格（不是 0） */
 const fill = ref(0)
 const leveled = ref(0)
@@ -59,8 +60,8 @@ function tween(a: number, b: number, ms: number, done: () => void) {
     const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
     const v = a + (b - a) * e
     shown.value = v
-    const lvStart = Math.floor(a / XP_PER_LEVEL) * XP_PER_LEVEL
-    fill.value = Math.min(1, (v - lvStart) / XP_PER_LEVEL)
+    const lv = levelOf(a)
+    fill.value = Math.min(1, (v - levelStart(lv)) / xpNeed(lv))
     if (k < 1) raf = requestAnimationFrame(step)
     else done()
   }
@@ -69,10 +70,11 @@ function tween(a: number, b: number, ms: number, done: () => void) {
 
 /** 一段一段加：先加到這一級滿，升級，再接著加 */
 function run(from: number, to: number) {
-  const lvEnd = (Math.floor(from / XP_PER_LEVEL) + 1) * XP_PER_LEVEL
+  const lv = levelOf(from)
+  const lvEnd = levelStart(lv + 1)
   const stop = Math.min(to, lvEnd)
   // 加得多走久一點，但不拖
-  const ms = 650 + (1100 * (stop - from)) / XP_PER_LEVEL
+  const ms = 650 + (1100 * (stop - from)) / xpNeed(lv)
   tween(from, stop, ms, () => {
     if (stop === lvEnd) {
       // 升級：等級彈一下換成新的、冒碎片，經驗條歸零
@@ -120,14 +122,14 @@ function showCard(c: Card) {
   draining.value = false
   revealed.value = 0
   shown.value = c.from
-  fill.value = (c.from % XP_PER_LEVEL) / XP_PER_LEVEL
+  fill.value = levelProgress(c.from).into / levelProgress(c.from).need
   // 解鎖的東西這張卡就會列出來，原本的解鎖佇列不用再跳
   unlockQueue.splice(0)
   if (reducedMotion()) {
     const to = c.from + c.xp
     shown.value = to
-    fill.value = (to % XP_PER_LEVEL) / XP_PER_LEVEL
-    leveled.value = Math.floor(to / XP_PER_LEVEL) - Math.floor(c.from / XP_PER_LEVEL)
+    fill.value = levelProgress(to).into / levelProgress(to).need
+    leveled.value = levelOf(to) - levelOf(c.from)
     revealed.value = 99
     later(hide, 3600)
     return
@@ -191,7 +193,7 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
               <span v-if="leveled" :key="'up' + leveled" class="stamp t-black">{{ T.unlock.levelUp }}</span>
               <span v-else class="gain t-black">{{ T.gain(card.xp) }}</span>
             </Transition>
-            <span class="cnt t-slab">{{ into }}<small> / {{ XP_PER_LEVEL }}</small></span>
+            <span class="cnt t-slab">{{ into }}<small> / {{ need }}</small></span>
           </div>
           <div class="bar"><i :style="{ transform: `scaleX(${fill})` }" :class="{ full: fill >= 1, drain: draining }" /></div>
         </div>

@@ -13,8 +13,8 @@ import {
   TOP_LEVEL,
   XP_GAME_CAP,
   XP_LEVEL_BONUS,
-  XP_PER_LEVEL,
-  XP_PER_LEVEL_OLD,
+  XP_PER_LEVEL_BY_VERSION,
+  XP_TIERS,
   XP_RULE,
   type TitleRule,
 } from '@/data/profile'
@@ -48,25 +48,54 @@ interface Profile {
 }
 
 const FREE = TITLES.filter((t) => t.rule.kind === 'free').map((t) => t.id)
-const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0, fresh: [], xpv: 2 }
+const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0, fresh: [], xpv: 3 }
 const KNOWN = new Set(TITLES.map((t) => t.id))
 
 export const profile = reactive(loadSave<Profile>('profile', structuredClone(DEFAULT)))
-/** 存檔裡還沒有 xpv（v0.58.7 以前的舊存檔）：經驗要照新的每級經驗換算 */
-const needsXpScale = (() => {
+/** 存檔原本的經驗版本（讀進來時缺的會補成 DEFAULT 的值，所以看存檔原文）：沒有存檔＝最新、沒有 xpv＝0 */
+const savedXpv = (() => {
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('obod.profile.v1') ?? localStorage.getItem('obod.profile.v1.bak')
-    return !!raw && !/"xpv"\s*:/.test(raw)
+    if (!raw) return DEFAULT.xpv
+    const m = /"xpv"\s*:\s*(\d+)/.exec(raw)
+    return m ? Number(m[1]) : 0
   } catch {
-    return false
+    return DEFAULT.xpv
   }
 })()
 watch(profile, (v) => writeSave('profile', v), { deep: true })
 
-/** 等級：每 XP_PER_LEVEL 經驗升一級，從 1 級開始，沒有上限 */
-export const levelOf = (xp: number) => Math.floor(xp / XP_PER_LEVEL) + 1
+/** 從這一級升到下一級要多少經驗（分段，見 XP_TIERS） */
+export const xpNeed = (level: number) => XP_TIERS.find((t) => level < t.below)!.per
+/** 到達這一級時的累計經驗（Lv 1＝0） */
+export function levelStart(level: number) {
+  let xp = 0
+  let lv = 1
+  for (const t of XP_TIERS) {
+    const n = Math.min(level, t.below) - lv
+    if (n <= 0) continue
+    xp += n * t.per
+    lv += n
+  }
+  return xp
+}
+/** 等級：從 1 級開始，沒有上限 */
+export function levelOf(xp: number) {
+  let lv = 1
+  let start = 0
+  for (const t of XP_TIERS) {
+    const span = (t.below - lv) * t.per
+    if (xp < start + span) return lv + Math.floor((xp - start) / t.per)
+    start += span
+    lv = t.below
+  }
+  return lv
+}
 /** 這一級已經累積多少、還要多少 */
-export const levelProgress = (xp: number) => ({ into: xp % XP_PER_LEVEL, need: XP_PER_LEVEL })
+export function levelProgress(xp: number) {
+  const lv = levelOf(xp)
+  return { into: xp - levelStart(lv), need: xpNeed(lv) }
+}
 
 /** 某個長相（零件沒解鎖的話退回預設，避免舊存檔或格式化後用到還沒解鎖的） */
 export function safeLook(look: Look): Look {
@@ -220,9 +249,13 @@ export function resetProfile() {
 function migrate() {
   const old = profile as Profile & { title?: string }
   delete old.title
-  // v0.58.7 每級經驗 200 → 300：舊存檔（沒有 xpv，讀進來補成 DEFAULT 的 2）要分辨，所以看存檔原文
-  if (needsXpScale) profile.xp = Math.round((profile.xp * XP_PER_LEVEL) / XP_PER_LEVEL_OLD)
-  profile.xpv = 2
+  // 每級經驗改過（200 → 300 → v0.58.8 分段）：舊存檔照原本的算法算出等級和這一級的進度，換成新算法的經驗，等級不變
+  const per = XP_PER_LEVEL_BY_VERSION[savedXpv]
+  if (per) {
+    const lv = Math.floor(profile.xp / per) + 1
+    profile.xp = levelStart(lv) + Math.round(((profile.xp % per) / per) * xpNeed(lv))
+  }
+  profile.xpv = DEFAULT.xpv
   profile.titles = profile.titles.filter((id) => KNOWN.has(id))
   for (const t of TITLES) if (!profile.titles.includes(t.id) && earned(t.rule)) profile.titles.push(t.id)
   profile.equipped = profile.equipped.filter((id) => profile.titles.includes(id)).slice(0, TITLE_SLOTS)
