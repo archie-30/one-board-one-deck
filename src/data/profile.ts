@@ -2,8 +2,8 @@
 // 稱號名稱與「怎麼解鎖」的說明文字在 strings.ts 的 S.profile.titles。
 import type { Acc, Fill, Shape, Tone } from '@/ui/art/look'
 
-/** 每升一級要的經驗值（固定，每一級都一樣；原本 300，使用者覺得升太慢改成 200，v0.58.7 又嫌太容易改成 250） */
-export const XP_PER_LEVEL = 250
+/** 每升一級要的經驗值（固定，每一級都一樣；原本 300，使用者覺得升太慢改成 200，v0.58.7 又嫌太容易改成 300） */
+export const XP_PER_LEVEL = 300
 /** v0.58.7 以前每級 200：舊存檔的經驗照比例換算，等級不會因為改規則往下掉 */
 export const XP_PER_LEVEL_OLD = 200
 /** 等級先做到 100 級；超過 100 之後照樣每 200 經驗升一級，沒有上限 */

@@ -43,7 +43,7 @@ interface Profile {
   lost: number
   /** 解鎖了還沒看過的稱號（個人資料裡標 NEW，點一下就算看過） */
   fresh: string[]
-  /** 經驗換算版本：0＝每級 200 的舊存檔，2＝已換算成每級 250 */
+  /** 經驗換算版本：0＝每級 200 的舊存檔，2＝已換算成每級 300 */
   xpv: number
 }
 
@@ -220,7 +220,7 @@ export function resetProfile() {
 function migrate() {
   const old = profile as Profile & { title?: string }
   delete old.title
-  // v0.58.7 每級經驗 200 → 250：舊存檔（沒有 xpv，讀進來補成 DEFAULT 的 2）要分辨，所以看存檔原文
+  // v0.58.7 每級經驗 200 → 300：舊存檔（沒有 xpv，讀進來補成 DEFAULT 的 2）要分辨，所以看存檔原文
   if (needsXpScale) profile.xp = Math.round((profile.xp * XP_PER_LEVEL) / XP_PER_LEVEL_OLD)
   profile.xpv = 2
   profile.titles = profile.titles.filter((id) => KNOWN.has(id))
