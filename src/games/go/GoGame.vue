@@ -175,7 +175,8 @@ const flier = ref<HTMLElement>()
 const flierBlack = ref(true)
 
 function pointOnScreen(index: number) {
-  const rect = boardEl.value!.getBoundingClientRect()
+  // 量棋盤本身（2D 放大、平移時它跟著變；外面的 board-wrap 不會）
+  const rect = (boardEl.value!.querySelector('.layer > svg') ?? boardEl.value!).getBoundingClientRect()
   const [x, y] = toXY(index, size)
   const total = (size - 1) * 10 + 14
   // 3D 視角：算出棋盤平放時的位置，再換成現在螢幕上看到的位置（棋子大小、壓扁也跟著）
