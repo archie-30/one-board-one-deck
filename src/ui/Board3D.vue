@@ -587,6 +587,7 @@ function grip(ids: number[]) {
   const r = layer.value?.getBoundingClientRect()
   const { x, y, s } = pan2d.value
   g2 = { ids, mx: m.x, my: m.y, px: x, py: y, s0: s, d0: dist2d(ids), cx: (r ? r.left + r.width / 2 : 0) - x, cy: (r ? r.top + r.height / 2 : 0) - y }
+  return g2
 }
 /** 棋盤原本的手勢（選子、拖子）收掉：送 pointercancel 給一開始按下去的元素 */
 function cancelBoard(id: number) {
@@ -599,13 +600,24 @@ function cancelBoard(id: number) {
     synthetic = false
   }
 }
+/** 單指按下去還沒決定是拖棋盤還是點／拖棋子：滑超過 PAN1_PX 而且沒拿起棋子才改成拖棋盤（v1.1.10） */
+let pend: { id: number; x0: number; y0: number; checking: boolean } | null = null
+const PAN1_PX = 10
+/** 按在按鈕、頭像這些東西上的單指不拿來拖棋盤 */
+const NO_PAN1 = 'button, a, input, select, textarea, label, [role="button"], [tabindex], .toss-tg, .b3-ctl, .corner'
 function down2d(e: PointerEvent) {
-  if (synthetic || mode.value !== 'flat') return
+  // 選單關掉（ctl）＝棋盤固定在預設大小：不縮放、不拖
+  if (synthetic || mode.value !== 'flat' || !ctl.value) return
   const mouse = e.pointerType === 'mouse'
   if (mouse && e.button !== 2) return
   touches2d.set(e.pointerId, { x: e.clientX, y: e.clientY, target: e.target })
   const ids = mouse ? [e.pointerId] : [...touches2d.keys()].filter((i) => i !== -1)
-  if (!mouse && ids.length < 2) return
+  if (!mouse && ids.length < 2) {
+    // 單指：先讓棋盤照常收（點、拖棋子），滑開了再決定
+    pend = !g2 && !(e.target instanceof Element && e.target.closest(NO_PAN1)) ? { id: e.pointerId, x0: e.clientX, y0: e.clientY, checking: false } : null
+    return
+  }
+  pend = null
   if (!g2) for (const i of ids) if (i !== e.pointerId) cancelBoard(i)
   grip(ids.slice(0, 2))
   pan2dEase.value = false
@@ -618,6 +630,21 @@ function move2d(e: PointerEvent) {
   if (!t) return
   t.x = e.clientX
   t.y = e.clientY
+  if (!g2 && pend && pend.id === e.pointerId && !pend.checking && Math.hypot(e.clientX - pend.x0, e.clientY - pend.y0) > PAN1_PX) {
+    // 滑開了：等畫面更新一輪，棋盤沒拿起棋子就收掉棋盤的手勢、改成拖棋盤（從按下去那一點算，棋盤跟著手指）
+    const cur = pend
+    cur.checking = true
+    requestAnimationFrame(() => {
+      if (pend !== cur || g2 || !touches2d.has(cur.id)) return
+      pend = null
+      if (dragShown()) return
+      cancelBoard(cur.id)
+      const g = grip([cur.id])
+      g.mx = cur.x0
+      g.my = cur.y0
+      pan2dEase.value = false
+    })
+  }
   if (!g2 || !g2.ids.includes(e.pointerId)) return
   const m = mid2d(g2.ids)
   const d = dist2d(g2.ids)
@@ -635,6 +662,7 @@ function move2d(e: PointerEvent) {
 function up2d(e: PointerEvent) {
   if (synthetic || !touches2d.has(e.pointerId)) return
   touches2d.delete(e.pointerId)
+  if (pend?.id === e.pointerId) pend = null
   if (!g2 || !g2.ids.includes(e.pointerId)) return
   // 兩指之一放開：這次平移結束（剩下那根手指也不再交給棋盤，免得一放開就點到東西）
   e.stopPropagation()
@@ -657,7 +685,7 @@ function upGuard(e: PointerEvent) {
 }
 /** 2D 滾輪縮放（有滑鼠的裝置；v1.1.4：選單關掉時電腦上也要能放大），以游標那一點為準 */
 function wheel2d(e: WheelEvent) {
-  if (mode.value !== 'flat' || !stage.value) return
+  if (mode.value !== 'flat' || !stage.value || !ctl.value) return
   const r = layer.value?.getBoundingClientRect()
   if (!r) return
   const { x, y, s: s0 } = pan2d.value
@@ -688,6 +716,14 @@ function rotateBy(dx: number, dy: number) {
 const host = shallowRef<HTMLElement | null>(null)
 watch(shown, (v) => host.value?.classList.toggle('b3-shown', v))
 watch([host, ctl], ([h, c]) => h?.classList.toggle('b3-noctl', !c), { immediate: true })
+// 對局中（暫停選單的設定）把選單關掉：棋盤回到預設大小、位置
+watch(ctl, (c) => {
+  if (c) return
+  g2 = null
+  pend = null
+  touches2d.clear()
+  resetPan2d()
+})
 /** 2D 放大時棋盤會伸到兩旁底下：跟 3D 一樣墊紙色、空白處讓點擊穿過去 */
 watch([host, () => pan2d.value.s > 1.02], ([h, z]) => h?.classList.toggle('b3-zoom', z), { immediate: true })
 
