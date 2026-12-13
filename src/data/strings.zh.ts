@@ -205,6 +205,11 @@ export const zh = {
       level: (n: number) => `升到 Lv ${n}`,
       newTitle: '新稱號',
       newAvatar: '新頭像零件',
+      /** 經驗卡下面：這局拿到的轉蛋點數（v1.1.12） */
+      pts: '轉蛋點數',
+      ptsGain: (n: number) => `+${n} 點`,
+      ptsDaily: (n: number) => `每日任務 +${n}`,
+      ptsCheer: (n: number) => `連輸鼓勵 +${n}`,
       go: '去看看',
       ok: '好',
     },

@@ -187,7 +187,17 @@ export type Unlock = { kind: 'level'; level: number } | { kind: 'title'; id: str
 /** 一局結束後要告訴玩家的事：拿到幾點經驗、解鎖了什麼 */
 export const unlockQueue = reactive<{ gained: number; items: Unlock[] }[]>([])
 /** 最近一局拿到的經驗（App 層的經驗卡用）：from＝拿之前的總經驗、items＝這次解鎖的東西 */
-export const lastGain = reactive<{ xp: number; daily: number; key: number; from: number; items: Unlock[] }>({ xp: 0, daily: 0, key: 0, from: 0, items: [] })
+/** pts：這局拿到的轉蛋點數（含每日任務 ptsDaily、連輸鼓勵 ptsCheer），recordResult 在 gainXp 之前填好 */
+export const lastGain = reactive<{ xp: number; daily: number; key: number; from: number; items: Unlock[]; pts: number; ptsDaily: number; ptsCheer: number }>({
+  xp: 0,
+  daily: 0,
+  key: 0,
+  from: 0,
+  items: [],
+  pts: 0,
+  ptsDaily: 0,
+  ptsCheer: 0,
+})
 
 /**
  * 一局結束：給經驗、更新累計、檢查解鎖。

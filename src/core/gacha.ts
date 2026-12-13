@@ -2,7 +2,7 @@
 // 5 點抽一次；30 個道具機率一樣、已經有的砍半；抽到重複的返還 2 點。存檔 obod.gacha.v1。
 // 改版那一次（以前照等級解鎖道具）：道具收回只剩一開始的 3 個，照目前等級送點數（每級 1 點）。
 import { reactive, watch } from 'vue'
-import { GACHA_COST, GACHA_DECAY, GACHA_MAX_PULLS, GACHA_REFUND, TOSS_ITEMS } from '@/data/tossItems'
+import { CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, GACHA_COST, GACHA_DECAY, GACHA_MAX_PULLS, GACHA_REFUND, TOSS_ITEMS } from '@/data/tossItems'
 import { freeToss, gachaPick } from './tossLogic'
 import { levelOf, profile } from './profile'
 import { loadSave, writeSave } from './storage'
@@ -16,9 +16,11 @@ interface GachaSave {
   pulls: Record<string, number>
   /** 改版送點數送過了 */
   granted: boolean
+  /** 連輸幾場了（鼓勵點數用；和局不中斷、贏了歸零） */
+  lossRun: number
 }
 
-export const gacha = reactive(loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false }))
+export const gacha = reactive(loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false, lossRun: 0 }))
 watch(gacha, (v) => writeSave('gacha', v), { deep: true })
 
 const KNOWN = new Set(TOSS_ITEMS.map((t) => t.id))
@@ -44,6 +46,18 @@ export function gachaResult(pts: number): number {
   return pts
 }
 
+/** 一局結束（recordResult 叫）：連輸 CHEER_LOSSES 場送 CHEER_POINTS 點鼓勵點數（回傳送了幾點）；四種接龍、孔明棋不算 */
+export function gachaCheer(gameId: string, result: 'w' | 'l' | 'd'): number {
+  if (CHEER_SKIP.includes(gameId)) return 0
+  if (result === 'w') gacha.lossRun = 0
+  if (result !== 'l') return 0
+  gacha.lossRun = (gacha.lossRun ?? 0) + 1
+  if (gacha.lossRun < CHEER_LOSSES) return 0
+  gacha.lossRun = 0
+  gacha.points += CHEER_POINTS
+  return CHEER_POINTS
+}
+
 export interface PullResult {
   id: string
   /** 第一次抽到 */
@@ -66,5 +80,5 @@ export function pull(rand: () => number = Math.random): PullResult | null {
 
 /** 格式化：點數歸零、道具收回（不再送改版點數） */
 export function resetGacha() {
-  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true })
+  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true, lossRun: 0 })
 }

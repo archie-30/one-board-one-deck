@@ -80,5 +80,9 @@ export const GACHA_REFUND = 2
 /** 每被抽到一次，下次抽中的機率再乘 2/3；被抽到 5 次之後不會再出現（v1.1.6 使用者要的） */
 export const GACHA_DECAY = 2 / 3
 export const GACHA_MAX_PULLS = 5
+/** 鼓勵點數（v1.1.12 使用者要的）：連輸幾場送幾點（和局不中斷，贏了重新算）；四種接龍、孔明棋不算 */
+export const CHEER_LOSSES = 2
+export const CHEER_POINTS = 1
+export const CHEER_SKIP = ['solitaire', 'spider', 'freecell', 'pyramid', 'pegs']
 /** 扭蛋殼的顏色（上半殼） */
 export const GACHA_CAP_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']

@@ -22,7 +22,7 @@ const MAX_ITEMS = 4
 // 每日任務領獎動畫
 const daily = ref<{ xp: number; bonus: number; key: number } | null>(null)
 // 經驗卡
-type Card = { key: number; xp: number; from: number; items: Unlock[] }
+type Card = { key: number; xp: number; from: number; items: Unlock[]; pts: number; ptsDaily: number; ptsCheer: number }
 const card = ref<Card | null>(null)
 /** 卡片上顯示的總經驗（動畫中一路往上加） */
 const shown = ref(0)
@@ -34,6 +34,8 @@ const into = computed(() => (fill.value >= 1 ? need.value : Math.round(levelProg
 /** 經驗條長度：剛好升級那一刻停在滿格（不是 0） */
 const fill = ref(0)
 const leveled = ref(0)
+/** 轉蛋點數那一行出來了沒 */
+const ptsOn = ref(false)
 /** 解鎖的東西露出幾個了 */
 const revealed = ref(0)
 const leaving = ref(false)
@@ -102,12 +104,19 @@ function run(from: number, to: number) {
 
 /** 經驗條加完：解鎖的東西一個個排出來，停一下收走 */
 function afterBar() {
+  // 這局拿到轉蛋點數：先跳出點數那一行，解鎖的東西接在後面
+  const p = card.value?.pts ? 1 : 0
+  if (p)
+    later(() => {
+      ptsOn.value = true
+      playSound('tap')
+    }, 200)
   const n = visible.value.length + (items.value.length > MAX_ITEMS ? 1 : 0)
   for (let i = 0; i < n; i++) later(() => {
     revealed.value = i + 1
     playSound('tap')
-  }, 250 + i * 260)
-  later(hide, 250 + n * 260 + (n ? 2600 : 1800))
+  }, 250 + (i + p) * 260)
+  later(hide, 250 + (n + p) * 260 + (n ? 2600 : p ? 2200 : 1800))
 }
 
 /** 點剛解鎖的東西：卡片收走、打開個人資料那一頁（稱號或頭像分頁） */
@@ -135,6 +144,7 @@ function showCard(c: Card) {
   leveled.value = 0
   draining.value = false
   revealed.value = 0
+  ptsOn.value = false
   shown.value = c.from
   fill.value = levelProgress(c.from).into / levelProgress(c.from).need
   // 解鎖的東西這張卡就會列出來，原本的解鎖佇列不用再跳
@@ -145,6 +155,7 @@ function showCard(c: Card) {
     fill.value = levelProgress(to).into / levelProgress(to).need
     leveled.value = levelOf(to) - levelOf(c.from)
     revealed.value = 99
+    ptsOn.value = true
     later(hide, 3600)
     return
   }
@@ -157,7 +168,7 @@ watch(
   () => lastGain.key,
   () => {
     window.clearTimeout(waitTimer)
-    const c: Card = { key: lastGain.key, xp: lastGain.xp, from: lastGain.from, items: [...lastGain.items] }
+    const c: Card = { key: lastGain.key, xp: lastGain.xp, from: lastGain.from, items: [...lastGain.items], pts: lastGain.pts, ptsDaily: lastGain.ptsDaily, ptsCheer: lastGain.ptsCheer }
     const bonus = lastGain.daily
     waitTimer = window.setTimeout(() => {
       if (bonus) {
@@ -212,6 +223,16 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
           <div class="bar"><i :style="{ transform: `scaleX(${fill})` }" :class="{ full: fill >= 1, drain: draining }" /></div>
         </div>
       </div>
+      <!-- 這局拿到的轉蛋點數（v1.1.12 使用者要的） -->
+      <Transition name="got">
+        <div v-if="card.pts && ptsOn" class="pts">
+          <span class="tag t-label">{{ T.unlock.pts }}</span>
+          <span class="coin" aria-hidden="true">P</span>
+          <span class="pg t-black">{{ T.unlock.ptsGain(card.pts) }}</span>
+          <span v-if="card.ptsDaily" class="pn">{{ T.unlock.ptsDaily(card.ptsDaily) }}</span>
+          <span v-if="card.ptsCheer" class="pn">{{ T.unlock.ptsCheer(card.ptsCheer) }}</span>
+        </div>
+      </Transition>
       <!-- 這次解鎖的東西 -->
       <!-- 點這一塊＝打開個人資料（v1.1.2 使用者要的） -->
       <div v-if="items.length && revealed" class="got" role="button" tabindex="0" @click="openGot">
@@ -237,6 +258,40 @@ const BITS = Array.from({ length: 10 }, (_, i) => {
 </template>
 
 <style scoped>
+/* 轉蛋點數那一行：細線隔開，黃色小硬幣＋「+2 點」，旁邊灰字寫從哪來 */
+.pts {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.pts .tag {
+  color: var(--color-ink-3);
+  font-size: 0.55rem;
+}
+.pts .coin {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 0.1rem solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-yellow);
+  color: var(--on-yellow);
+  font-family: 'Alfa Slab One', serif;
+  font-size: 0.5rem;
+  line-height: 1;
+}
+.pts .pg {
+  color: var(--color-red);
+}
+.pts .pn {
+  color: var(--color-ink-3);
+  font-size: 0.62rem;
+}
 .xc {
   position: fixed;
   top: 0.6rem;
