@@ -1411,8 +1411,8 @@ async function again() {
 }
 .coll {
   display: grid;
-  /* 一格至少 3rem，手指點得到（使用者嫌太小）；排不下就多幾排，清單自己捲 */
-  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+  /* 一格至少 2.1rem，比原本一排 10 個大一點（使用者嫌 10 個太小、3rem 又太大）；排不下就多幾排，清單自己捲 */
+  grid-template-columns: repeat(auto-fill, minmax(2.1rem, 1fr));
   gap: 0.35rem;
   max-width: 40rem;
 }
