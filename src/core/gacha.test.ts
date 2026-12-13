@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, prizePool, pull, resetGacha, tossTier } from './gacha'
-import { pickPrize, rollShiny, upgradeTo } from './gachaLogic'
+import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, gachaLucky, prizePool, pull, resetGacha, tossTier, tossUse } from './gacha'
+import { pickPrize, rollLuck, upgradeTo } from './gachaLogic'
 import { hasPart, resetProfile } from './profile'
 import { CARD_BACKS, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST } from '@/data/gacha'
 import { TOSS_ITEMS } from '@/data/tossItems'
@@ -20,12 +20,18 @@ describe('轉蛋（v1.1.12）', () => {
     expect(pickPrize(pool, 0)?.id).toBe('b')
     expect(pickPrize(pool, 0.99)?.id).toBe('c')
     expect(pickPrize([pool[0]], 0.5)).toBeNull()
-    expect(upgradeTo(0, 3, false)).toBe(1)
-    expect(upgradeTo(1, 3, true)).toBe(3)
-    expect(upgradeTo(1, 2, true)).toBe(2)
-    expect(rollShiny(1, 0)).toBe(false)
-    expect(rollShiny(3, 0.05)).toBe(true)
-    expect(rollShiny(3, 0.2)).toBe(false)
+    expect(upgradeTo(0, 3, 0)).toBe(1)
+    expect(upgradeTo(0, 3, 2)).toBe(2)
+    expect(upgradeTo(0, 3, 3)).toBe(3)
+    expect(upgradeTo(2, 3, 2)).toBe(3)
+    expect(upgradeTo(0, 2, 3)).toBe(2)
+    expect(rollLuck(1, 0)).toBe(0)
+    expect(rollLuck(3, 0.04)).toBe(3)
+    expect(rollLuck(3, 0.1)).toBe(2)
+    expect(rollLuck(3, 0.21)).toBe(0)
+    expect(rollLuck(3, 0.09, true)).toBe(3)
+    expect(rollLuck(3, 0.35, true)).toBe(2)
+    expect(rollLuck(3, 0.41, true)).toBe(0)
   })
 
   it('一抽 4 點、指定類別 5 點，抽到才扣', () => {
@@ -86,5 +92,32 @@ describe('轉蛋（v1.1.12）', () => {
     expect(equippedBack.value.tier).toBe(2)
     equipBack('night')
     expect(equippedBack.value.id).toBe('pinwheel')
+  })
+
+  it('保底：連續 5 抽沒中，下一抽起閃亮 30%、炫彩 10%，中一次就回來', () => {
+    gacha.points = 1000
+    // 每一抽兩個亂數：挑哪一樣、有沒有中
+    const seq = (luck: number) => {
+      let n = 0
+      return () => (n++ % 2 ? luck : 0)
+    }
+    for (let i = 0; i < 5; i++) expect(pull('toss', seq(0.35))!.luck).toBe(0)
+    expect(gachaLucky.value).toBe(true)
+    const r = pull('toss', seq(0.35))!
+    expect(r.luck).toBe(2)
+    expect(gachaLucky.value).toBe(false)
+    expect(gacha.dry).toBe(0)
+    // 頭像零件不算
+    pull('avatar', seq(0.99))
+    expect(gacha.dry).toBe(0)
+  })
+
+  it('互動：丟的時候用哪一級可以自己選，不能超過有的', () => {
+    gacha.tiers.egg = 3
+    expect(tossUse('egg')).toBe(3)
+    gacha.use.egg = 2
+    expect(tossUse('egg')).toBe(2)
+    gacha.tiers.egg = 1
+    expect(tossUse('egg')).toBe(1)
   })
 })

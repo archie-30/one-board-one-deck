@@ -5,7 +5,7 @@
 import { GACHA_CAP_COLORS as CAP_COLORS, GACHA_COST } from '@/data/gacha'
 import { pipLeft } from './gachaPips'
 
-const props = withDefaults(defineProps<{ pips: number; ready?: boolean; coins?: boolean; capColor?: string; cost?: number }>(), { cost: GACHA_COST })
+const props = withDefaults(defineProps<{ pips: number; ready?: boolean; coins?: boolean; capColor?: string; cost?: number; lucky?: boolean }>(), { cost: GACHA_COST })
 
 /** 玻璃罩裡的扭蛋（中心點 em、顏色、角度） */
 const BALLS = [
@@ -32,7 +32,9 @@ const pipAt = (i: number) => ({ left: `${pipLeft(i, props.cost)}em`, top: '9.85e
         <span class="lit" :class="{ on: i <= pips }" />
       </div>
       <div class="gm-slot" />
-      <div class="chute" />
+      <!-- 保底中：出口微微發金光（v1.2.3 使用者要的；不放一直跑的動畫） -->
+      <div v-if="lucky" class="luck" />
+      <div class="chute" :class="{ lucky }" />
       <div class="gm-knob">
         <span class="bar" />
       </div>
@@ -143,6 +145,18 @@ const pipAt = (i: number) => ({ left: `${pipLeft(i, props.cost)}em`, top: '9.85e
   border-radius: 0.2em;
   background: var(--color-ink);
   box-shadow: 0 0 0 0.14em var(--color-yellow);
+}
+.luck {
+  left: 4.6em;
+  top: 10em;
+  width: 5.3em;
+  height: 4.3em;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 214 90 / 0.75), rgb(255 200 60 / 0.35) 55%, transparent);
+}
+.chute.lucky {
+  background: radial-gradient(ellipse at 50% 35%, #ffd84d 0, #e8a417 30%, var(--color-ink) 75%);
+  box-shadow: 0 0 0.3em 0.08em rgb(255 205 60 / 0.8);
 }
 .chute {
   left: 5.7em;

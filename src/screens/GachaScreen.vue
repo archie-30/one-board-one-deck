@@ -10,7 +10,7 @@
 //   閃光＋光芒、獎品彈出、彩紙、亮點 →（閃亮的話）再一下：彩虹光圈＋「閃亮！」蓋章 → 名字、新的／升級 →「收下／再抽一次」。
 //   減少動態：直接顯示結果。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { backTier, costOf, equipBack, gacha, gachaLeft, hasToss, pull, pullsLeft, tossTier, type PullResult } from '@/core/gacha'
+import { backTier, costOf, equipBack, gacha, gachaLeft, gachaLucky, hasToss, pull, pullsLeft, tossTier, tossUse, type PullResult } from '@/core/gacha'
 import { devMode } from '@/core/devMode'
 import { launchToss, tossSave, tossSlots } from '@/core/toss'
 import { hasPart, myLook, profile, setLook, type Part } from '@/core/profile'
@@ -154,15 +154,23 @@ function idleFx() {
 //   沒儲存就返回會問「儲存／再看看／不儲存並返回」 ──
 const LOOK_KEYS = ['shape', 'tone', 'fill', 'acc'] as const
 tossSlots() // 補齊 4 格、清掉沒有的（要在草稿複製之前）
-const draft = reactive({ look: myLook(), back: gacha.back, backTier: gacha.backTier, slots: tossSave.slots.slice() as (string | null)[] })
+const draft = reactive({ look: myLook(), back: gacha.back, backTier: gacha.backTier, slots: tossSave.slots.slice() as (string | null)[], use: { ...(gacha.use ?? {}) } as Record<string, number> })
+/** 草稿裡這個道具丟的時候用哪一級（沒選＝最高的） */
+const useOf = (id: string) => {
+  const max = tossTier(id)
+  const u = draft.use[id]
+  return u && u <= max ? u : max
+}
+const sameUse = () => TOSS_ITEMS.every((t) => useOf(t.id) === tossUse(t.id))
 const sameLook = (a: Look, b: Look) => LOOK_KEYS.every((k) => (a[k] ?? 'none') === (b[k] ?? 'none'))
 const dirty = computed(
-  () => !sameLook(draft.look, myLook()) || draft.back !== gacha.back || draft.backTier !== gacha.backTier || draft.slots.join() !== tossSave.slots.join(),
+  () => !sameLook(draft.look, myLook()) || draft.back !== gacha.back || draft.backTier !== gacha.backTier || draft.slots.join() !== tossSave.slots.join() || !sameUse(),
 )
 function commit() {
   setLook(draft.look)
   equipBack(draft.back, draft.backTier)
   tossSave.slots = draft.slots.slice() as typeof tossSave.slots
+  gacha.use = { ...draft.use }
   // 寫回後再對一次（等級不夠時 equipBack 會自己降一級）
   draft.look = myLook()
   draft.back = gacha.back
@@ -223,7 +231,7 @@ function moodFor(m: Mood, ms = 1800) {
 function throwAt(id: string, fromEl: Element, tier?: number) {
   const to = meAv.value?.getBoundingClientRect()
   if (!to) return
-  launchToss(id, fromEl.getBoundingClientRect(), to, () => moodFor(tossItem(id)!.mood), tier ?? Math.max(1, tossTier(id)))
+  launchToss(id, fromEl.getBoundingClientRect(), to, () => moodFor(tossItem(id)!.mood), tier ?? Math.max(1, useOf(id)))
 }
 function pickItem(id: string, ev: MouseEvent) {
   picked.value = id
@@ -240,11 +248,13 @@ function pickItem(id: string, ev: MouseEvent) {
   }
   throwAt(id, ev.currentTarget as Element)
 }
-/** 點等級：用那個等級丟一顆看效果（還沒到的等級也能看） */
+/** 點等級：用那個等級丟一顆看效果（還沒到的等級也能看）；有的等級就換成丟這一級（v1.2.3 使用者要的，要按儲存） */
 function previewTier(t: number, ev: MouseEvent) {
-  if (!picked.value) return
+  const id = picked.value
+  if (!id) return
   playSound('tap')
-  throwAt(picked.value, ev.currentTarget as Element, t)
+  if (tossTier(id) >= t) draft.use = { ...draft.use, [id]: t }
+  throwAt(id, ev.currentTarget as Element, t)
 }
 
 // ── 頭像零件 ──
@@ -616,7 +626,7 @@ async function again() {
       <!-- 扭蛋機：點了就抽；下面選抽哪一類 -->
       <div class="stage rise" style="--i: 1">
         <button class="mbtn" :class="{ gone: show && !show.closing }" :disabled="pulls < 1 || busy" :aria-label="T.turn" @click="doPull">
-          <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" :cost="cost" :cap-color="modeCat ? CAT_COLOR[modeCat] : undefined" /></span>
+          <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" :cost="cost" :cap-color="modeCat ? CAT_COLOR[modeCat] : undefined" :lucky="gachaLucky && left" /></span>
         </button>
         <!-- 目前抽哪一種、一次幾點（小灰字） -->
         <p class="t-label hint">{{ !left ? T.allDone : pulls > 0 ? modeLine : `${modeLine}・${T.need(cost - pips)}` }}</p>
@@ -649,6 +659,10 @@ async function again() {
             </span>
             <span v-if="profile.name" class="t-black nm">{{ profile.name }}</span>
             <!-- 互動頁：點到的道具名稱＋等級鈕放在頭像下面（v1.2.2：右邊放不下會被切掉） -->
+            <!-- 頭像頁：點到的零件名稱放在頭像下面（右邊不放說明小字，v1.2.3） -->
+            <Transition name="nm" mode="out-in">
+              <p v-if="tab === 'avatar' && pickedPart" :key="partLabel" class="t-black pname pk2">{{ partLabel }}</p>
+            </Transition>
             <div v-if="tab === 'toss'" class="pk2">
               <Transition name="nm" mode="out-in">
                 <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">
@@ -657,7 +671,7 @@ async function again() {
               </Transition>
               <Transition name="nm">
                 <div v-if="picked" class="tiers" :aria-label="T.pickTier">
-                  <button v-for="(n, i) in T.tiers" :key="i" class="tier" :class="{ have: tossTier(picked) > i, [`t${i + 1}`]: true }" @click="previewTier(i + 1, $event)">{{ n }}</button>
+                  <button v-for="(n, i) in T.tiers" :key="i" class="tier" :class="{ have: tossTier(picked) > i, cur: hasToss(picked) && useOf(picked) === i + 1, [`t${i + 1}`]: true }" @click="previewTier(i + 1, $event)">{{ n }}</button>
                 </div>
               </Transition>
             </div>
@@ -717,11 +731,6 @@ async function again() {
 
         <!-- 頭像 -->
         <div v-else-if="tab === 'avatar'" key="avatar" class="pane">
-          <div class="qhead">
-            <Transition name="nm" mode="out-in">
-              <p :key="partLabel" class="t-black pname" :class="{ dim: !pickedPart }">{{ pickedPart ? partLabel : T.avatarHint }}</p>
-            </Transition>
-          </div>
           <div class="scroll-y list">
             <div v-for="p in parts" :key="p.part" class="prow">
               <span class="t-label gk">{{ P.parts[p.part] }}</span>
@@ -744,9 +753,6 @@ async function again() {
 
         <!-- 牌背 -->
         <div v-else key="back" class="pane">
-          <div class="qhead">
-            <p class="t-label sh">{{ T.backHint }}</p>
-          </div>
           <div class="scroll-y list">
             <div class="backs">
               <button
@@ -826,7 +832,7 @@ async function again() {
               <span class="h b" />
               <span class="seam" />
             </span>
-            <span v-if="show.res.shiny" class="stamp t-black">{{ T.shiny }}</span>
+            <span v-if="show.res.shiny" class="stamp t-black">{{ show.res.luck >= 3 ? T.rainbow : T.shiny }}</span>
           </div>
         </div>
         <div class="txt">
