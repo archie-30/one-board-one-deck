@@ -12,7 +12,7 @@ export type Sound = SfxName
 
 const VARIANTS = 3
 /** 有音高的音樂音：不加隨機的音高變化（不然每次音準不一樣） */
-const MUSICAL = new Set<SfxName>(['win', 'lose', 'draw', 'correct', 'chime', 'tick'])
+const MUSICAL = new Set<SfxName>(['win', 'lose', 'draw', 'correct', 'chime', 'tick', 'gPrize', 'gShiny', 'gKeep', 'gZoom'])
 let ctx: AudioContext | null = null
 let out: GainNode | null = null
 const cache = new Map<SfxName, (AudioBuffer | undefined)[]>()

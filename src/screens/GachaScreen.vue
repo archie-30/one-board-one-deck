@@ -9,12 +9,12 @@
 //   → 扭蛋（顏色＝類別）從出口掉出來彈兩下 → 機器往下退場、扭蛋飛到中間放大轉一圈 → 抖三下 → 打開：上半殼飛走、下半殼掉、
 //   閃光＋光芒、獎品彈出、彩紙、亮點 →（閃亮的話）再一下：彩虹光圈＋「閃亮！」蓋章 → 名字、新的／升級 →「收下／再抽一次」。
 //   減少動態：直接顯示結果。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, hasToss, pull, pullsLeft, tossTier, type PullResult } from '@/core/gacha'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { backTier, costOf, equipBack, gacha, gachaLeft, hasToss, pull, pullsLeft, tossTier, type PullResult } from '@/core/gacha'
 import { devMode } from '@/core/devMode'
 import { launchToss, tossSave, tossSlots } from '@/core/toss'
 import { hasPart, myLook, profile, setLook, type Part } from '@/core/profile'
-import { route } from '@/core/nav'
+import { back, route, setBackGuard } from '@/core/nav'
 import { playSound, type Sound as SfxName } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
@@ -29,6 +29,7 @@ import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import GachaMachine from '@/ui/GachaMachine.vue'
 import Page from '@/ui/Page.vue'
+import Switch from '@/ui/Switch.vue'
 import Tabs from '@/ui/Tabs.vue'
 import TossIcon from '@/ui/toss/TossIcon.vue'
 import { pipLeft } from '@/ui/gachaPips'
@@ -40,14 +41,12 @@ const KINDS = ['fruit', 'friendly'] as const
 /** 扭蛋殼的顏色＝類別（打開前就猜得到是哪一類） */
 const CAT_COLOR: Record<GachaCat, string> = { toss: 'var(--color-red)', avatar: 'var(--color-blue)', back: 'var(--color-yellow)' }
 
-// ── 抽哪一類（隨機 4 點、指定 5 點） ──
-const mode = ref<GachaCat | 'any'>('any')
-const modeCat = computed(() => (mode.value === 'any' ? undefined : mode.value))
+// ── 抽哪一類（v1.2.0 使用者要的）：每次進來都是隨機（4 點）；右上角的開關打開＝指定抽右邊目前這一頁的那一類（5 點） ──
+const pickOn = ref(false)
+const modeCat = computed(() => (pickOn.value ? tab.value : undefined))
 const cost = computed(() => costOf(modeCat.value))
-const modeChoices = computed(() => [
-  { value: 'any', label: `${T.any} ${costOf()}` },
-  ...GACHA_CATS.map((c) => ({ value: c, label: `${T.tabs[c]} ${costOf(c)}` })),
-])
+/** 扭蛋機下面的小灰字：目前哪一種、一次幾點 */
+const modeLine = computed(() => T.modeLine(modeCat.value ? T.pickOf(T.tabs[modeCat.value]) : T.any, cost.value))
 const left = computed(() => gachaLeft(modeCat.value))
 const pulls = computed(() => pullsLeft(modeCat.value))
 /** 機身上的點數燈：這一次還差幾點（夠抽就全亮） */
@@ -56,16 +55,16 @@ const rulesOpen = ref(false)
 
 // ── 右邊那一欄往下伸到最下面一排（返回、抽哪一類的右邊那段是空的；v1.1.13 使用者嫌浪費空間）：
 //   量最下面一排的高度，右邊那一欄的下緣往下多伸這麼多；最下面一排的東西太寬、會撞到右邊那一欄就不伸 ──
-const modesEl = ref<HTMLElement>()
+const saveEl = ref<HTMLElement>()
 const sideEl = ref<HTMLElement>()
 const reach = ref(0)
-/** 中間那一欄多寬幾 px，把右邊那一欄推到「抽哪一類」右邊（最多 120px，再多就不伸下去） */
+/** 中間那一欄多寬幾 px，把右邊那一欄推到「儲存」右邊（最多 120px，再多就不伸下去） */
 const meExtra = ref(0)
 const ME_MAX = 120
 function measure() {
   const side = sideEl.value
   const foot = side?.closest('.page')?.querySelector<HTMLElement>('.foot')
-  const m = modesEl.value
+  const m = saveEl.value
   if (!side || !foot || !m) return
   const need = Math.ceil(meExtra.value + m.getBoundingClientRect().right + 14 - side.getBoundingClientRect().left)
   const fit = need <= ME_MAX
@@ -77,10 +76,15 @@ onMounted(() => {
   measure()
   ro = new ResizeObserver(measure)
   if (sideEl.value?.parentElement) ro.observe(sideEl.value.parentElement)
-  if (modesEl.value) ro.observe(modesEl.value)
+  if (saveEl.value) ro.observe(saveEl.value)
   idleNext()
   window.addEventListener('pointerdown', poke, true)
   window.addEventListener('keydown', poke, true)
+  setBackGuard(() => {
+    if (!dirty.value) return true
+    leaveOpen.value = true
+    return false
+  })
 })
 
 // ── 扭蛋機的小動畫（v1.1.13 使用者要的）：每隔幾秒隨機來一下（扭蛋在罩裡晃、把手扭一下、機器跳一下、點數燈跑一輪），
@@ -99,7 +103,8 @@ function idleNext() {
   idleT = window.setTimeout(() => {
     idleT = 0
     if (!alive) return
-    if (!show.value && !reducedMotion() && document.visibilityState === 'visible') idleFx()
+    // 沒得抽的時候不動（v1.2.0 使用者要的）
+    if (!show.value && pulls.value > 0 && !reducedMotion() && document.visibilityState === 'visible') idleFx()
     idleNext()
   }, rnd(2600, 4800))
 }
@@ -145,6 +150,47 @@ function idleFx() {
   }
 }
 
+// ── 草稿（v1.2.0 使用者要的，跟個人資料一樣）：換頭像、牌背、快捷格先放這裡，按左下「儲存」才生效；
+//   沒儲存就返回會問「儲存／再看看／不儲存並返回」 ──
+const LOOK_KEYS = ['shape', 'tone', 'fill', 'acc'] as const
+tossSlots() // 補齊 4 格、清掉沒有的（要在草稿複製之前）
+const draft = reactive({ look: myLook(), back: gacha.back, backTier: gacha.backTier, slots: tossSave.slots.slice() as (string | null)[] })
+const sameLook = (a: Look, b: Look) => LOOK_KEYS.every((k) => (a[k] ?? 'none') === (b[k] ?? 'none'))
+const dirty = computed(
+  () => !sameLook(draft.look, myLook()) || draft.back !== gacha.back || draft.backTier !== gacha.backTier || draft.slots.join() !== tossSave.slots.join(),
+)
+function commit() {
+  setLook(draft.look)
+  equipBack(draft.back, draft.backTier)
+  tossSave.slots = draft.slots.slice() as typeof tossSave.slots
+  // 寫回後再對一次（等級不夠時 equipBack 會自己降一級）
+  draft.look = myLook()
+  draft.back = gacha.back
+  draft.backTier = gacha.backTier
+}
+const savedFlash = ref(false)
+let flashTimer = 0
+function save() {
+  if (!dirty.value) return
+  commit()
+  playSound('correct')
+  savedFlash.value = true
+  window.clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => (savedFlash.value = false), 1400)
+}
+const leaveOpen = ref(false)
+function leaveSave() {
+  commit()
+  leaveOpen.value = false
+  back(true)
+}
+function leaveDiscard() {
+  leaveOpen.value = false
+  back(true)
+}
+/** 草稿裡裝的牌背 */
+const draftBack = computed(() => ({ id: draft.back, tier: draft.backTier }))
+
 // ── 右邊分頁 ──
 const tab = ref<GachaCat>((route.value.name === 'gacha' && route.value.tab) || 'toss')
 const tabs = GACHA_CATS.map((value) => ({ value, label: T.tabs[value] }))
@@ -156,14 +202,13 @@ function switchTab(v: string) {
 }
 
 // ── 互動：4 格快捷＋道具 ──
-tossSlots() // 補齊 4 格、清掉沒有的
 const slotSel = ref<number | null>(null)
 const picked = ref<string | null>(null)
 const ownedCount = computed(() => TOSS_ITEMS.filter((t) => hasToss(t.id)).length)
 function pickSlot(i: number) {
   playSound('tap')
   slotSel.value = slotSel.value === i ? null : i
-  picked.value = tossSave.slots[i] ?? null
+  picked.value = draft.slots[i] ?? null
 }
 const meAv = ref<HTMLElement>()
 const react = ref<Mood | null>(null)
@@ -184,12 +229,12 @@ function pickItem(id: string, ev: MouseEvent) {
   // 選了一格快捷就換上去（已經在別格就對調）；換完停在同一格。還沒抽到的不能放進快捷，但一樣可以丟丟看
   const i = slotSel.value
   if (i !== null && hasToss(id)) {
-    const slots = tossSave.slots.slice()
+    const slots = draft.slots.slice()
     const j = slots.indexOf(id)
     if (j !== i) {
       if (j >= 0) slots[j] = slots[i]
       slots[i] = id
-      tossSave.slots = slots
+      draft.slots = slots
     }
   }
   throwAt(id, ev.currentTarget as Element)
@@ -212,13 +257,13 @@ const partTotal = parts.reduce((a, p) => a + p.list.length, 0)
 const partOwned = computed(() => parts.reduce((a, p) => a + p.list.filter((o) => hasPart(p.part, o.value)).length, 0))
 /** 點到的零件（還沒抽到的在中間試穿） */
 const pickedPart = ref<{ part: Part; value: string } | null>(null)
-const withPart = (part: Part, value: string): Look => ({ ...myLook(), [part]: value })
-const isOn = (part: Part, value: string) => (myLook()[part] ?? 'none') === value
+const withPart = (part: Part, value: string): Look => ({ ...draft.look, [part]: value })
+const isOn = (part: Part, value: string) => (draft.look[part] ?? 'none') === value
 function pickPart(part: Part, value: string) {
   playSound('tap')
   pickedPart.value = { part, value }
   if (hasPart(part, value)) {
-    setLook(withPart(part, value))
+    draft.look = withPart(part, value)
     moodFor('happy', 1200)
   }
 }
@@ -235,26 +280,30 @@ const backOwned = computed(() => CARD_BACKS.filter((id) => backTier(id) > 0).len
 function pickBack(id: string) {
   playSound('tap')
   pickedBack.value = id
-  if (backTier(id) > 0) equipBack(id)
+  if (backTier(id) > 0) {
+    draft.back = id
+    draft.backTier = backTier(id)
+  }
 }
 function pickBackTier(t: number) {
-  const id = pickedBack.value ?? equippedBack.value.id
+  const id = pickedBack.value ?? draft.back
   if (backTier(id) < t) return
   playSound('tap')
-  equipBack(id, t)
+  draft.back = id
+  draft.backTier = t
 }
 /** 中間顯示哪一張牌背、哪一級 */
 const shownBack = computed(() => {
-  const id = pickedBack.value ?? equippedBack.value.id
+  const id = pickedBack.value ?? draft.back
   const have = backTier(id)
   if (!have) return { id, tier: 1, locked: true }
-  return { id, tier: id === equippedBack.value.id ? equippedBack.value.tier : have, locked: false }
+  return { id, tier: id === draft.back ? draft.backTier : have, locked: false }
 })
 
 /** 中間的頭像：試穿還沒抽到的零件，不然就是自己現在的 */
 const centerLook = computed(() => {
   const p = pickedPart.value
-  return tab.value === 'avatar' && p && !hasPart(p.part, p.value) ? withPart(p.part, p.value) : myLook()
+  return tab.value === 'avatar' && p && !hasPart(p.part, p.value) ? withPart(p.part, p.value) : draft.look
 })
 /** 頭像換了就換一個 key，播換上的動畫 */
 const lookKey = computed(() => JSON.stringify(centerLook.value))
@@ -264,7 +313,7 @@ const pageMachine = ref<HTMLElement>()
 const gx = ref<HTMLElement>()
 const busy = ref(false)
 const show = ref<{ res: PullResult; color: string; stage: 'run' | 'done'; closing: boolean; cost: number } | null>(null)
-const CONFETTI = 26
+const CONFETTI = 42
 const GLINTS = 8
 const CF_COLORS = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
 
@@ -292,6 +341,8 @@ onBeforeUnmount(() => {
   anims.forEach((a) => a.cancel())
   timers.forEach((t) => window.clearTimeout(t))
   window.clearTimeout(reactTimer)
+  window.clearTimeout(flashTimer)
+  setBackGuard(null)
 })
 const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(() => alive && fn(), ms))
 const sfx = (ms: number, name: SfxName) => at(ms, () => playSound(name))
@@ -315,7 +366,7 @@ async function doPull() {
   if (reducedMotion()) {
     show.value.stage = 'done'
     busy.value = false
-    playSound(res.from === 0 || res.shiny ? 'win' : 'reveal')
+    playSound(res.shiny ? 'gShiny' : 'gPrize')
     return
   }
   const q = (s: string) => root.querySelector<HTMLElement>(s)
@@ -337,7 +388,7 @@ async function doPull() {
     const k = pr.height / mr.height
     run(mach, [{ transform: `translate(${dx}px, ${dy}px) scale(${k})` }, { transform: 'translate(0, 0) scale(1)' }], 0, 650, 'cubic-bezier(.6,0,.2,1)', 'both')
   }
-  sfx(0, 'whoosh')
+  sfx(0, 'gZoom')
 
   // 1. 硬幣從點數燈一顆顆跳進投幣口（0.65 秒起）
   const coins = qa('.gm-coin')
@@ -353,7 +404,7 @@ async function doPull() {
       { transform: `translate(${dx}em, 0.35em) scale(.4)`, opacity: 0 },
     ], t, 480, 'cubic-bezier(.3,0,.5,1)')
     run(lits[i], [{ opacity: 1 }, { opacity: 0 }], t, 140, 'ease-out')
-    sfx(t + 420, 'tick')
+    sfx(t + 400, 'gCoin')
   })
 
   // 2. 把手轉一圈（分兩段、有段落感），扭蛋在罩裡翻滾、機身抖
@@ -365,9 +416,8 @@ async function doPull() {
     { transform: 'rotate(378deg)', offset: 0.9 },
     { transform: 'rotate(360deg)' },
   ], T2, 1000)
-  sfx(T2 + 100, 'tick')
-  sfx(T2 + 420, 'tick')
-  sfx(T2 + 800, 'tick')
+  sfx(T2, 'gCrank')
+  sfx(T2 + 470, 'gCrank')
   const jit: Keyframe[] = []
   for (let i = 0; i <= 10; i++) jit.push({ transform: i === 0 || i === 10 ? 'translate(0, 0) rotate(0deg)' : `translate(${rnd(-0.09, 0.09)}em, ${rnd(-0.07, 0.07)}em) rotate(${rnd(-0.7, 0.7)}deg)` })
   run(q('.gm-shake'), jit, T2, 1000, 'linear')
@@ -381,7 +431,7 @@ async function doPull() {
     fr.push({ transform: `translate(${rnd(-0.25, 0.25)}em, ${rnd(-0.1, 0.15)}em) rotate(${r + rnd(-40, 40)}deg)` })
     run(el, fr, T2 + rnd(0, 120), 1000 - rnd(0, 120), 'ease-in-out')
   }
-  sfx(T2 + 250, 'shuffle')
+  sfx(T2 + 200, 'gRoll')
 
   // 3. 扭蛋從出口掉出來彈兩下
   const T3 = T2 + 1000
@@ -393,8 +443,7 @@ async function doPull() {
     { transform: 'translate(0, -0.12em) scale(1)', opacity: 1, offset: 0.9 },
     { transform: 'translate(0, 0) scale(1)', opacity: 1 },
   ], T3, 550, 'ease-out')
-  sfx(T3 + 200, 'piece')
-  sfx(T3 + 400, 'stone')
+  sfx(T3 + 180, 'gDrop')
 
   // 4. 機器往下退場，扭蛋飛到中間放大、轉一圈
   const T4 = T3 + 550
@@ -411,7 +460,7 @@ async function doPull() {
       { transform: 'translate(0, 0) scale(1) rotate(-360deg)', opacity: 1 },
     ], T4, 700, 'cubic-bezier(.3,.1,.3,1)')
   }
-  sfx(T4, 'whoosh')
+  sfx(T4 + 60, 'gZoom')
 
   // 5. 抖三下，一次比一次大（閃亮的話扭蛋外面一圈彩虹光先亮起來）
   const T5 = T4 + 700
@@ -427,14 +476,20 @@ async function doPull() {
     { transform: 'rotate(15deg) scale(1.1)', offset: 0.88 },
     { transform: 'rotate(0deg) scale(1.14)' },
   ], T5, 700, 'ease-in-out')
-  sfx(T5 + 40, 'tick')
-  sfx(T5 + 300, 'tick')
-  sfx(T5 + 560, 'tick')
+  sfx(T5, 'gRoll')
+  // 殼的接縫透出光、後面一圈光芒慢慢亮起來（快要打開了）
+  run(q('.seam'), [{ transform: 'scaleX(.2)', opacity: 0 }, { transform: 'scaleX(.7)', opacity: 0.7, offset: 0.5 }, { transform: 'scaleX(1.15)', opacity: 1 }], T5 + 100, 600, 'ease-in')
+  run(q('.leak'), [{ transform: 'scale(.4) rotate(0deg)', opacity: 0 }, { transform: 'scale(1) rotate(25deg)', opacity: 0.85 }], T5 + 150, 550, 'ease-in')
   if (res.shiny) run(q('.aura'), [{ transform: 'scale(.6) rotate(0deg)', opacity: 0 }, { transform: 'scale(1) rotate(120deg)', opacity: 0.9, offset: 0.7 }, { transform: 'scale(1.1) rotate(160deg)', opacity: 0 }], T5, 760, 'ease-out')
 
   // 6. 打開：整個畫面輕輕一震、殼飛開、閃光＋光芒、獎品彈出、彩紙、亮點
   const T6 = T5 + 700
-  run(q('.stagebox'), [{ transform: 'translate(0, 0)' }, { transform: 'translate(-4px, 3px)', offset: 0.25 }, { transform: 'translate(3px, -2px)', offset: 0.5 }, { transform: 'translate(-1px, 1px)', offset: 0.75 }, { transform: 'translate(0, 0)' }], T6, 260, 'linear')
+  run(q('.stagebox'), [{ transform: 'translate(0, 0)' }, { transform: 'translate(-9px, 6px)', offset: 0.15 }, { transform: 'translate(7px, -5px)', offset: 0.35 }, { transform: 'translate(-4px, 3px)', offset: 0.6 }, { transform: 'translate(2px, -1px)', offset: 0.8 }, { transform: 'translate(0, 0)' }], T6, 360, 'linear')
+  run(q('.seam'), [{ opacity: 1 }, { opacity: 0 }], T6, 120, 'ease-out')
+  run(q('.leak'), [{ transform: 'scale(1) rotate(25deg)', opacity: 0.85 }, { transform: 'scale(1.6) rotate(40deg)', opacity: 0 }], T6, 400, 'ease-out')
+  // 整個畫面亮一下、兩圈衝擊波
+  run(q('.white'), [{ opacity: 0.85 }, { opacity: 0 }], T6, 380, 'ease-out')
+  qa('.wave').forEach((el, i) => run(el, [{ transform: 'scale(.3)', opacity: 1 }, { transform: `scale(${3.4 + i * 1.4})`, opacity: 0 }], T6 + i * 110, 700 + i * 150, 'cubic-bezier(.15,.7,.3,1)'))
   run(q('.cap .h.t'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(-2.4rem, -10rem) rotate(-40deg)', opacity: 1, offset: 0.6 }, { transform: 'translate(-3.4rem, -13rem) rotate(-58deg)', opacity: 0 }], T6, 620, 'cubic-bezier(.2,.7,.4,1)')
   run(q('.cap .h.b'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(2rem, 9rem) rotate(30deg)', opacity: 0 }], T6, 560, 'cubic-bezier(.5,0,.8,.6)')
   run(q('.flash'), [{ transform: 'scale(.2)', opacity: 0.95 }, { transform: 'scale(3)', opacity: 0 }], T6, 520, 'cubic-bezier(.2,.7,.3,1)')
@@ -447,7 +502,7 @@ async function doPull() {
   ], T6 + 60, 720, 'cubic-bezier(.3,.8,.4,1)')
   for (const el of qa('.cf')) {
     const ang = rnd(0, Math.PI * 2)
-    const d = rnd(130, 300)
+    const d = rnd(150, 380)
     const x = Math.cos(ang) * d
     const y = Math.sin(ang) * d
     const r = rnd(-900, 900)
@@ -465,8 +520,8 @@ async function doPull() {
     el.style.top = `calc(50% + ${Math.sin(ang) * d * 0.8}rem - 0.6rem)`
     run(el, [{ transform: 'scale(0) rotate(0deg)', opacity: 1 }, { transform: 'scale(1.2) rotate(60deg)', opacity: 1, offset: 0.4 }, { transform: 'scale(0) rotate(120deg)', opacity: 0 }], T6 + 300 + i * 90, 620, 'ease-out')
   })
-  sfx(T6, res.from === 0 ? 'win' : 'reveal')
-  if (res.from === 0) sfx(T6 + 250, 'chime')
+  sfx(T6, 'gPop')
+  sfx(T6 + 140, 'gPrize')
 
   // 6b. 閃亮：再一下（彩虹光圈擴散＋「閃亮！」蓋章）
   let T7 = T6 + 480
@@ -479,8 +534,7 @@ async function doPull() {
       { transform: 'scale(.92) rotate(-8deg)', opacity: 1, offset: 0.6 },
       { transform: 'scale(1) rotate(-8deg)', opacity: 1 },
     ], TS + 80, 360, 'cubic-bezier(.3,.8,.4,1)')
-    sfx(TS, 'chime')
-    sfx(TS + 200, 'correct')
+    sfx(TS, 'gShiny')
     T7 = TS + 500
   }
 
@@ -491,15 +545,51 @@ async function doPull() {
   })
 }
 
-/** 收下：整層往下沉、淡掉 */
+/** 收下（v1.2.0 使用者要的：要有動畫回去）：背景、光芒、字淡掉，獎品縮小、劃一道弧線飛回右邊那一類的分頁，
+ *  分頁彈一下、換到那一頁、那一格選起來 */
 async function closeShow() {
-  if (!show.value || show.value.closing || show.value.stage !== 'done') return
-  show.value.closing = true
-  playSound('tap')
-  await new Promise((r) => window.setTimeout(r, reducedMotion() ? 0 : 280))
+  const sh = show.value
+  if (!sh || sh.closing || sh.stage !== 'done') return
+  sh.closing = true
+  playSound('gKeep')
+  const root = gx.value
+  const prize = root?.querySelector<HTMLElement>('.prize')
+  const idx = GACHA_CATS.indexOf(sh.res.cat)
+  const tabBtn = sideEl.value?.querySelectorAll<HTMLElement>('.bar-top .tab')[idx]
+  let ms = 280
+  if (!reducedMotion() && root && prize && tabBtn) {
+    ms = 700
+    const fade = (sel: string, d = 380) => root.querySelectorAll(sel).forEach((el) => run(el, [{ opacity: Number(getComputedStyle(el).opacity) }, { opacity: 0 }], 0, d, 'ease-in'))
+    fade('.bg', 520)
+    fade('.rays')
+    fade('.stamp')
+    const pr = prize.getBoundingClientRect()
+    const tr = tabBtn.getBoundingClientRect()
+    const dx = tr.left + tr.width / 2 - (pr.left + pr.width / 2)
+    const dy = tr.top + tr.height / 2 - (pr.top + pr.height / 2)
+    const k = Math.min(0.4, (tr.height * 1.5) / pr.height)
+    run(prize, [
+      { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+      { transform: 'translate(0, -0.6rem) scale(1.12) rotate(-6deg)', opacity: 1, offset: 0.16 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 70}px) scale(${0.5 + k}) rotate(8deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(0deg)`, opacity: 1, offset: 0.93 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${k * 0.6}) rotate(0deg)`, opacity: 0 },
+    ], 0, ms, 'cubic-bezier(.45,0,.35,1)')
+    at(ms - 40, () => tabBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' }))
+  }
+  await new Promise((r) => window.setTimeout(r, reducedMotion() ? 0 : ms))
   if (!alive) return
   anims.splice(0).forEach((a) => a.cancel())
   show.value = null
+  // 換到那一類的分頁，把剛抽到的那一格選起來（彈一下）
+  const r = sh.res
+  if (tab.value !== r.cat) switchTab(r.cat)
+  if (r.cat === 'toss') picked.value = r.id
+  else if (r.cat === 'back') pickedBack.value = r.id
+  else {
+    const [part, value] = r.id.split(':') as [Part, string]
+    pickedPart.value = { part, value }
+  }
 }
 async function again() {
   await closeShow()
@@ -511,14 +601,19 @@ async function again() {
   <Page :title="T.title" label="GACHA" :num="devMode ? T.ptsInf : T.pts(gacha.points)">
     <template #head>
       <button class="info rise" style="--i: 2" :aria-label="T.rules" @click="rulesOpen = true">{{ T.rules }}</button>
+      <!-- 長按頭像那 4 格的說明：放在右上、黑線上面（v1.2.0 使用者要的） -->
+      <span class="tophint rise" style="--i: 3">
+        <Transition name="nm"><span v-if="tab === 'toss'" class="t-label">{{ T.slotsHint }}</span></Transition>
+      </span>
     </template>
     <div class="wrap">
       <!-- 扭蛋機：點了就抽；下面選抽哪一類 -->
       <div class="stage rise" style="--i: 1">
-        <button class="mbtn" :class="{ gone: show }" :disabled="pulls < 1 || busy" :aria-label="T.turn" @click="doPull">
+        <button class="mbtn" :class="{ gone: show && !show.closing }" :disabled="pulls < 1 || busy" :aria-label="T.turn" @click="doPull">
           <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" :cost="cost" :cap-color="modeCat ? CAT_COLOR[modeCat] : undefined" /></span>
         </button>
-        <p class="t-label hint" :class="{ go: pulls > 0 }">{{ !left ? T.allDone : pulls > 0 ? T.turn : T.need(cost - pips) }}</p>
+        <!-- 目前抽哪一種、一次幾點（小灰字） -->
+        <p class="t-label hint">{{ !left ? T.allDone : pulls > 0 ? modeLine : `${modeLine}・${T.need(cost - pips)}` }}</p>
       </div>
 
       <!-- 中間：自己的頭像（道具丟過來試試、試穿零件）；牌背分頁換成牌背 -->
@@ -527,7 +622,7 @@ async function again() {
           <div v-if="tab === 'back'" key="back" class="bigback">
             <span class="bbox">
               <Transition name="flip" mode="out-in">
-                <svg :key="shownBack.id + shownBack.tier" viewBox="-2 -2 78 108" class="obj" :class="{ dim: shownBack.locked }"><CardArt back :back-id="shownBack.id" :back-tier="shownBack.tier" /></svg>
+                <svg :key="shownBack.id + shownBack.tier" viewBox="-2 -2 78 108" class="obj"><CardArt back :back-id="shownBack.id" :back-tier="shownBack.tier" /></svg>
               </Transition>
             </span>
             <Transition name="nm" mode="out-in">
@@ -553,19 +648,23 @@ async function again() {
             {{ T.collection }}
             <b class="t-black">{{ tab === 'toss' ? T.count(ownedCount, TOSS_ITEMS.length) : tab === 'avatar' ? T.count(partOwned, partTotal) : T.count(backOwned, CARD_BACKS.length) }}</b>
           </p>
+          <!-- 指定抽這一類：每次進來都是關的 -->
+          <label class="pk" :class="{ on: pickOn }">
+            <span class="t-label">{{ T.pickSwitch }}</span>
+            <Switch :on="pickOn" :label="T.pickSwitch" @change="(v) => (pickOn = v)" />
+          </label>
         </div>
 
         <Transition name="pane" mode="out-in">
         <!-- 互動 -->
         <div v-if="tab === 'toss'" key="toss" class="pane">
           <div class="qhead">
-            <p class="t-label sh">{{ T.slotsHint }}</p>
             <div class="qrow">
             <div class="qslots">
-              <button v-for="i in TOSS_SLOTS" :key="i" class="qs" :class="{ on: slotSel === i - 1 }" :aria-label="tossSave.slots[i - 1] ? S.toss.items[tossSave.slots[i - 1]!] : String(i)" @click="pickSlot(i - 1)">
+              <button v-for="i in TOSS_SLOTS" :key="i" class="qs" :class="{ on: slotSel === i - 1 }" :aria-label="draft.slots[i - 1] ? S.toss.items[draft.slots[i - 1]!] : String(i)" @click="pickSlot(i - 1)">
                 <span class="t-slab qn">{{ i }}</span>
                 <Transition name="swap" mode="out-in">
-                  <span :key="tossSave.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="tossSave.slots[i - 1]" :id="tossSave.slots[i - 1]!" /></span>
+                  <span :key="draft.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="draft.slots[i - 1]" :id="draft.slots[i - 1]!" /></span>
                 </Transition>
               </button>
             </div>
@@ -640,7 +739,7 @@ async function again() {
                 </p>
               </Transition>
               <div v-if="!shownBack.locked && backTier(shownBack.id) >= 2" class="tiers">
-                <button v-for="i in GACHA_MAX_TIER.back" :key="i" class="tier have" :class="{ cur: equippedBack.id === shownBack.id && equippedBack.tier === i, [`t${i}`]: true }" @click="pickBackTier(i)">
+                <button v-for="i in GACHA_MAX_TIER.back" :key="i" class="tier have" :class="{ cur: draftBack.id === shownBack.id && draftBack.tier === i, [`t${i}`]: true }" @click="pickBackTier(i)">
                   {{ T.tiers[i - 1] }}
                 </button>
               </div>
@@ -652,14 +751,14 @@ async function again() {
                 v-for="id in CARD_BACKS"
                 :key="id"
                 class="bk"
-                :class="{ have: backTier(id) > 0, on: equippedBack.id === id, sel: pickedBack === id }"
+                :class="{ have: backTier(id) > 0, on: draftBack.id === id, sel: pickedBack === id }"
                 :aria-label="T.backNames[id]"
                 @click="pickBack(id)"
               >
                 <span class="bcard">
                   <svg viewBox="-2 -2 78 108" class="obj"><CardArt back :back-id="id" :back-tier="Math.max(1, backTier(id))" :shadow="false" /></svg>
-                  <Icon v-if="!backTier(id)" name="lock" class="blk" />
-                  <span v-if="equippedBack.id === id" class="t-label use">{{ T.equipped }}</span>
+                  <span v-if="!backTier(id)" class="blk"><Icon name="lock" /></span>
+                  <span v-if="draftBack.id === id" class="t-label use">{{ T.equipped }}</span>
                   <span v-if="backTier(id) && id !== 'classic'" class="dots" :class="`t${backTier(id)}`"><i v-for="n in GACHA_MAX_TIER.back" :key="n" :class="{ on: n <= backTier(id) }" /></span>
                 </span>
                 <span class="bn">{{ T.backNames[id] }}</span>
@@ -671,12 +770,25 @@ async function again() {
       </section>
     </div>
 
-    <!-- 抽哪一類：最下面一排，跟返回對齊（v1.1.13 使用者要的） -->
+    <!-- 儲存：緊接著返回（跟個人資料一樣） -->
     <template #foot>
-      <div ref="modesEl" class="modes" :aria-label="T.mode">
-        <Tabs :choices="modeChoices" :value="mode" @change="(v) => (mode = v as GachaCat | 'any')" />
+      <div ref="saveEl" class="save">
+        <Btn icon="check" size="sm" :disabled="!dirty" @click="save">{{ savedFlash ? P.saved : P.save }}</Btn>
       </div>
     </template>
+
+    <Teleport to="body">
+      <Dialog :open="leaveOpen" :title="P.leave.title" label="UNSAVED" tone="ink" @close="leaveOpen = false">
+        <p class="text-[0.9rem] text-ink-2">{{ T.leaveLead }}</p>
+        <template #actions>
+          <div class="three">
+            <Btn size="sm" @click="leaveSave">{{ P.leave.save }}</Btn>
+            <Btn size="sm" @click="leaveOpen = false">{{ P.leave.stay }}</Btn>
+            <Btn size="sm" @click="leaveDiscard">{{ P.leave.discard }}</Btn>
+          </div>
+        </template>
+      </Dialog>
+    </Teleport>
 
     <Teleport to="body">
       <Dialog :open="rulesOpen" wide :title="T.rulesTitle" label="GACHA" tone="ink" close-x @close="rulesOpen = false">
@@ -688,13 +800,16 @@ async function again() {
 
     <!-- 抽：全螢幕動畫 -->
     <Teleport to="body">
-      <div v-if="show" ref="gx" class="gx" :class="{ closing: show.closing, done: show.stage === 'done', shiny: show.res.shiny }" @click.self="closeShow">
+      <div v-if="show" ref="gx" class="gx" :class="{ closing: show.closing, done: show.stage === 'done', shiny: show.res.shiny }" :style="{ '--cc': show.color }" @click.self="closeShow">
         <div class="bg" />
+        <div class="white" />
         <div class="stagebox">
           <div class="mach"><GachaMachine :pips="show.cost" coins :cost="show.cost" :cap-color="show.color" /></div>
           <div class="center">
             <span class="rays" />
+            <span class="leak" />
             <span class="flash" />
+            <span v-for="n in 2" :key="'w' + n" class="wave" />
             <span v-if="show.res.shiny" class="aura" />
             <span v-if="show.res.shiny" class="sring" />
             <i v-for="n in CONFETTI" :key="n" class="cf" :style="{ background: CF_COLORS[n % CF_COLORS.length], width: `${6 + (n % 4) * 2}px`, height: `${4 + (n % 3) * 3}px` }" />
@@ -707,6 +822,7 @@ async function again() {
             <span class="cap">
               <span class="h t" :style="{ background: show.color }" />
               <span class="h b" />
+              <span class="seam" />
             </span>
             <span v-if="show.res.shiny" class="stamp t-black">{{ T.shiny }}</span>
           </div>
@@ -778,20 +894,75 @@ async function again() {
 .mbtn:disabled {
   cursor: default;
 }
+.mbtn {
+  transition: opacity 0.3s ease;
+}
 .mbtn.gone {
   opacity: 0;
+  transition: none;
+}
+/* 右上角、黑線上面：長按頭像那 4 格的說明（只在互動頁） */
+.tophint {
+  min-width: 0;
+  flex: 1;
+  align-self: flex-end;
+  margin-bottom: 0.2rem;
+  text-align: right;
+}
+.tophint .t-label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-ink-3);
+  font-size: 0.66rem;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+}
+/* 指定抽這一類的開關（右邊那一欄右上角） */
+.pk {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+.pk .t-label {
+  color: var(--color-ink-3);
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+.pk.on .t-label {
+  color: var(--color-ink);
+}
+.pk :deep(.switch) {
+  width: 2.7rem;
+  height: 1.45rem;
+}
+.pk :deep(.knob) {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 .mm {
   display: block;
   /* 機器 10 × 14.2 em，照這一欄的高度、寬度放得下（下面還有一行提示） */
   font-size: min(5.6cqh, 8.6cqw, 1.5rem);
 }
-/* 抽哪一類：在最下面一排、緊接在返回右邊（auto 把剩下的空間吃掉，不被推到最右邊） */
-.modes {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+/* 儲存：在最下面一排、緊接在返回右邊（auto 把剩下的空間吃掉，不被推到最右邊） */
+.save {
   margin-right: auto;
+}
+.three {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.three :deep(.btn) {
+  width: 100%;
+}
+.three :deep(.lb) {
+  text-align: center;
 }
 /* 右邊那一欄往下伸進最下面一排：那一排空白的地方不擋點擊 */
 .page :deep(.foot) {
@@ -804,9 +975,6 @@ async function again() {
   margin-top: 0.5rem;
   color: var(--color-ink-3);
   white-space: nowrap;
-}
-.hint.go {
-  color: var(--color-red);
 }
 /* ── 自己的頭像 ── */
 .me {
@@ -834,10 +1002,6 @@ async function again() {
 .bbox svg {
   display: block;
   width: 100%;
-}
-.bbox svg.dim {
-  opacity: 0.45;
-  filter: grayscale(1);
 }
 .avin {
   display: block;
@@ -912,7 +1076,8 @@ async function again() {
 .list {
   min-height: 0;
   flex: 1;
-  padding: 0.15rem 0.4rem 0.6rem 0.1rem;
+  /* 上下左右留一點，點到的格子彈一下不會被切掉 */
+  padding: 0.45rem 0.45rem 0.6rem 0.3rem;
 }
 .pline {
   display: flex;
@@ -1080,18 +1245,23 @@ async function again() {
   display: block;
   width: 100%;
 }
-.bk:not(.have) svg.obj {
-  opacity: 0.3;
-  filter: grayscale(1);
-}
+/* 還沒抽到的牌背也看得到原本的顏色（v1.2.0 使用者要的），左下角一個小鎖 */
 .blk {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: -0.55rem 0 0 -0.55rem;
+  left: -0.25rem;
+  bottom: -0.2rem;
+  display: grid;
+  width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  border: 0.09rem solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-card);
   color: var(--color-ink-2);
+}
+.blk :deep(svg) {
+  width: 0.7rem;
+  height: 0.7rem;
 }
 .bk.sel {
   border-color: var(--color-red);
@@ -1250,10 +1420,10 @@ async function again() {
 }
 @keyframes pick {
   0% {
-    transform: scale(0.86);
+    transform: scale(0.9);
   }
   60% {
-    transform: scale(1.08);
+    transform: scale(1.04);
   }
   100% {
     transform: none;
@@ -1383,7 +1553,7 @@ async function again() {
   border-radius: 50%;
   background:
     radial-gradient(circle, transparent 0 14%, var(--color-paper) 68%),
-    repeating-conic-gradient(color-mix(in srgb, var(--color-yellow) 75%, var(--color-paper)) 0deg 9deg, transparent 9deg 24deg);
+    repeating-conic-gradient(color-mix(in srgb, var(--cc, var(--color-yellow)) 45%, var(--color-paper)) 0deg 9deg, transparent 9deg 24deg);
   opacity: 0;
   will-change: transform, opacity;
 }
@@ -1520,6 +1690,28 @@ async function again() {
 .nm2 {
   font-size: 1.7rem;
 }
+/* 結果的字一行行彈上來 */
+.done:not(.closing) .txt > * {
+  animation: txtin 0.42s var(--ease-back) both;
+}
+.done .txt > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+.done .txt > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+.done .txt > :nth-child(4) {
+  animation-delay: 0.2s;
+}
+.done .txt > :nth-child(5) {
+  animation-delay: 0.27s;
+}
+@keyframes txtin {
+  from {
+    transform: translateY(0.9rem) scale(0.9);
+    opacity: 0;
+  }
+}
 .tag {
   color: var(--color-ink-2);
 }
@@ -1533,13 +1725,60 @@ async function again() {
   gap: 0.7rem;
   margin-top: 0.5rem;
 }
-.closing {
-  opacity: 0;
-  transition: opacity 0.26s ease-in;
-}
 .closing .txt {
+  opacity: 0;
   transform: translateY(1.2rem);
-  transition: transform 0.26s ease-in;
+  transition:
+    opacity 0.22s ease-in,
+    transform 0.26s ease-in;
+  pointer-events: none;
+}
+.closing {
+  pointer-events: none;
+}
+/* 打開那一下：整個畫面亮一下、兩圈墨黑衝擊波 */
+.white {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-yellow) 45%, white);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+.center > .wave {
+  width: 6rem;
+  height: 6rem;
+  border: 0.22rem solid var(--color-ink);
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.center > .wave + .wave {
+  border-color: var(--cc);
+  border-width: 0.35rem;
+}
+/* 快打開時殼後面透出來的光芒（類別色） */
+.center > .leak {
+  inset: -3.5rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 30%, var(--color-paper) 70%),
+    repeating-conic-gradient(color-mix(in srgb, var(--cc) 60%, white) 0deg 7deg, transparent 7deg 22deg);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* 殼的接縫透出的光 */
+.cap .seam {
+  position: absolute;
+  left: -8%;
+  top: 50%;
+  width: 116%;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border-radius: 1rem;
+  background: radial-gradient(closest-side, white, color-mix(in srgb, var(--color-yellow) 80%, white) 55%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
 }
 @media (max-height: 430px) {
   .center {

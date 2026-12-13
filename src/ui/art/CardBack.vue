@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// 牌背（SVG 座標 70×100，畫在 Card.vue 的 <g> 裡）：classic 是原本的鈷藍網點，其他 9 種用轉蛋抽。
+// 牌背（SVG 座標 70×100，畫在 Card.vue 的 <g> 裡）：classic 是原本的鈷藍網點，其他 14 種用轉蛋抽。
+// v1.2.0（使用者嫌太花）：加 5 款樸素的（墨色、米白、朱紅、糖果條紋、對角）；有幾款閃亮的多畫一些花紋（up()）：
+//   樸素的閃亮多一層細紋或角花；青海波、落日、星座、葉影普通的比較簡單，閃亮才有雲、鳥、星座連線、小屋、果子。
 // v1.1.13 重畫（使用者嫌「中間一個東西＋旁邊花紋」很無趣）：每一款都是整張的插畫或滿版圖樣——
 //   青海波（日出海浪）、落日（夕陽海面）、星座（夜空、星座連線、山丘）、包浩斯（12 格幾何）、格紋（蘇格蘭格子）、
 //   派對（孟菲斯風的散落圖形）、金扇（裝飾藝術的上下金扇）、葉影（滿版葉子）、風車（拼布風車）。
@@ -16,6 +18,8 @@ const sheen = ref<SVGElement>()
 onMounted(() => shineBack(sheen.value, Math.random() * 300))
 
 const f = (n: number) => +n.toFixed(2)
+/** 閃亮：有幾款會多畫一些花紋（v1.2.0 使用者要的） */
+const up = () => props.tier >= 2
 
 // ── 青海波：一片扇形（同心圓）；圖樣裡由上往下畫，下面的蓋住上面的 ──
 const SR = 7
@@ -114,6 +118,13 @@ const wedge = (i: number) => {
 }
 const ray = (a: number) => `M${f(35 + Math.cos(a) * 6)} ${f(96 + Math.sin(a) * 6)}L${f(35 + Math.cos(a) * 30)} ${f(96 + Math.sin(a) * 30)}`
 const DIAMONDS = [9, 17, 25, 35, 45, 53, 61]
+/** 米白的角花：四個角的位置、轉幾度 */
+const CORNERS: [number, number, number][] = [
+  [8.5, 8.5, 0],
+  [61.5, 8.5, 90],
+  [61.5, 91.5, 180],
+  [8.5, 91.5, 270],
+]
 
 // ── 葉影：一片葉子（長 24），照位置、角度、大小擺滿 ──
 const LEAF = 'M0 0C5 -7.5 16 -8.5 24 0C16 8.5 5 7.5 0 0Z'
@@ -198,6 +209,19 @@ const pinwheel = (x: number, y: number) => {
       <pattern v-else :id="p('dots')" width="5" height="5" patternUnits="userSpaceOnUse">
         <circle cx="2.5" cy="2.5" r="0.9" fill="rgb(251 248 241 / .35)" />
       </pattern>
+      <pattern v-if="props.id === 'ink'" :id="p('asa')" width="10" height="17.32" patternUnits="userSpaceOnUse">
+        <path d="M0 0L10 17.32M10 0L0 17.32M5 0V17.32M0 8.66H10M0 0L5 8.66L10 0M0 17.32L5 8.66L10 17.32" fill="none" stroke="var(--color-card)" stroke-width=".3" opacity=".28" />
+      </pattern>
+      <pattern v-if="props.id === 'paper'" :id="p('hatch')" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <path d="M0 0V3.2" stroke="var(--color-red)" stroke-width=".35" opacity=".16" />
+      </pattern>
+      <pattern v-if="props.id === 'crimson'" :id="p('pin')" width="4" height="10" patternUnits="userSpaceOnUse">
+        <path d="M2 0V10" stroke="var(--color-ink)" stroke-width=".5" opacity=".16" />
+      </pattern>
+      <pattern v-if="props.id === 'crimson'" :id="p('lat')" width="10" height="10" patternUnits="userSpaceOnUse" x="0" y="0">
+        <path d="M5 0L10 5L5 10L0 5Z" fill="none" stroke="var(--color-card)" stroke-width=".45" opacity=".55" />
+        <circle cx="5" cy="5" r=".7" fill="var(--color-card)" opacity=".7" />
+      </pattern>
       <linearGradient :id="p('sh')" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#fff" stop-opacity="0" />
         <stop offset=".5" stop-color="#fff" stop-opacity=".55" />
@@ -206,11 +230,11 @@ const pinwheel = (x: number, y: number) => {
     </defs>
 
     <g :clip-path="`url(#${p('c')})`">
-      <!-- 青海波：天空、紅日從海浪後面升起 -->
+      <!-- 青海波：天空、紅日從海浪後面升起（閃亮多幾道雲） -->
       <template v-if="props.id === 'waves'">
         <rect width="70" height="100" fill="var(--color-card)" />
         <circle cx="47" cy="38" r="13" fill="var(--color-red)" stroke="var(--color-ink)" stroke-width="1.4" />
-        <path d="M6 22h20M12 28h12M40 14h18M46 19.5h9" stroke="var(--color-blue)" stroke-width="2" stroke-linecap="round" />
+        <path v-if="up()" d="M6 22h20M12 28h12M40 14h18M46 19.5h9" stroke="var(--color-blue)" stroke-width="2" stroke-linecap="round" />
         <rect x="0" :y="WAVE_TOP" width="70" :height="100 - WAVE_TOP" :fill="`url(#${p('sg')})`" />
         <g v-for="x in waveTop" :key="x">
           <path :d="half(x, WAVE_TOP, SR)" fill="var(--color-blue)" stroke="var(--color-card)" stroke-width=".7" />
@@ -218,6 +242,53 @@ const pinwheel = (x: number, y: number) => {
           <path :d="half(x, WAVE_TOP, SR * 0.44)" fill="none" stroke="var(--color-card)" stroke-width=".7" />
           <path :d="half(x, WAVE_TOP, SR * 0.17)" fill="var(--color-card)" />
         </g>
+      </template>
+
+      <!-- 墨色：墨黑底＋米白細雙框（樸素）；閃亮多一層淡淡的麻葉紋 -->
+      <template v-else-if="props.id === 'ink'">
+        <rect width="70" height="100" fill="var(--color-ink)" />
+        <rect v-if="up()" x="7" y="7" width="56" height="86" :fill="`url(#${p('asa')})`" />
+        <rect x="5" y="5" width="60" height="90" rx="2.5" fill="none" stroke="var(--color-card)" stroke-width="1.1" />
+        <rect x="7" y="7" width="56" height="86" rx="1.5" fill="none" stroke="var(--color-card)" stroke-width=".4" opacity=".7" />
+        <rect x="55" y="83" width="6" height="6" fill="var(--color-red)" />
+      </template>
+
+      <!-- 米白：紙色底、朱紅細框、很淡的斜紋（樸素）；閃亮四角加角花 -->
+      <template v-else-if="props.id === 'paper'">
+        <rect width="70" height="100" fill="var(--color-card)" />
+        <rect x="6" y="6" width="58" height="88" :fill="`url(#${p('hatch')})`" />
+        <rect x="4.5" y="4.5" width="61" height="91" rx="2.5" fill="none" stroke="var(--color-red)" stroke-width="1.3" />
+        <rect x="6.6" y="6.6" width="56.8" height="86.8" rx="1.5" fill="none" stroke="var(--color-red)" stroke-width=".45" />
+        <g v-if="up()" fill="none" stroke="var(--color-red)" stroke-width=".9" stroke-linecap="round">
+          <path v-for="c in CORNERS" :key="c.join()" :transform="`translate(${c[0]} ${c[1]}) rotate(${c[2]})`" d="M0 9V3Q0 0 3 0H9M3 6.5Q3 3 6.5 3M2.5 11.5h0M11.5 2.5h0" />
+        </g>
+      </template>
+
+      <!-- 朱紅：紅底、暗一點的細直紋、米白細框（樸素）；閃亮換成米白的小菱格 -->
+      <template v-else-if="props.id === 'crimson'">
+        <rect width="70" height="100" fill="var(--color-red)" />
+        <rect width="70" height="100" :fill="`url(#${p(up() ? 'lat' : 'pin')})`" />
+        <rect x="5" y="5" width="60" height="90" rx="2.5" fill="none" stroke="var(--color-card)" stroke-width="1" />
+      </template>
+
+      <!-- 糖果條紋：米白、鈷藍寬條紋（樸素）；閃亮中間多一條朱紅細線 -->
+      <template v-else-if="props.id === 'candy'">
+        <rect width="70" height="100" fill="var(--color-card)" />
+        <rect v-for="i in 5" :key="i" :x="(i - 1) * 14 + 3.5" y="0" width="7" height="100" fill="var(--color-blue)" />
+        <template v-if="up()">
+          <rect v-for="i in 5" :key="'r' + i" :x="(i - 1) * 14 + 12.2" y="0" width="1.6" height="100" fill="var(--color-red)" />
+        </template>
+      </template>
+
+      <!-- 對角：斜切成鈷藍、亮黃兩半（樸素）；閃亮兩半各加平行細線 -->
+      <template v-else-if="props.id === 'diag'">
+        <rect width="70" height="100" fill="var(--color-yellow)" />
+        <path d="M0 0H70L0 100Z" fill="var(--color-blue)" />
+        <g v-if="up()" stroke-width=".7" stroke-linecap="round">
+          <path v-for="i in 6" :key="'a' + i" :d="`M0 ${100 - i * 13}L${f(70 - i * 9.1)} 0`" stroke="var(--color-card)" opacity=".5" />
+          <path v-for="i in 6" :key="'b' + i" :d="`M${f(i * 9.1)} 100L70 ${i * 13}`" stroke="var(--color-ink)" opacity=".35" />
+        </g>
+        <path d="M70 0L0 100" stroke="var(--color-ink)" stroke-width="1.4" />
       </template>
 
       <!-- 落日：黃色天空、有橫切的紅太陽、藍色海面上的倒影 -->
@@ -228,9 +299,11 @@ const pinwheel = (x: number, y: number) => {
         <rect y="54" width="70" height="1.6" fill="var(--color-yellow)" />
         <rect y="58.4" width="70" height="2.1" fill="var(--color-yellow)" />
         <rect y="62.6" width="70" height="2.6" fill="var(--color-yellow)" />
-        <rect x="6" y="34" width="20" height="4.4" rx="2.2" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="1" />
-        <rect x="42" y="16" width="22" height="4.4" rx="2.2" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="1" />
-        <path d="M11 20q2.5-2.6 5 0q2.5-2.6 5 0M45 30q1.8-2 3.6 0q1.8-2 3.6 0" fill="none" stroke="var(--color-ink)" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" />
+        <template v-if="up()">
+          <rect x="6" y="34" width="20" height="4.4" rx="2.2" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="1" />
+          <rect x="42" y="16" width="22" height="4.4" rx="2.2" fill="var(--color-card)" stroke="var(--color-ink)" stroke-width="1" />
+          <path d="M11 20q2.5-2.6 5 0q2.5-2.6 5 0M45 30q1.8-2 3.6 0q1.8-2 3.6 0" fill="none" stroke="var(--color-ink)" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" />
+        </template>
         <rect y="66" width="70" height="34" fill="var(--color-blue)" />
         <path d="M0 66h70" stroke="var(--color-ink)" stroke-width="1.2" />
         <rect x="20" y="70" width="30" height="2.2" rx="1.1" fill="var(--color-red)" />
@@ -238,20 +311,24 @@ const pinwheel = (x: number, y: number) => {
         <rect x="27.5" y="80" width="15" height="2.2" rx="1.1" fill="var(--color-red)" />
         <rect x="30.5" y="85" width="9" height="2.2" rx="1.1" fill="var(--color-red)" />
         <rect x="33" y="90" width="4" height="2.2" rx="1.1" fill="var(--color-red)" />
-        <path d="M5 74h8M8 82h6M56 72h9M52 88h8M6 93h5" stroke="var(--color-card)" stroke-width="1.1" stroke-linecap="round" opacity=".7" />
+        <path v-if="up()" d="M5 74h8M8 82h6M56 72h9M52 88h8M6 93h5" stroke="var(--color-card)" stroke-width="1.1" stroke-linecap="round" opacity=".7" />
       </template>
 
       <!-- 星座：夜空、北斗七星和仙后座、彎月、山丘上的小屋 -->
       <template v-else-if="props.id === 'night'">
         <rect width="70" height="100" :fill="`url(#${p('sky')})`" />
         <circle v-for="(s, i) in STARS" :key="i" :cx="s[0]" :cy="s[1]" :r="s[2]" fill="var(--color-card)" :opacity="0.5 + s[2] * 0.5" />
+        <template v-if="up()">
         <polyline :points="DIPPER_LINES.map((i) => DIPPER[i].join(',')).join(' ')" fill="none" stroke="#c9d3ff" stroke-width=".55" opacity=".7" />
         <polyline :points="CASS.map((c) => c.join(',')).join(' ')" fill="none" stroke="#c9d3ff" stroke-width=".55" opacity=".7" />
         <path v-for="(s, i) in [...DIPPER, ...CASS]" :key="'k' + i" :d="spark(s[0], s[1], i === 0 || i === 9 ? 2.8 : 2)" fill="var(--color-yellow)" />
+        </template>
         <path d="M56 7A7 7 0 0 0 56 21A8.06 8.06 0 0 1 56 7Z" fill="var(--color-yellow)" />
         <path d="M0 90Q14 80 30 88T70 84V100H0Z" fill="var(--color-ink)" />
-        <path d="M46 86.5l4-3.5 4 3.5v5h-8z" fill="var(--color-ink)" stroke="#2a2f5a" stroke-width=".6" />
-        <rect x="48.8" y="88" width="2.4" height="2.2" fill="var(--color-yellow)" />
+        <template v-if="up()">
+          <path d="M46 86.5l4-3.5 4 3.5v5h-8z" fill="var(--color-ink)" stroke="#2a2f5a" stroke-width=".6" />
+          <rect x="48.8" y="88" width="2.4" height="2.2" fill="var(--color-yellow)" />
+        </template>
       </template>
 
       <!-- 包浩斯：12 格幾何 -->
@@ -315,9 +392,9 @@ const pinwheel = (x: number, y: number) => {
         <rect width="70" height="100" fill="var(--color-green)" />
         <g v-for="(l, i) in LEAVES" :key="i" :transform="`translate(${l[0]} ${l[1]}) rotate(${l[2]}) scale(${l[3]})`">
           <path :d="LEAF" :fill="l[4]" stroke="var(--color-ink)" stroke-width=".85" stroke-linejoin="round" />
-          <path d="M2 0H21M8 0l4-3.4M8 0l4 3.4M14 0l3.4-2.6M14 0l3.4 2.6" fill="none" stroke="var(--color-ink)" stroke-width=".5" stroke-linecap="round" opacity=".45" />
+          <path v-if="up()" d="M2 0H21M8 0l4-3.4M8 0l4 3.4M14 0l3.4-2.6M14 0l3.4 2.6" fill="none" stroke="var(--color-ink)" stroke-width=".5" stroke-linecap="round" opacity=".45" />
         </g>
-        <circle v-for="(b, i) in BERRIES" :key="'b' + i" :cx="b[0]" :cy="b[1]" r="2.1" fill="var(--color-red)" stroke="var(--color-ink)" stroke-width=".8" />
+        <circle v-for="(b, i) in up() ? BERRIES : []" :key="'b' + i" :cx="b[0]" :cy="b[1]" r="2.1" fill="var(--color-red)" stroke="var(--color-ink)" stroke-width=".8" />
       </template>
 
       <!-- 風車：拼布風車滿版＋米白內框 -->

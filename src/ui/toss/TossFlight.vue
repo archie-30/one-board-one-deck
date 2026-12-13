@@ -43,7 +43,7 @@ const dirAng = Math.atan2(y1 - y0, x1 - x0)
 const turn = rnd(0, Math.PI * 2)
 const force = rnd(0.75, 1.3)
 /** 這一級的份量：普通少一點、炫彩多一點 */
-const amt = tier <= 1 ? 0.55 : tier >= 3 ? 1.3 : 1
+const amt = tier <= 1 ? 0.85 : tier >= 3 ? 1.3 : 1
 /** 數量也隨機一點 */
 const many = (n: number) => Math.max(2, Math.round(n * amt * rnd(0.7, 1.35)))
 
@@ -296,6 +296,33 @@ const svgPetal = (c: string) => `<svg viewBox="0 0 20 20" width="100%" height="1
 const svgSplat = (c: string) =>
   `<svg viewBox="-50 -50 100 100" width="100%" height="100%"><path d="M0-34c10 0 12-10 20-8s2 12 10 16 16-2 16 8-12 6-10 14 10 14 2 18-10-6-16 0-6 16-16 14-4-14-12-14-14 10-20 4 6-12 0-18-16 2-16-8 14-4 12-12-8-14 0-18 12 8 14 0 0-14 4-14z" fill="${c}" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round"/><ellipse cx="-10" cy="-10" rx="7" ry="4" fill="var(--color-card)" opacity=".55"/></svg>`
 
+/** 炸開的那一下（v1.2.0 使用者要的：普通也要炸開）：汁液顏色的尖刺爆炸圖形一下子放大、碎掉淡出 */
+const svgBurst = (c: string, c2: string) => {
+  const pts: string[] = []
+  const n = 11
+  for (let i = 0; i < n * 2; i++) {
+    const a = (i / (n * 2)) * Math.PI * 2 + turn
+    const r = i % 2 ? rnd(16, 24) : rnd(36, 48)
+    pts.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`)
+  }
+  return `<svg viewBox="-50 -50 100 100" width="100%" height="100%"><polygon points="${pts.join(' ')}" fill="${c}" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round"/><circle r="13" fill="${c2}" opacity=".9"/></svg>`
+}
+function pop(cs: string[], still: boolean) {
+  if (still) return
+  const w = hitR * 2.1 * force
+  particle(
+    svgBurst(cs[0], cs[1] ?? 'var(--color-card)'),
+    'burst',
+    [
+      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(.15) rotate(0deg)'), opacity: 1 },
+      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(1) rotate(12deg)'), opacity: 1, offset: 0.35 },
+      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(1.25) rotate(18deg)'), opacity: 0 },
+    ],
+    { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' },
+    w,
+  )
+}
+
 /** 命中 */
 function impact(still: boolean) {
   props.flight.onHit?.()
@@ -343,10 +370,12 @@ function impact(still: boolean) {
       const cs = JUICE[item.id] ?? ['var(--color-red)']
       const c = cs[0]
       const w = hitR * rnd(1.1, 1.6) * (tier >= 3 ? 1.15 : 1)
+      // 每一級都先「砰」一下炸開
+      pop(cs, still)
       if (tier <= 1) {
-        // 普通：沒有污漬，整顆碎成幾塊大一點的果肉＋小汁滴散開
-        spray(still ? 3 : 8, [c, ...cs.slice(1)], [hitR * 0.8, hitR * 1.7], [8, 13], 'dot', still)
-        spray(still ? 3 : 12, [c, c, ...cs.slice(1)], [hitR * 0.9, hitR * 2], [3, 6], 'dot', still)
+        // 普通：炸開＋整顆碎成果肉塊、汁滴往四周飛（沒有污漬、水花）
+        spray(still ? 3 : 9, [c, ...cs.slice(1)], [hitR * 1.1, hitR * 2.3], [7, 12], 'rect', still)
+        spray(still ? 3 : 14, [c, c, ...cs.slice(1)], [hitR * 1.2, hitR * 2.6], [3, 7], 'dot', still)
         life = 1300
         break
       }
