@@ -350,6 +350,12 @@ html.en .big {
 .foot > * {
   flex: none;
 }
+/* 個人資料、轉蛋兩顆一樣大（v1.2.0 使用者要的） */
+.foot > :deep(.chip),
+.foot > .gbtn {
+  width: 6.6rem;
+  justify-content: flex-start;
+}
 .gbtn {
   position: relative;
   display: flex;

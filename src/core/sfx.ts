@@ -36,6 +36,16 @@ export type SfxName =
   | 'whoosh'
   | 'splat'
   | 'chime'
+  // 轉蛋（v1.2.0 使用者要的：跟遊戲裡聽到的不一樣，像真的扭蛋機）
+  | 'gCoin'
+  | 'gCrank'
+  | 'gRoll'
+  | 'gDrop'
+  | 'gZoom'
+  | 'gPop'
+  | 'gPrize'
+  | 'gShiny'
+  | 'gKeep'
 
 // ── 基本工具 ──
 function makeRand(seed: number) {
@@ -325,6 +335,52 @@ function kalimba(b: Buf, t: number, rand: Rand, f: number, k = 1) {
   b.add(t, y, k)
 }
 
+
+// ── 轉蛋專用的音色（遊戲裡其他地方不用，一聽就知道在轉蛋） ──
+/** 玩具般的柔和方波（低通把尖角磨掉，不刺耳），短促的「嗶」音色 */
+function toy(b: Buf, t: number, f: number, d: number, k = 1, bend = 0) {
+  const sr = b.sr
+  const n = Math.ceil(d * sr)
+  const raw = new Float32Array(n)
+  let ph = 0
+  for (let i = 0; i < n; i++) {
+    const p = i / n
+    ph += (f * (1 + bend * p)) / sr
+    // 方波＋一點三角波
+    const sq = ph % 1 < 0.5 ? 1 : -1
+    const tri = 1 - 4 * Math.abs((ph % 1) - 0.5)
+    raw[i] = (sq * 0.55 + tri * 0.45) * Math.min(1, i / (0.004 * sr)) * Math.pow(1 - p, 1.6)
+  }
+  b.add(t, biquad(raw, sr, 'lp', Math.min(5200, f * 5), 0.7), k)
+}
+/** 金屬硬幣的「鏘」：兩個不成倍數的泛音、很快消失（音高壓低，不像敲玻璃） */
+function clink(b: Buf, t: number, rand: Rand, f: number, k = 1) {
+  const sr = b.sr
+  const n = Math.ceil(0.16 * sr)
+  const y = new Float32Array(n)
+  for (const [mul, a, d] of [
+    [1, 1, 0.05],
+    [1.57, 0.6, 0.035],
+    [2.31, 0.3, 0.02],
+  ] as const) {
+    const w = (2 * Math.PI * f * mul * (1 + (rand() - 0.5) * 0.01)) / sr
+    for (let i = 0; i < n; i++) y[i] += a * Math.exp(-i / (d * sr)) * Math.sin(w * i)
+  }
+  const rise = Math.ceil(0.002 * sr)
+  for (let i = 0; i < rise; i++) y[i] *= i / rise
+  b.add(t, biquad(y, sr, 'lp', 3800, 0.7), k)
+}
+/** 塑膠扭蛋碰撞的「叩」：空心的悶響，有一點共鳴 */
+function bonk(b: Buf, t: number, rand: Rand, f: number, k = 1, d = 0.06) {
+  const sr = b.sr
+  const n = Math.ceil(d * 4 * sr)
+  const y = new Float32Array(n)
+  const w = (2 * Math.PI * f) / sr
+  for (let i = 0; i < n; i++) y[i] = Math.exp(-i / (d * sr)) * Math.sin(w * i * (1 + 0.25 * Math.exp(-i / (0.006 * sr))))
+  b.add(t, y, k)
+  b.add(t, burst(sr, rand, P.knock, { shift: 4, tauMul: 0.5 }), 0.35 * k)
+}
+
 /** 算出一個聲音（seed 不同，聲音就稍微不同） */
 export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
   const rand = makeRand(seed * 9973 + name.length * 131 + name.charCodeAt(0))
@@ -545,6 +601,92 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
       kalimba(b, 0.14, rand, 1174.66, 0.9)
       return b.normalize(0.26).data
     }
+    // ── 轉蛋 ──
+    case 'gCoin': {
+      // 硬幣投進去：鏘一下、在投幣口裡滾兩下
+      b = new Buf(sr, 0.3)
+      clink(b, 0, rand, 1180 + v * 40, 1)
+      clink(b, 0.06, rand, 1050 + v * 30, 0.45)
+      clink(b, 0.11, rand, 990, 0.22)
+      return b.normalize(0.26).data
+    }
+    case 'gCrank': {
+      // 轉把手：棘輪喀喀喀一串，最後彈簧「咚」一下
+      b = new Buf(sr, 0.62)
+      for (let i = 0; i < 9; i++) {
+        const m = Math.ceil(0.012 * sr)
+        const c = biquad(noise(m, rand), sr, 'bp', 2300 + rand() * 500, 3)
+        for (let j = 0; j < m; j++) c[j] *= Math.exp(-j / (0.0022 * sr))
+        put(b, i * 0.048 + rand() * 0.006, c, 0.5 + (i % 3 === 0 ? 0.25 : 0))
+      }
+      bonk(b, 0.46, rand, 140, 0.9, 0.05)
+      return b.normalize(0.42).data
+    }
+    case 'gRoll': {
+      // 罩裡的扭蛋翻滾：一堆塑膠扭蛋互相碰撞
+      b = new Buf(sr, 0.9)
+      for (let i = 0; i < 16; i++) bonk(b, rand() * 0.75, rand, 380 + rand() * 340, 0.25 + rand() * 0.35, 0.018)
+      return b.normalize(0.34).data
+    }
+    case 'gDrop': {
+      // 扭蛋從出口掉出來：咚、咚、咚（越彈越小）
+      b = new Buf(sr, 0.7)
+      bonk(b, 0, rand, 230, 1, 0.07)
+      bonk(b, 0.24, rand, 250, 0.55, 0.05)
+      bonk(b, 0.4, rand, 260, 0.28, 0.04)
+      return b.normalize(0.55).data
+    }
+    case 'gZoom': {
+      // 扭蛋飛到中間：往上揚的「咻～」（玩具音滑上去＋風聲）
+      b = new Buf(sr, 0.5)
+      toy(b, 0, 260, 0.42, 0.35, 2.2)
+      const n = Math.ceil(0.45 * sr)
+      const x = biquad(noise(n, rand), sr, 'bp', (i) => 600 + 3000 * (i / n), 1.4)
+      for (let i = 0; i < n; i++) x[i] *= Math.sin(Math.PI * (i / n)) ** 2
+      put(b, 0, x, 0.6)
+      return b.normalize(0.3).data
+    }
+    case 'gPop': {
+      // 扭蛋打開：「啵」（音高很快往下掉的軟木塞聲）＋一點氣音
+      b = new Buf(sr, 0.3)
+      const n = Math.ceil(0.08 * sr)
+      const y = new Float32Array(n)
+      let ph = 0
+      for (let i = 0; i < n; i++) {
+        const p = i / n
+        ph += (700 * Math.pow(0.28, p)) / sr
+        y[i] = Math.sin(2 * Math.PI * ph) * Math.exp(-i / (0.025 * sr)) * Math.min(1, i / (0.001 * sr))
+      }
+      put(b, 0, y, 1)
+      put(b, 0.004, rub(sr, rand, 0.16, 1200, 7000), 0.35)
+      return b.normalize(0.6).data
+    }
+    case 'gPrize': {
+      // 獎品出來：玩具音的小號角（往上的琶音＋最後一個長一點的和弦）
+      b = new Buf(sr, 1.2)
+      const notes = [523.25, 659.25, 783.99, 1046.5]
+      notes.forEach((f, i) => toy(b, i * 0.075, f, 0.16, 0.7))
+      for (const f of [523.25, 659.25, 783.99]) toy(b, 0.32, f, 0.75, 0.42)
+      toy(b, 0.32, 261.63, 0.75, 0.3)
+      return b.normalize(0.36).data
+    }
+    case 'gShiny': {
+      // 閃亮：一串很快往上刷的玩具音（像撥過一排鈴，但音色柔），最後一個長音
+      b = new Buf(sr, 1.1)
+      const scale = [587.33, 659.25, 783.99, 880, 987.77, 1174.66, 1318.51, 1567.98]
+      scale.forEach((f, i) => toy(b, i * 0.045, f, 0.22, 0.45 + i * 0.03))
+      toy(b, 0.38, 1174.66, 0.65, 0.5)
+      toy(b, 0.38, 783.99, 0.65, 0.35)
+      return b.normalize(0.3).data
+    }
+    case 'gKeep': {
+      // 收下：兩個往下的玩具音「收～」＋紙袋收起來的擦聲
+      b = new Buf(sr, 0.45)
+      toy(b, 0, 880, 0.12, 0.6, -0.2)
+      toy(b, 0.09, 1174.66, 0.2, 0.6)
+      put(b, 0.02, rub(sr, rand, 0.25, 900, 5000), 0.25)
+      return b.normalize(0.28).data
+    }
     case 'piecePick': {
       // 拿起一顆棋子：棋子底部擦過棋盤，離開時輕輕一聲
       b = new Buf(sr, 0.09)
@@ -555,4 +697,4 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
   }
 }
 
-export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick', 'tick', 'whoosh', 'splat', 'chime']
+export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick', 'tick', 'whoosh', 'splat', 'chime', 'gCoin', 'gCrank', 'gRoll', 'gDrop', 'gZoom', 'gPop', 'gPrize', 'gShiny', 'gKeep']

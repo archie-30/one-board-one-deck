@@ -16,9 +16,9 @@ export const GACHA_SHINY = 0.1
 /** 各類最高幾級 */
 export const GACHA_MAX_TIER: Record<GachaCat, number> = { toss: 3, back: 2, avatar: 1 }
 
-/** 牌背：classic 一開始就有（原本的鈷藍網點），其他 9 種要抽（v1.1.13 重畫，含經典共 10 種，使用者要的） */
+/** 牌背：classic 一開始就有（原本的鈷藍網點），其他 14 種要抽（v1.2.0 含經典共 15 種：前面 5 種樸素、後面花一點；有幾款閃亮的會多一些花紋，使用者要的） */
 export const DEFAULT_BACK = 'classic'
-export const CARD_BACKS = ['classic', 'waves', 'sun', 'night', 'bauhaus', 'tartan', 'memphis', 'deco', 'botanic', 'pinwheel'] as const
+export const CARD_BACKS = ['classic', 'ink', 'paper', 'crimson', 'candy', 'diag', 'waves', 'sun', 'night', 'botanic', 'tartan', 'bauhaus', 'memphis', 'deco', 'pinwheel'] as const
 /** v1.1.12 的舊牌背換成哪一款（抽到的等級搬過去，兩款搬到同一款取高的） */
 export const OLD_BACKS: Record<string, string> = { stripes: 'pinwheel', checker: 'bauhaus', grid: 'botanic', argyle: 'tartan', polka: 'memphis', chevron: 'deco', moon: 'night' }
 export type CardBackId = (typeof CARD_BACKS)[number]
