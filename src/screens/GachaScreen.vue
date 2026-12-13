@@ -10,7 +10,8 @@
 //   閃光＋光芒、獎品彈出、彩紙、亮點 →（閃亮的話）再一下：彩虹光圈＋「閃亮！」蓋章 → 名字、新的／升級 →「收下／再抽一次」。
 //   減少動態：直接顯示結果。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, hasToss, pull, tossTier, type PullResult } from '@/core/gacha'
+import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, hasToss, pull, pullsLeft, tossTier, type PullResult } from '@/core/gacha'
+import { devMode } from '@/core/devMode'
 import { launchToss, tossSave, tossSlots } from '@/core/toss'
 import { hasPart, myLook, profile, setLook, type Part } from '@/core/profile'
 import { route } from '@/core/nav'
@@ -48,7 +49,7 @@ const modeChoices = computed(() => [
   ...GACHA_CATS.map((c) => ({ value: c, label: `${T.tabs[c]} ${costOf(c)}` })),
 ])
 const left = computed(() => gachaLeft(modeCat.value))
-const pulls = computed(() => (left.value ? Math.floor(gacha.points / cost.value) : 0))
+const pulls = computed(() => pullsLeft(modeCat.value))
 /** 機身上的點數燈：這一次還差幾點（夠抽就全亮） */
 const pips = computed(() => (pulls.value > 0 ? cost.value : Math.min(cost.value, gacha.points % cost.value)))
 const rulesOpen = ref(false)
@@ -507,7 +508,7 @@ async function again() {
 </script>
 
 <template>
-  <Page :title="T.title" label="GACHA" :num="T.pts(gacha.points)">
+  <Page :title="T.title" label="GACHA" :num="devMode ? T.ptsInf : T.pts(gacha.points)">
     <template #head>
       <button class="info rise" style="--i: 2" :aria-label="T.rules" @click="rulesOpen = true">{{ T.rules }}</button>
     </template>

@@ -39,7 +39,14 @@ export function loadSave<T>(name: string, defaults: T): T {
   return mergeDefaults(defaults, saved)
 }
 
+/** 開發者模式（core/devMode.ts）：之後都不寫存檔，重新整理就回到原本的樣子 */
+let frozen = false
+export function freezeSaves() {
+  frozen = true
+}
+
 export function writeSave<T>(name: string, value: T): void {
+  if (frozen) return
   const key = storageKey(name)
   try {
     const old = localStorage.getItem(key)
