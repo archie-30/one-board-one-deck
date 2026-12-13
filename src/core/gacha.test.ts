@@ -79,12 +79,12 @@ describe('轉蛋（v1.1.12）', () => {
   it('牌背：預設那張一開始就有；選裝哪一級，不能超過有的等級', () => {
     expect(equippedBack.value).toEqual({ id: 'classic', tier: 1 })
     expect(prizePool('back').length).toBe(CARD_BACKS.length - 1)
-    gacha.backs.stripes = 2
-    equipBack('stripes', 1)
-    expect(equippedBack.value).toEqual({ id: 'stripes', tier: 1 })
-    equipBack('stripes', 5)
+    gacha.backs.pinwheel = 2
+    equipBack('pinwheel', 1)
+    expect(equippedBack.value).toEqual({ id: 'pinwheel', tier: 1 })
+    equipBack('pinwheel', 5)
     expect(equippedBack.value.tier).toBe(2)
     equipBack('night')
-    expect(equippedBack.value.id).toBe('stripes')
+    expect(equippedBack.value.id).toBe('pinwheel')
   })
 })

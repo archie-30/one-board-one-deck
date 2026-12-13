@@ -7,7 +7,7 @@
 // 頭像零件記在個人資料（profile.parts），這裡只負責抽。
 import { computed, reactive, watch } from 'vue'
 import { TOSS_ITEMS } from '@/data/tossItems'
-import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, type GachaCat } from '@/data/gacha'
+import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, OLD_BACKS, type GachaCat } from '@/data/gacha'
 import { freeToss } from './tossLogic'
 import { pickPrize, rollShiny, upgradeTo, type Prize } from './gachaLogic'
 import { levelOf, ownPart, partPool, profile } from './profile'
@@ -66,6 +66,11 @@ function tidy() {
   gacha.gv = 2
   for (const id of free) gacha.tiers[id] = Math.max(1, gacha.tiers[id] ?? 0)
   for (const id of Object.keys(gacha.tiers)) if (!KNOWN.has(id)) delete gacha.tiers[id]
+  // v1.1.12 的舊牌背搬到新的那一款
+  for (const [old, now] of Object.entries(OLD_BACKS)) {
+    if (gacha.backs[old]) gacha.backs[now] = Math.max(gacha.backs[now] ?? 0, gacha.backs[old])
+    if (gacha.back === old) gacha.back = now
+  }
   for (const id of Object.keys(gacha.backs)) if (!(CARD_BACKS as readonly string[]).includes(id) || id === DEFAULT_BACK) delete gacha.backs[id]
   syncOwned()
   if (!gacha.granted) {
