@@ -1291,6 +1291,14 @@ async function again() {
 .bcard > svg.obj {
   display: block;
   width: 100%;
+  transition:
+    filter 160ms ease,
+    opacity 160ms ease;
+}
+/* 還沒抽到的：顏色留著、蒙一層淡淡的灰（v1.2.7 使用者要的），鎖頭照常清楚 */
+.bk:not(.have) .bcard > svg.obj {
+  filter: grayscale(0.6) brightness(0.97);
+  opacity: 0.72;
 }
 /* 還沒抽到的牌背也看得到原本的顏色（v1.2.0 使用者要的），左下角一個小鎖 */
 .blk {
