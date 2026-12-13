@@ -273,6 +273,7 @@ async function leave() {
             <span v-for="t in viewTitles" :key="t" class="t-black ptitle">{{ t }}</span>
           </p>
           <p v-if="viewing.me" class="prec"><span class="t-label">{{ T.pRecord }}</span>{{ T.pRecordLine(profile.played, Object.values(profile.games).reduce((a, g) => a + g.wins, 0)) }}</p>
+          <p v-else-if="viewing.rec" class="prec"><span class="t-label">{{ T.pRecord }}</span>{{ T.pRecordLine(viewing.rec[0], viewing.rec[1]) }}</p>
           <p v-else class="pnote">{{ T.pNoInfo }}</p>
         </div>
       </div>

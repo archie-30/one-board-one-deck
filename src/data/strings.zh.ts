@@ -603,7 +603,7 @@ export const zh = {
     pTitles: '稱號',
     pRecord: '戰績',
     pRecordLine: (played: number, wins: number) => `玩了 ${played} 場　贏 ${wins} 場`,
-    pNoInfo: '其他玩家的詳細資料要接上連線後才看得到',
+    pNoInfo: '看不到這位玩家的戰績（對方的版本比較舊）',
     kick: '請出房間',
     kickConfirm: '再按一次請出房間',
     kickedTitle: '你被請出房間了',

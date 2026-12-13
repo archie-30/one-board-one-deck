@@ -30,6 +30,8 @@ export interface RoomPlayer {
   /** 個人資料（別人的由連線傳來，點頭像看得到） */
   level?: number
   titles?: string[]
+  /** 戰績：[玩了幾場, 贏幾場] */
+  rec?: [number, number]
   /** 斷線中（伺服器幫他留位子） */
   away?: boolean
   /** 還在對局畫面（還沒回到房間） */
@@ -76,6 +78,8 @@ export interface OnlineProfile {
   look?: Look
   level?: number
   titles?: string[]
+  /** 戰績：[玩了幾場, 贏幾場] */
+  rec?: [number, number]
   /** 自己幫電腦取的名字（當房主時，房間裡的電腦用這些名字） */
   bots?: string[]
 }

@@ -217,6 +217,11 @@ describe('連線房間（伺服器規則）', () => {
   it('個人資料檢查：名字去頭尾空白、最多 16 字；頭像、等級、稱號格式不對就不收', () => {
     expect(parseProfile({ name: '  小明\u0007 ' })).toEqual({ name: '小明' })
     expect(parseProfile({ name: '' })).toBeNull()
+    // 戰績：[玩了幾場, 贏幾場]，贏的不能比玩的多
+    expect(parseProfile({ name: 'a', rec: [10, 3] })?.rec).toEqual([10, 3])
+    expect(parseProfile({ name: 'a', rec: [3, 10] })).toBeNull()
+    expect(parseProfile({ name: 'a', rec: [1.5, 0] })).toBeNull()
+    expect(parseProfile({ name: 'a', rec: [1] })).toBeNull()
     expect(parseProfile({ name: 'x'.repeat(40) })!.name).toHaveLength(16)
     expect(parseProfile({ name: 'a', look: { shape: 'circle', tone: 'red', fill: 'solid', acc: 'glasses' }, level: 3, titles: ['t1'] })).toMatchObject({ level: 3 })
     expect(parseProfile({ name: 'a', look: { shape: '<b>' } })).toBeNull()

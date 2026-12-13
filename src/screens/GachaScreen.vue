@@ -705,6 +705,8 @@ async function again() {
                 <Transition name="swap" mode="out-in">
                   <span :key="draft.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="draft.slots[i - 1]" :id="draft.slots[i - 1]!" /></span>
                 </Transition>
+                <!-- 這一格現在丟哪一級（跟下面清單一樣的點點；對局裡長按頭像不顯示） -->
+                <span v-if="draft.slots[i - 1] && hasToss(draft.slots[i - 1]!)" class="dots qd" :class="`t${useOf(draft.slots[i - 1]!)}`"><i v-for="n in GACHA_MAX_TIER.toss" :key="n" :class="{ on: n <= useOf(draft.slots[i - 1]!) }" /></span>
               </button>
             </div>
             </div>
@@ -744,7 +746,7 @@ async function again() {
                   @click="pickPart(p.part, o.value)"
                 >
                   <span class="oav"><Avatar :look="withPart(p.part, o.value)" /></span>
-                  <span class="t-label on-name"><Icon v-if="!hasPart(p.part, o.value)" name="lock" class="lk" />{{ p.names[o.value] }}</span>
+                  <span class="t-label on-name"><Icon v-if="!hasPart(p.part, o.value)" name="lock" class="lk" /><span class="ont">{{ p.names[o.value] }}</span></span>
                 </button>
               </div>
             </div>
@@ -950,6 +952,10 @@ async function again() {
 .pk :deep(.knob) {
   width: 0.95rem;
   height: 0.95rem;
+}
+/* 圓鈕變小了，開的時候右邊留的空要跟關的時候左邊一樣（不然看起來沒對齊） */
+.pk :deep(.switch.on .knob) {
+  left: calc(100% - 1.11rem);
 }
 .mm {
   display: block;
@@ -1245,7 +1251,32 @@ async function again() {
   overflow: hidden;
   color: var(--color-ink-2);
   font-size: 0.6rem;
+  /* 字距收窄：四個字＋鎖頭要放得下（v1.2.8，以前「單片眼鏡」「小惡魔角」被切掉） */
+  letter-spacing: 0.02em;
   white-space: nowrap;
+}
+.ont {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 英文名字比較長：照單字換兩行、字小一點，每格一樣高 */
+html.en .on-name {
+  min-height: 2.3em;
+  font-size: 0.52rem;
+  letter-spacing: 0;
+  line-height: 1.15;
+  white-space: normal;
+}
+html.en .ont {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-align: center;
+}
+/* 英文版鎖頭不放在名字前面（頭像本身已經變灰），名字才放得下 */
+html.en .on-name .lk {
+  display: none;
 }
 .opt.locked .on-name {
   color: var(--color-ink-3);
@@ -1285,6 +1316,14 @@ async function again() {
 .bcard > svg.obj {
   display: block;
   width: 100%;
+  transition:
+    filter 160ms ease,
+    opacity 160ms ease;
+}
+/* 還沒抽到的：顏色留著、蒙一層淡淡的灰（v1.2.7 使用者要的），鎖頭照常清楚 */
+.bk:not(.have) .bcard > svg.obj {
+  filter: grayscale(0.6) brightness(0.97);
+  opacity: 0.72;
 }
 /* 還沒抽到的牌背也看得到原本的顏色（v1.2.0 使用者要的），左下角一個小鎖 */
 .blk {
@@ -1377,6 +1416,10 @@ async function again() {
   font-size: 0.65rem;
   color: var(--color-ink-3);
 }
+.qd {
+  right: 0.15rem;
+  bottom: 0.12rem;
+}
 .qs.on .qn {
   color: var(--color-red);
 }
@@ -1411,8 +1454,8 @@ async function again() {
 }
 .coll {
   display: grid;
-  /* 一格至少 3rem，手指點得到（使用者嫌太小）；排不下就多幾排，清單自己捲 */
-  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+  /* 一格至少 2.1rem，比原本一排 10 個大一點（使用者嫌 10 個太小、3rem 又太大）；排不下就多幾排，清單自己捲 */
+  grid-template-columns: repeat(auto-fill, minmax(2.1rem, 1fr));
   gap: 0.35rem;
   max-width: 40rem;
 }
