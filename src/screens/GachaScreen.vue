@@ -1036,6 +1036,7 @@ async function again() {
   justify-content: flex-start;
   gap: 0.4rem;
   padding-top: 0.5rem;
+  container: gside / inline-size;
 }
 .bar-top {
   display: flex;
@@ -1043,6 +1044,20 @@ async function again() {
   align-items: center;
   gap: 0.8rem;
   font-size: 0.85rem;
+}
+/* 分頁三格一定排成一排（手機上被擠成兩排過） */
+.bar-top > :deep(.tabs) {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* 這一欄窄的時候（手機）收集幾個先收起來，讓分頁跟開關放得下 */
+@container gside (max-width: 26rem) {
+  .cnt {
+    display: none;
+  }
+  .pk {
+    margin-left: auto;
+  }
 }
 .qhead {
   display: flex;
@@ -1088,9 +1103,12 @@ async function again() {
 }
 .tiers {
   display: flex;
+  flex: none;
   gap: 0.3rem;
 }
 .tier {
+  flex: none;
+  white-space: nowrap;
   padding: 0.12rem 0.5rem;
   border: 0.1rem solid var(--color-ink-3);
   border-radius: 1rem;
