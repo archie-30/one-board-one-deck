@@ -93,27 +93,6 @@ export type TossGate = ReturnType<typeof createTossGate>
 /** 一開始就有的道具 */
 export const freeToss = (items: TossItem[] = TOSS_ITEMS) => items.filter((t) => t.free).map((t) => t.id)
 
-/** 一個道具抽中的權重：一開始都是 1，每被抽到一次乘 decay，被抽到 maxPulls 次之後就是 0（v1.1.6 使用者要的） */
-export function gachaWeight(pulls: number, decay: number, maxPulls: number): number {
-  if (pulls >= maxPulls) return 0
-  return Math.pow(decay, Math.max(0, pulls))
-}
-/**
- * 轉蛋抽一個：照每個道具被抽到幾次算權重（gachaWeight）。r 是 0～1 的亂數。全部都是 0 時回 null（抽完了）。
- */
-export function gachaPick(pulls: Record<string, number>, r: number, decay: number, maxPulls: number, items: TossItem[] = TOSS_ITEMS): string | null {
-  const w = items.map((t) => gachaWeight(pulls[t.id] ?? 0, decay, maxPulls))
-  const total = w.reduce((x, y) => x + y, 0)
-  if (total <= 0) return null
-  let t = Math.min(Math.max(r, 0), 0.999999) * total
-  for (let i = 0; i < items.length; i++) {
-    if (!w[i]) continue
-    t -= w[i]
-    if (t < 0) return items[i].id
-  }
-  for (let i = items.length - 1; i >= 0; i--) if (w[i]) return items[i].id
-  return null
-}
 
 /**
  * 5 格道具：還在、已解鎖的照原位；沒解鎖或不認得的清掉；空格依清單順序補上還沒放的已解鎖道具。

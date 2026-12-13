@@ -17,6 +17,7 @@ import { clearResume, flushResume, getResume, resumeSlot, setResume } from '@/co
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
 import { getGame } from '@/games/registry'
+import { cpuTossLive } from '@/core/toss'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 
@@ -28,6 +29,11 @@ const onlineMatch = !!online.room
 const hot = !onlineMatch && hotseatPick.value && canHotseat(props.gameId)
 /** 觀賞電腦對戰：兩邊都是電腦，只能看（不問、不存「沒玩完的紀錄」、不記戰績、沒有倒數） */
 const auto = !onlineMatch && !hot && autoplayPick.value && canAutoplay(props.gameId)
+// 電腦會不會丟玩家：只有單人對電腦（v1.1.12）
+const cpuOn = !onlineMatch && !hot && !auto
+cpuTossLive.value = cpuOn
+onMounted(() => (cpuTossLive.value = cpuOn))
+onBeforeUnmount(() => (cpuTossLive.value = false))
 /** 觀賞電腦對戰的棋類：不選難度，兩邊都用最強的電腦（難度選項的最後一個）；接龍類的難度會影響發牌，照模式選單選的 */
 const strongest = (): Record<string, string> => {
   const d = game.settings.find((x) => x.key === 'difficulty')
@@ -138,7 +144,7 @@ onBeforeUnmount(() => (leaveMid.value = null))
 // 經驗卡上點了剛解鎖的東西（經驗是打完才給的）：照一般的離開過場離開對局，再打開個人資料（連線對局不理，要回房間）
 function onProfile(e: Event) {
   if (onlineMatch) return
-  const tab = (e as CustomEvent<'titles' | 'avatar'>).detail
+  const tab = (e as CustomEvent<'titles'>).detail
   void leave().then(() => go({ name: 'profile', tab }))
 }
 window.addEventListener('obod:profile', onProfile)

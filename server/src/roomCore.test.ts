@@ -251,6 +251,8 @@ describe('丟道具', () => {
     expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: 'tomato' }))).toEqual({ t: 'toss', to: 1, item: 'tomato' })
     expect(parseMessage(JSON.stringify({ t: 'toss', to: -1, item: 'tomato' }))).toBeNull()
     expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: '<b>' }))).toBeNull()
+    expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: 'tomato', lv: 3 }))).toEqual({ t: 'toss', to: 1, item: 'tomato', lv: 3 })
+    expect(parseMessage(JSON.stringify({ t: 'toss', to: 1, item: 'tomato', lv: 9 }))).toEqual({ t: 'toss', to: 1, item: 'tomato' })
   })
   it('不在對局中不轉', () => {
     const { room: r, member } = createRoomState('3333', { name: 'A' }, T0, rand)

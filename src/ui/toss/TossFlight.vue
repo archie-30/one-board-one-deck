@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // 一次丟道具：從丟的人的頭像直線飛到被丟的人的頭像，邊飛邊轉（每次速度、轉幾圈都不一樣），
 // 命中時照道具播效果（番茄壓扁＋汁液噴開＋污漬 2 秒淡掉；友善道具撒花、愛心上飄…）。
+// 等級（v1.1.12 使用者要的）：1 普通＝只丟過去（命中壓扁、彈一下就沒了）；2 閃亮＝命中散開的特效；
+//   3 炫彩＝再加飛行軌跡（一路灑下閃光、小點）＋命中多一圈光環和亮點。
 // 每個飛行物、每顆粒子都是獨立的元素，各自用 Web Animations API 動，只動 transform、opacity。
 // 減少動態：不飛，直接在對方頭像上顯示命中結果。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -23,6 +25,7 @@ const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(() =
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 
 const item = tossItem(props.flight.item)!
+const tier = props.flight.tier ?? 2
 const SIZE = 36
 const fx = props.flight.from
 const tx = props.flight.to
@@ -58,6 +61,11 @@ const JUICE: Record<string, string[]> = {
   cherry: ['#b5173b', '#ff6f86'],
   durian: ['#bccf4c', '#f3f0a0'],
   pineapple: ['#ffd23f', '#3a8f4a'],
+  kiwi: ['#5fb83a', '#e9f5b0'],
+  blueberry: ['#3b55d6', '#a9b6ff'],
+  dragonfruit: ['#d6178f', '#fbe8f3'],
+  jelly: ['#1fb5c4', '#b6eef3'],
+  pudding: ['#b8621b', '#ffe08a'],
 }
 const PARTY = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
 
@@ -79,7 +87,40 @@ onMounted(() => {
   playSound('whoosh')
   const a = flyer.value!.animate(frames, { duration: dur, easing: 'cubic-bezier(.3,.1,.7,1)', fill: 'forwards' })
   a.onfinish = () => alive && impact(false)
+  if (tier >= 3) trail(dur)
 })
+
+/** 炫彩：飛的路上一路灑下閃光、小點（每顆各自淡掉） */
+function trail(dur: number) {
+  const cs = item.kind === 'fruit' ? [...(JUICE[item.id] ?? ['var(--color-red)']), 'var(--color-yellow)'] : ['var(--color-yellow)', 'var(--color-card)', 'var(--color-red)', 'var(--color-blue)']
+  const n = 14
+  // 飛的方向的垂直方向（軌跡左右散開一點）
+  const nx = -(y1 - y0)
+  const ny = x1 - x0
+  const nl = Math.hypot(nx, ny) || 1
+  for (let i = 1; i < n; i++) {
+    const t = i / n
+    // 跟飛行的 easing 差不多（前段慢一點）
+    const e = t * t * (1.6 - 0.6 * t)
+    const side = rnd(-9, 9)
+    const px = x0 + (x1 - x0) * e + (nx / nl) * side
+    const py = y0 + (y1 - y0) * e + (ny / nl) * side
+    const spark = i % 3 === 0
+    const sz = spark ? rnd(10, 15) : rnd(4, 7)
+    const c = cs[i % cs.length]
+    const html = spark ? svgSpark(c) : `<i style="background:${c};border-radius:50%"></i>`
+    particle(
+      html,
+      'trail',
+      [
+        { transform: at(px - sz / 2, py - sz / 2, 'scale(1) rotate(0deg)'), opacity: 0.95 },
+        { transform: at(px - sz / 2 + rnd(-6, 6), py - sz / 2 + rnd(4, 14), `scale(.2) rotate(${rnd(-90, 90)}deg)`), opacity: 0 },
+      ],
+      { duration: rnd(380, 560), delay: dur * e, easing: 'ease-out' },
+      sz,
+    )
+  }
+}
 
 /** 加一個粒子元素並動起來，動完就拿掉 */
 function particle(html: string, cls: string, frames: Keyframe[], opts: KeyframeAnimationOptions, size = 10) {
@@ -184,6 +225,26 @@ function impact(still: boolean) {
           ],
       { duration: fruit ? 140 : 360, easing: 'ease-out', fill: 'forwards' },
     )
+  }
+  // 普通：只丟過去（壓扁／彈一下就沒了），不散開
+  if (tier <= 1) {
+    later(() => landed(props.flight.key), 500)
+    return
+  }
+  // 炫彩：命中多一圈光環和亮點
+  if (tier >= 3 && !still) {
+    const r = hitR * 2.2
+    particle(
+      '<i style="background:transparent;border:2.5px solid var(--color-yellow);border-radius:50%;box-shadow:0 0 0 1.5px var(--color-ink)"></i>',
+      'ring',
+      [
+        { transform: at(x1 - r / 2, y1 - r / 2, 'scale(.2)'), opacity: 1 },
+        { transform: at(x1 - r / 2, y1 - r / 2, 'scale(1.25)'), opacity: 0 },
+      ],
+      { duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)' },
+      r,
+    )
+    for (let i = 0; i < 5; i++) sparkle(i, still)
   }
   let life = 1600
   switch (item.fx) {
@@ -310,7 +371,7 @@ function sparkle(i: number, still: boolean) {
 
 <template>
   <div ref="box" class="tf">
-    <span ref="flyer" class="flyer" :style="{ width: `${SIZE}px`, height: `${SIZE}px`, transform: `translate3d(${x0 - SIZE / 2}px, ${y0 - SIZE / 2}px, 0) scale(.7)` }">
+    <span ref="flyer" class="flyer" :class="{ glow: tier >= 3 }" :style="{ width: `${SIZE}px`, height: `${SIZE}px`, transform: `translate3d(${x0 - SIZE / 2}px, ${y0 - SIZE / 2}px, 0) scale(.7)` }">
       <TossIcon :id="flight.item" />
     </span>
   </div>
@@ -328,6 +389,9 @@ function sparkle(i: number, still: boolean) {
   top: 0;
   will-change: transform, opacity;
   filter: drop-shadow(2px 3px 0 rgb(20 20 20 / 0.35));
+}
+.flyer.glow {
+  filter: drop-shadow(0 0 3px var(--color-yellow)) drop-shadow(2px 3px 0 rgb(20 20 20 / 0.35));
 }
 .tf :deep(.tp) {
   position: absolute;

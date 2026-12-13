@@ -1,45 +1,73 @@
 <script setup lang="ts">
-// 轉蛋頁（v1.1.0 使用者要的）：左邊扭蛋機（點數燈在機身上，點機器＝轉把手抽一次）、中間自己的頭像、
-// 右邊長按頭像的 4 格快捷＋30 個道具（點道具：看名字、朝自己的頭像丟一顆試試；有選一格快捷就換上去，不自動跳下一格）。
-// 標題旁小 i ＝規則；右上角是點數。
-// 抽一次是全螢幕動畫（約 4.8 秒），所有零件一開始就排好時間（Web Animations 的 delay），中途不跑 JS、只動 transform／opacity：
-//   機器從頁面上的位置放大到畫面中間 → 5 顆硬幣從點數燈一顆顆跳進投幣口 → 把手轉一圈、玻璃罩裡的扭蛋翻滾、機身抖
-//   → 扭蛋從出口掉出來彈兩下 → 機器往下退場、扭蛋飛到中間放大轉一圈 → 抖三下 → 打開：上半殼飛走、下半殼掉、閃光＋光芒、道具彈出、彩紙
-//   → 名字、新的／重複 →「收下／再抽一次」。減少動態：直接顯示結果。
+// 轉蛋頁（v1.1.0；v1.1.12 大改版）：左邊扭蛋機（點數燈在機身上，點機器＝抽一次；下面選抽哪一類：隨機 4 點、指定類別 5 點）、
+// 中間預覽（自己的頭像；牌背分頁換成那張牌背）、右邊三個分頁：
+//   互動：長按頭像的 4 格快捷（固定在上面）＋道具（下面可以捲）；點道具丟一顆試試，點等級看不同等級的效果。
+//   頭像：形狀、顏色、花紋、飾品；點了馬上換上（以前在個人資料，v1.1.12 搬過來）；還沒抽到的在中間試穿給你看。
+//   牌背：11 種；點了換上，閃亮的可以選要用哪一級。
+// 抽一次是全螢幕動畫（約 5 秒），所有零件一開始就排好時間（Web Animations 的 delay），中途不跑 JS、只動 transform／opacity：
+//   機器從頁面上的位置放大到畫面中間 → 硬幣從點數燈一顆顆跳進投幣口 → 把手轉一圈、玻璃罩裡的扭蛋翻滾、機身抖
+//   → 扭蛋（顏色＝類別）從出口掉出來彈兩下 → 機器往下退場、扭蛋飛到中間放大轉一圈 → 抖三下 → 打開：上半殼飛走、下半殼掉、
+//   閃光＋光芒、獎品彈出、彩紙、亮點 →（閃亮的話）再一下：彩虹光圈＋「閃亮！」蓋章 → 名字、新的／升級 →「收下／再抽一次」。
+//   減少動態：直接顯示結果。
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { gacha, hasToss, pull, type PullResult } from '@/core/gacha'
+import { backTier, costOf, equipBack, equippedBack, gacha, gachaLeft, hasToss, pull, tossTier, type PullResult } from '@/core/gacha'
 import { launchToss, tossSave, tossSlots } from '@/core/toss'
-import { myLook, profile } from '@/core/profile'
+import { hasPart, myLook, profile, setLook, type Part } from '@/core/profile'
+import { route } from '@/core/nav'
 import { playSound, type Sound as SfxName } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
-import { GACHA_CAP_COLORS, GACHA_COST, TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
+import { TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
+import { CARD_BACKS, GACHA_CATS, GACHA_MAX_TIER, type GachaCat } from '@/data/gacha'
+import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES } from '@/data/profile'
 import { S } from '@/data/strings'
-import type { Mood } from '@/ui/art/look'
+import type { Look, Mood } from '@/ui/art/look'
 import Avatar from '@/ui/art/Avatar.vue'
+import CardArt from '@/ui/art/Card.vue'
+import Icon from '@/ui/art/Icon.vue'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import GachaMachine from '@/ui/GachaMachine.vue'
 import Page from '@/ui/Page.vue'
+import Tabs from '@/ui/Tabs.vue'
 import TossIcon from '@/ui/toss/TossIcon.vue'
+import { pipLeft } from '@/ui/gachaPips'
 
 const T = S.gacha
+const P = S.profile
 /** 道具分兩類排（v1.1.4 使用者要的）：會散開的（水果、蛋、蛋糕…）、友善的 */
 const KINDS = ['fruit', 'friendly'] as const
-const owned = computed(() => TOSS_ITEMS.filter((t) => gacha.owned.includes(t.id)).length)
-const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
+/** 扭蛋殼的顏色＝類別（打開前就猜得到是哪一類） */
+const CAT_COLOR: Record<GachaCat, string> = { toss: 'var(--color-red)', avatar: 'var(--color-blue)', back: 'var(--color-yellow)' }
+
+// ── 抽哪一類（隨機 4 點、指定 5 點） ──
+const mode = ref<GachaCat | 'any'>('any')
+const modeCat = computed(() => (mode.value === 'any' ? undefined : mode.value))
+const cost = computed(() => costOf(modeCat.value))
+const modeChoices = computed(() => [
+  { value: 'any', label: `${T.any} ${costOf()}` },
+  ...GACHA_CATS.map((c) => ({ value: c, label: `${T.tabs[c]} ${costOf(c)}` })),
+])
+const left = computed(() => gachaLeft(modeCat.value))
+const pulls = computed(() => (left.value ? Math.floor(gacha.points / cost.value) : 0))
 /** 機身上的點數燈：這一次還差幾點（夠抽就全亮） */
-const pips = computed(() => (pulls.value > 0 ? GACHA_COST : gacha.points % GACHA_COST))
+const pips = computed(() => (pulls.value > 0 ? cost.value : Math.min(cost.value, gacha.points % cost.value)))
 const rulesOpen = ref(false)
 
-// ── 4 格快捷＋道具 ──
+// ── 右邊分頁 ──
+const tab = ref<GachaCat>((route.value.name === 'gacha' && route.value.tab) || 'toss')
+const tabs = GACHA_CATS.map((value) => ({ value, label: T.tabs[value] }))
+function switchTab(v: string) {
+  tab.value = v as GachaCat
+  picked.value = null
+  pickedPart.value = null
+  pickedBack.value = null
+}
+
+// ── 互動：4 格快捷＋道具 ──
 tossSlots() // 補齊 4 格、清掉沒有的
 const slotSel = ref<number | null>(null)
 const picked = ref<string | null>(null)
-const pickedName = computed(() => {
-  const id = picked.value
-  if (!id) return ''
-  return hasToss(id) ? S.toss.items[id] : `${S.toss.items[id]}・${T.locked}`
-})
+const ownedCount = computed(() => TOSS_ITEMS.filter((t) => hasToss(t.id)).length)
 function pickSlot(i: number) {
   playSound('tap')
   slotSel.value = slotSel.value === i ? null : i
@@ -48,6 +76,17 @@ function pickSlot(i: number) {
 const meAv = ref<HTMLElement>()
 const react = ref<Mood | null>(null)
 let reactTimer = 0
+function moodFor(m: Mood, ms = 1800) {
+  react.value = m
+  window.clearTimeout(reactTimer)
+  reactTimer = window.setTimeout(() => (react.value = null), ms)
+}
+/** 朝自己的頭像丟一顆（tier 沒給＝照自己有的等級） */
+function throwAt(id: string, fromEl: Element, tier?: number) {
+  const to = meAv.value?.getBoundingClientRect()
+  if (!to) return
+  launchToss(id, fromEl.getBoundingClientRect(), to, () => moodFor(tossItem(id)!.mood), tier ?? Math.max(1, tossTier(id)))
+}
 function pickItem(id: string, ev: MouseEvent) {
   picked.value = id
   // 選了一格快捷就換上去（已經在別格就對調）；換完停在同一格。還沒抽到的不能放進快捷，但一樣可以丟丟看
@@ -61,24 +100,91 @@ function pickItem(id: string, ev: MouseEvent) {
       tossSave.slots = slots
     }
   }
-  // 朝自己的頭像丟一顆試試
-  const to = meAv.value?.getBoundingClientRect()
-  if (!to) return
-  const from = (ev.currentTarget as HTMLElement).getBoundingClientRect()
-  launchToss(id, from, to, () => {
-    react.value = tossItem(id)!.mood
-    window.clearTimeout(reactTimer)
-    reactTimer = window.setTimeout(() => (react.value = null), 1800)
-  })
+  throwAt(id, ev.currentTarget as Element)
 }
+/** 點等級：用那個等級丟一顆看效果（還沒到的等級也能看） */
+function previewTier(t: number, ev: MouseEvent) {
+  if (!picked.value) return
+  playSound('tap')
+  throwAt(picked.value, ev.currentTarget as Element, t)
+}
+
+// ── 頭像零件 ──
+const parts: { part: Part; list: { value: string }[]; names: Record<string, string> }[] = [
+  { part: 'shape', list: AVATAR_SHAPES, names: P.shapes },
+  { part: 'tone', list: AVATAR_TONES, names: P.tones },
+  { part: 'fill', list: AVATAR_FILLS, names: P.fills },
+  { part: 'acc', list: AVATAR_ACCS, names: P.accs },
+]
+const partTotal = parts.reduce((a, p) => a + p.list.length, 0)
+const partOwned = computed(() => parts.reduce((a, p) => a + p.list.filter((o) => hasPart(p.part, o.value)).length, 0))
+/** 點到的零件（還沒抽到的在中間試穿） */
+const pickedPart = ref<{ part: Part; value: string } | null>(null)
+const withPart = (part: Part, value: string): Look => ({ ...myLook(), [part]: value })
+const isOn = (part: Part, value: string) => (myLook()[part] ?? 'none') === value
+function pickPart(part: Part, value: string) {
+  playSound('tap')
+  pickedPart.value = { part, value }
+  if (hasPart(part, value)) {
+    setLook(withPart(part, value))
+    moodFor('happy', 1200)
+  }
+}
+const partLabel = computed(() => {
+  const p = pickedPart.value
+  if (!p) return ''
+  const name = P.partName(P.parts[p.part], parts.find((x) => x.part === p.part)!.names[p.value])
+  return hasPart(p.part, p.value) ? name : `${name}・${T.locked}`
+})
+
+// ── 牌背 ──
+const pickedBack = ref<string | null>(null)
+const backOwned = computed(() => CARD_BACKS.filter((id) => backTier(id) > 0).length)
+function pickBack(id: string) {
+  playSound('tap')
+  pickedBack.value = id
+  if (backTier(id) > 0) equipBack(id)
+}
+function pickBackTier(t: number) {
+  const id = pickedBack.value ?? equippedBack.value.id
+  if (backTier(id) < t) return
+  playSound('tap')
+  equipBack(id, t)
+}
+/** 中間顯示哪一張牌背、哪一級 */
+const shownBack = computed(() => {
+  const id = pickedBack.value ?? equippedBack.value.id
+  const have = backTier(id)
+  if (!have) return { id, tier: 1, locked: true }
+  return { id, tier: id === equippedBack.value.id ? equippedBack.value.tier : have, locked: false }
+})
+
+/** 中間的頭像：試穿還沒抽到的零件，不然就是自己現在的 */
+const centerLook = computed(() => {
+  const p = pickedPart.value
+  return tab.value === 'avatar' && p && !hasPart(p.part, p.value) ? withPart(p.part, p.value) : myLook()
+})
 
 // ── 抽 ──
 const pageMachine = ref<HTMLElement>()
 const gx = ref<HTMLElement>()
 const busy = ref(false)
-const show = ref<{ res: PullResult; color: string; stage: 'run' | 'done'; closing: boolean } | null>(null)
+const show = ref<{ res: PullResult; color: string; stage: 'run' | 'done'; closing: boolean; cost: number } | null>(null)
 const CONFETTI = 26
+const GLINTS = 8
 const CF_COLORS = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
+
+/** 抽到的東西的名字、怎麼來的 */
+function prizeName(r: PullResult) {
+  if (r.cat === 'toss') return S.toss.items[r.id]
+  if (r.cat === 'back') return T.backNames[r.id]
+  const [part, value] = r.id.split(':') as [Part, string]
+  return P.partName(P.parts[part], parts.find((x) => x.part === part)!.names[value])
+}
+const prizeLook = (r: PullResult): Look => {
+  const [part, value] = r.id.split(':') as [Part, string]
+  return withPart(part, value)
+}
 
 let alive = true
 const anims: Animation[] = []
@@ -99,19 +205,19 @@ function run(el: Element | null | undefined, frames: Keyframe[], delay: number, 
 
 async function doPull() {
   if (busy.value || pulls.value < 1) return
-  const res = pull()
+  const c = cost.value
+  const res = pull(modeCat.value)
   if (!res) return
   busy.value = true
   anims.splice(0).forEach((a) => a.cancel())
-  const color = GACHA_CAP_COLORS[Math.floor(Math.random() * GACHA_CAP_COLORS.length)]
-  show.value = { res, color, stage: 'run', closing: false }
+  show.value = { res, color: CAT_COLOR[res.cat], stage: 'run', closing: false, cost: c }
   await nextTick()
   const root = gx.value
   if (!alive || !root) return
   if (reducedMotion()) {
     show.value.stage = 'done'
     busy.value = false
-    playSound(res.fresh ? 'win' : 'reveal')
+    playSound(res.from === 0 || res.shiny ? 'win' : 'reveal')
     return
   }
   const q = (s: string) => root.querySelector<HTMLElement>(s)
@@ -135,13 +241,13 @@ async function doPull() {
   }
   sfx(0, 'whoosh')
 
-  // 1. 5 顆硬幣從點數燈一顆顆跳進投幣口（0.65～1.35 秒）
+  // 1. 硬幣從點數燈一顆顆跳進投幣口（0.65 秒起）
   const coins = qa('.gm-coin')
   const lits = qa('.gm-pip .lit')
-  coins.forEach((c, i) => {
+  coins.forEach((el, i) => {
     const t = 650 + i * 110
-    const dx = 7.96 - (1.625 + i * 1.27)
-    run(c, [
+    const dx = 7.96 - (pipLeft(i, c) + 0.525)
+    run(el, [
       { transform: 'translate(0, 0) scale(.6)', opacity: 0 },
       { transform: 'translate(0, -0.5em) scale(1.1)', opacity: 1, offset: 0.18 },
       { transform: `translate(${dx * 0.55}em, -2.2em) scale(1)`, opacity: 1, offset: 0.55 },
@@ -152,8 +258,8 @@ async function doPull() {
     sfx(t + 420, 'tick')
   })
 
-  // 2. 把手轉一圈（分兩段、有段落感），扭蛋在罩裡翻滾、機身抖（1.35～2.35 秒）
-  const T2 = 1350
+  // 2. 把手轉一圈（分兩段、有段落感），扭蛋在罩裡翻滾、機身抖
+  const T2 = 650 + c * 110 + 260
   run(q('.gm-knob'), [
     { transform: 'rotate(0deg)' },
     { transform: 'rotate(195deg)', offset: 0.42 },
@@ -167,7 +273,7 @@ async function doPull() {
   const jit: Keyframe[] = []
   for (let i = 0; i <= 10; i++) jit.push({ transform: i === 0 || i === 10 ? 'translate(0, 0) rotate(0deg)' : `translate(${rnd(-0.09, 0.09)}em, ${rnd(-0.07, 0.07)}em) rotate(${rnd(-0.7, 0.7)}deg)` })
   run(q('.gm-shake'), jit, T2, 1000, 'linear')
-  for (const b of qa('.gm-ball')) {
+  for (const el of qa('.gm-ball')) {
     const fr: Keyframe[] = [{ transform: 'translate(0, 0) rotate(0deg)' }]
     let r = 0
     for (let i = 1; i <= 3; i++) {
@@ -175,12 +281,12 @@ async function doPull() {
       fr.push({ transform: `translate(${rnd(-0.8, 0.8)}em, ${rnd(-1, 0.5)}em) rotate(${r}deg)` })
     }
     fr.push({ transform: `translate(${rnd(-0.25, 0.25)}em, ${rnd(-0.1, 0.15)}em) rotate(${r + rnd(-40, 40)}deg)` })
-    run(b, fr, T2 + rnd(0, 120), 1000 - rnd(0, 120), 'ease-in-out')
+    run(el, fr, T2 + rnd(0, 120), 1000 - rnd(0, 120), 'ease-in-out')
   }
   sfx(T2 + 250, 'shuffle')
 
-  // 3. 扭蛋從出口掉出來彈兩下（2.35～2.9 秒）
-  const T3 = 2350
+  // 3. 扭蛋從出口掉出來彈兩下
+  const T3 = T2 + 1000
   run(mcap, [
     { transform: 'translate(-0.6em, -1.3em) scale(.6)', opacity: 0 },
     { transform: 'translate(0, 0) scale(1.1, .88)', opacity: 1, offset: 0.38 },
@@ -192,8 +298,8 @@ async function doPull() {
   sfx(T3 + 200, 'piece')
   sfx(T3 + 400, 'stone')
 
-  // 4. 機器往下退場，扭蛋飛到中間放大、轉一圈（2.9～3.6 秒）
-  const T4 = 2900
+  // 4. 機器往下退場，扭蛋飛到中間放大、轉一圈
+  const T4 = T3 + 550
   run(mach, [{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: 'translate(0, 45vh) scale(.8)', opacity: 0 }], T4, 650, 'cubic-bezier(.5,0,.8,.6)')
   run(mcap, [{ opacity: 1 }, { opacity: 0 }], T4, 1)
   {
@@ -209,8 +315,8 @@ async function doPull() {
   }
   sfx(T4, 'whoosh')
 
-  // 5. 抖三下，一次比一次大（3.6～4.3 秒）
-  const T5 = 3600
+  // 5. 抖三下，一次比一次大（閃亮的話扭蛋外面一圈彩虹光先亮起來）
+  const T5 = T4 + 700
   run(cap, [
     { transform: 'rotate(0deg) scale(1)' },
     { transform: 'rotate(-6deg) scale(1.02)', offset: 0.1 },
@@ -226,9 +332,11 @@ async function doPull() {
   sfx(T5 + 40, 'tick')
   sfx(T5 + 300, 'tick')
   sfx(T5 + 560, 'tick')
+  if (res.shiny) run(q('.aura'), [{ transform: 'scale(.6) rotate(0deg)', opacity: 0 }, { transform: 'scale(1) rotate(120deg)', opacity: 0.9, offset: 0.7 }, { transform: 'scale(1.1) rotate(160deg)', opacity: 0 }], T5, 760, 'ease-out')
 
-  // 6. 打開（4.3 秒）
-  const T6 = 4300
+  // 6. 打開：整個畫面輕輕一震、殼飛開、閃光＋光芒、獎品彈出、彩紙、亮點
+  const T6 = T5 + 700
+  run(q('.stagebox'), [{ transform: 'translate(0, 0)' }, { transform: 'translate(-4px, 3px)', offset: 0.25 }, { transform: 'translate(3px, -2px)', offset: 0.5 }, { transform: 'translate(-1px, 1px)', offset: 0.75 }, { transform: 'translate(0, 0)' }], T6, 260, 'linear')
   run(q('.cap .h.t'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(-2.4rem, -10rem) rotate(-40deg)', opacity: 1, offset: 0.6 }, { transform: 'translate(-3.4rem, -13rem) rotate(-58deg)', opacity: 0 }], T6, 620, 'cubic-bezier(.2,.7,.4,1)')
   run(q('.cap .h.b'), [{ transform: 'translate(0, 0) rotate(0deg)', opacity: 1 }, { transform: 'translate(2rem, 9rem) rotate(30deg)', opacity: 0 }], T6, 560, 'cubic-bezier(.5,0,.8,.6)')
   run(q('.flash'), [{ transform: 'scale(.2)', opacity: 0.95 }, { transform: 'scale(3)', opacity: 0 }], T6, 520, 'cubic-bezier(.2,.7,.3,1)')
@@ -239,23 +347,47 @@ async function doPull() {
     { transform: 'translateY(.3rem) scale(.94) rotate(-3deg)', opacity: 1, offset: 0.78 },
     { transform: 'translateY(0) scale(1) rotate(0deg)', opacity: 1 },
   ], T6 + 60, 720, 'cubic-bezier(.3,.8,.4,1)')
-  for (const c of qa('.cf')) {
+  for (const el of qa('.cf')) {
     const ang = rnd(0, Math.PI * 2)
     const d = rnd(130, 300)
     const x = Math.cos(ang) * d
     const y = Math.sin(ang) * d
     const r = rnd(-900, 900)
-    run(c, [
+    run(el, [
       { transform: 'translate(0, 0) rotate(0deg) scale(.4)', opacity: 1 },
       { transform: `translate(${x * 0.8}px, ${y * 0.8 - 30}px) rotate(${r * 0.6}deg) scale(1)`, opacity: 1, offset: 0.45 },
       { transform: `translate(${x}px, ${y + rnd(60, 140)}px) rotate(${r}deg) scale(.8)`, opacity: 0 },
     ], T6 + rnd(0, 80), rnd(1000, 1700), 'cubic-bezier(.15,.7,.4,1)')
   }
-  sfx(T6, res.fresh ? 'win' : 'reveal')
-  if (res.fresh) sfx(T6 + 250, 'chime')
+  // 亮點：獎品旁邊一顆顆亮一下
+  qa('.glint').forEach((el, i) => {
+    const ang = (i / GLINTS) * Math.PI * 2 + rnd(-0.3, 0.3)
+    const d = rnd(4.2, 6.2)
+    el.style.left = `calc(50% + ${Math.cos(ang) * d}rem - 0.6rem)`
+    el.style.top = `calc(50% + ${Math.sin(ang) * d * 0.8}rem - 0.6rem)`
+    run(el, [{ transform: 'scale(0) rotate(0deg)', opacity: 1 }, { transform: 'scale(1.2) rotate(60deg)', opacity: 1, offset: 0.4 }, { transform: 'scale(0) rotate(120deg)', opacity: 0 }], T6 + 300 + i * 90, 620, 'ease-out')
+  })
+  sfx(T6, res.from === 0 ? 'win' : 'reveal')
+  if (res.from === 0) sfx(T6 + 250, 'chime')
+
+  // 6b. 閃亮：再一下（彩虹光圈擴散＋「閃亮！」蓋章）
+  let T7 = T6 + 480
+  if (res.shiny) {
+    const TS = T6 + 900
+    run(q(".sring"), [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(2.4)', opacity: 0 }], TS, 700, 'cubic-bezier(.2,.7,.3,1)')
+    run(q('.prize'), [{ transform: 'scale(1)' }, { transform: 'scale(1.18) rotate(-6deg)', offset: 0.35 }, { transform: 'scale(1)' }], TS, 420, 'ease-out')
+    run(q('.stamp'), [
+      { transform: 'scale(2.4) rotate(-14deg)', opacity: 0 },
+      { transform: 'scale(.92) rotate(-8deg)', opacity: 1, offset: 0.6 },
+      { transform: 'scale(1) rotate(-8deg)', opacity: 1 },
+    ], TS + 80, 360, 'cubic-bezier(.3,.8,.4,1)')
+    sfx(TS, 'chime')
+    sfx(TS + 200, 'correct')
+    T7 = TS + 500
+  }
 
   // 7. 名字、按鈕
-  at(T6 + 480, () => {
+  at(T7, () => {
     if (show.value) show.value.stage = 'done'
     busy.value = false
   })
@@ -283,50 +415,146 @@ async function again() {
       <button class="info rise" style="--i: 2" :aria-label="T.rules" @click="rulesOpen = true">{{ T.rules }}</button>
     </template>
     <div class="wrap">
-      <!-- 扭蛋機：點了就抽 -->
+      <!-- 扭蛋機：點了就抽；下面選抽哪一類 -->
       <div class="stage rise" style="--i: 1">
         <button class="mbtn" :class="{ gone: show }" :disabled="pulls < 1 || busy" :aria-label="T.turn" @click="doPull">
-          <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" /></span>
+          <span ref="pageMachine" class="mm"><GachaMachine :pips="pips" :ready="pulls > 0" :cost="cost" :cap-color="modeCat ? CAT_COLOR[modeCat] : undefined" /></span>
         </button>
-        <p class="t-label hint" :class="{ go: pulls > 0 }">{{ pulls > 0 ? T.turn : T.need(GACHA_COST - pips) }}</p>
+        <p class="t-label hint" :class="{ go: pulls > 0 }">{{ !left ? T.allDone : pulls > 0 ? T.turn : T.need(cost - pips) }}</p>
+        <div class="modes">
+          <span class="t-label ml">{{ T.mode }}</span>
+          <Tabs :choices="modeChoices" :value="mode" even @change="(v) => (mode = v as GachaCat | 'any')" />
+        </div>
       </div>
 
-      <!-- 自己的頭像（道具丟過來試試） -->
+      <!-- 中間：自己的頭像（道具丟過來試試、試穿零件）；牌背分頁換成牌背 -->
       <div class="me rise" style="--i: 2">
-        <span ref="meAv" class="av"><Avatar :look="myLook()" :mood="react ?? 'idle'" /></span>
-        <span v-if="profile.name" class="t-black nm">{{ profile.name }}</span>
+        <Transition name="nm" mode="out-in">
+          <div v-if="tab === 'back'" key="back" class="bigback">
+            <svg viewBox="-2 -2 78 108" class="obj"><CardArt back :back-id="shownBack.id" :back-tier="shownBack.tier" :key="shownBack.id + shownBack.tier" /></svg>
+            <span class="t-black nm">{{ T.backNames[shownBack.id] }}</span>
+          </div>
+          <div v-else key="av" class="avbox">
+            <span ref="meAv" class="av"><Avatar :look="centerLook" :mood="react ?? 'idle'" /></span>
+            <span v-if="profile.name" class="t-black nm">{{ profile.name }}</span>
+          </div>
+        </Transition>
       </div>
 
-      <!-- 快捷 4 格＋道具 -->
+      <!-- 右邊：三個分頁 -->
       <section class="side rise" style="--i: 3">
-        <p class="t-label sh">{{ T.slotsHint }}</p>
-        <div class="qslots">
-          <button v-for="i in TOSS_SLOTS" :key="i" class="qs" :class="{ on: slotSel === i - 1 }" :aria-label="tossSave.slots[i - 1] ? S.toss.items[tossSave.slots[i - 1]!] : String(i)" @click="pickSlot(i - 1)">
-            <span class="t-slab qn">{{ i }}</span>
-            <Transition name="swap" mode="out-in">
-              <span :key="tossSave.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="tossSave.slots[i - 1]" :id="tossSave.slots[i - 1]!" /></span>
+        <div class="bar-top">
+          <Tabs :choices="tabs" :value="tab" @change="switchTab" />
+          <p class="t-label cnt">
+            {{ T.collection }}
+            <b class="t-black">{{ tab === 'toss' ? T.count(ownedCount, TOSS_ITEMS.length) : tab === 'avatar' ? T.count(partOwned, partTotal) : T.count(backOwned, CARD_BACKS.length) }}</b>
+          </p>
+        </div>
+
+        <!-- 互動 -->
+        <template v-if="tab === 'toss'">
+          <div class="qhead">
+            <p class="t-label sh">{{ T.slotsHint }}</p>
+            <div class="qslots">
+              <button v-for="i in TOSS_SLOTS" :key="i" class="qs" :class="{ on: slotSel === i - 1 }" :aria-label="tossSave.slots[i - 1] ? S.toss.items[tossSave.slots[i - 1]!] : String(i)" @click="pickSlot(i - 1)">
+                <span class="t-slab qn">{{ i }}</span>
+                <Transition name="swap" mode="out-in">
+                  <span :key="tossSave.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="tossSave.slots[i - 1]" :id="tossSave.slots[i - 1]!" /></span>
+                </Transition>
+              </button>
+            </div>
+            <div class="pline">
+              <Transition name="nm" mode="out-in">
+                <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">
+                  {{ picked ? (hasToss(picked) ? S.toss.items[picked] : `${S.toss.items[picked]}・${T.locked}`) : T.pick }}
+                </p>
+              </Transition>
+              <div v-if="picked" class="tiers" :aria-label="T.pickTier">
+                <button v-for="(n, i) in T.tiers" :key="i" class="tier" :class="{ have: tossTier(picked) > i, [`t${i + 1}`]: true }" @click="previewTier(i + 1, $event)">{{ n }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="scroll-y list">
+            <div v-for="k in KINDS" :key="k" class="grp">
+              <p class="t-label gk">{{ T.kind[k] }}</p>
+              <div class="coll">
+                <button
+                  v-for="t in TOSS_ITEMS.filter((x) => x.kind === k)"
+                  :key="t.id"
+                  class="gi"
+                  :class="{ have: hasToss(t.id), sel: picked === t.id }"
+                  :aria-label="S.toss.items[t.id]"
+                  @click="pickItem(t.id, $event)"
+                >
+                  <TossIcon :id="t.id" />
+                  <span v-if="hasToss(t.id)" class="dots" :class="`t${tossTier(t.id)}`"><i v-for="n in GACHA_MAX_TIER.toss" :key="n" :class="{ on: n <= tossTier(t.id) }" /></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- 頭像 -->
+        <template v-else-if="tab === 'avatar'">
+          <div class="qhead">
+            <Transition name="nm" mode="out-in">
+              <p :key="partLabel" class="t-black pname" :class="{ dim: !pickedPart }">{{ pickedPart ? partLabel : T.avatarHint }}</p>
             </Transition>
-          </button>
-          <p class="t-label cnt">{{ T.collection }} <b class="t-black">{{ T.count(owned, TOSS_ITEMS.length) }}</b></p>
-        </div>
-        <Transition name="nm" mode="out-in">
-          <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">{{ picked ? pickedName : T.pick }}</p>
-        </Transition>
-        <div v-for="k in KINDS" :key="k" class="grp">
-          <p class="t-label gk">{{ T.kind[k] }}</p>
-          <div class="coll">
-          <button
-            v-for="t in TOSS_ITEMS.filter((x) => x.kind === k)"
-            :key="t.id"
-            class="gi"
-            :class="{ have: gacha.owned.includes(t.id), sel: picked === t.id }"
-            :aria-label="S.toss.items[t.id]"
-            @click="pickItem(t.id, $event)"
-          >
-            <TossIcon :id="t.id" />
-          </button>
-        </div>
-        </div>
+          </div>
+          <div class="scroll-y list">
+            <div v-for="p in parts" :key="p.part" class="prow">
+              <span class="t-label gk">{{ P.parts[p.part] }}</span>
+              <div class="opts">
+                <button
+                  v-for="o in p.list"
+                  :key="o.value"
+                  class="opt"
+                  :class="{ on: isOn(p.part, o.value), locked: !hasPart(p.part, o.value), sel: pickedPart?.part === p.part && pickedPart.value === o.value }"
+                  :aria-label="p.names[o.value]"
+                  @click="pickPart(p.part, o.value)"
+                >
+                  <span class="oav"><Avatar :look="withPart(p.part, o.value)" /></span>
+                  <span class="t-label on-name"><Icon v-if="!hasPart(p.part, o.value)" name="lock" class="lk" />{{ p.names[o.value] }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- 牌背 -->
+        <template v-else>
+          <div class="qhead">
+            <div class="pline">
+              <Transition name="nm" mode="out-in">
+                <p :key="(pickedBack ?? '') + shownBack.locked" class="t-black pname" :class="{ dim: !pickedBack }">
+                  {{ pickedBack ? (shownBack.locked ? `${T.backNames[pickedBack]}・${T.locked}` : T.backNames[pickedBack]) : T.backHint }}
+                </p>
+              </Transition>
+              <div v-if="!shownBack.locked && backTier(shownBack.id) >= 2" class="tiers">
+                <button v-for="i in GACHA_MAX_TIER.back" :key="i" class="tier have" :class="{ cur: equippedBack.id === shownBack.id && equippedBack.tier === i, [`t${i}`]: true }" @click="pickBackTier(i)">
+                  {{ T.tiers[i - 1] }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="scroll-y list">
+            <div class="backs">
+              <button
+                v-for="id in CARD_BACKS"
+                :key="id"
+                class="bk"
+                :class="{ have: backTier(id) > 0, on: equippedBack.id === id, sel: pickedBack === id }"
+                :aria-label="T.backNames[id]"
+                @click="pickBack(id)"
+              >
+                <svg viewBox="-2 -2 78 108" class="obj"><CardArt back :back-id="id" :back-tier="Math.max(1, backTier(id))" :shadow="false" /></svg>
+                <span class="t-label bn"><Icon v-if="!backTier(id)" name="lock" class="lk" />{{ T.backNames[id] }}</span>
+                <span v-if="equippedBack.id === id" class="t-label use">{{ T.equipped }}</span>
+                <span v-if="backTier(id) && id !== 'classic'" class="dots" :class="`t${backTier(id)}`"><i v-for="n in GACHA_MAX_TIER.back" :key="n" :class="{ on: n <= backTier(id) }" /></span>
+              </button>
+            </div>
+          </div>
+        </template>
       </section>
     </div>
 
@@ -340,22 +568,36 @@ async function again() {
 
     <!-- 抽：全螢幕動畫 -->
     <Teleport to="body">
-      <div v-if="show" ref="gx" class="gx" :class="{ closing: show.closing, done: show.stage === 'done' }" @click.self="closeShow">
+      <div v-if="show" ref="gx" class="gx" :class="{ closing: show.closing, done: show.stage === 'done', shiny: show.res.shiny }" @click.self="closeShow">
         <div class="bg" />
-        <div class="mach"><GachaMachine :pips="GACHA_COST" coins :cap-color="show.color" /></div>
-        <div class="center">
-          <span class="rays" />
-          <span class="flash" />
-          <i v-for="n in CONFETTI" :key="n" class="cf" :style="{ background: CF_COLORS[n % CF_COLORS.length], width: `${6 + (n % 4) * 2}px`, height: `${4 + (n % 3) * 3}px` }" />
-          <span class="prize obj"><TossIcon :id="show.res.id" /></span>
-          <span class="cap">
-            <span class="h t" :style="{ background: show.color }" />
-            <span class="h b" />
-          </span>
+        <div class="stagebox">
+          <div class="mach"><GachaMachine :pips="show.cost" coins :cost="show.cost" :cap-color="show.color" /></div>
+          <div class="center">
+            <span class="rays" />
+            <span class="flash" />
+            <span v-if="show.res.shiny" class="aura" />
+            <span v-if="show.res.shiny" class="sring" />
+            <i v-for="n in CONFETTI" :key="n" class="cf" :style="{ background: CF_COLORS[n % CF_COLORS.length], width: `${6 + (n % 4) * 2}px`, height: `${4 + (n % 3) * 3}px` }" />
+            <span class="prize obj" :class="`c-${show.res.cat}`">
+              <TossIcon v-if="show.res.cat === 'toss'" :id="show.res.id" />
+              <Avatar v-else-if="show.res.cat === 'avatar'" :look="prizeLook(show.res)" mood="happy" />
+              <svg v-else viewBox="-2 -2 78 108"><CardArt back :back-id="show.res.id" :back-tier="show.res.to" /></svg>
+            </span>
+            <svg v-for="n in GLINTS" :key="'g' + n" class="glint" viewBox="0 0 20 20"><path d="M10 0l2.4 7.6L20 10l-7.6 2.4L10 20l-2.4-7.6L0 10l7.6-2.4z" :fill="n % 2 ? 'var(--color-yellow)' : 'var(--color-card)'" stroke="var(--color-ink)" stroke-width="1" /></svg>
+            <span class="cap">
+              <span class="h t" :style="{ background: show.color }" />
+              <span class="h b" />
+            </span>
+            <span v-if="show.res.shiny" class="stamp t-black">{{ T.shiny }}</span>
+          </div>
         </div>
         <div class="txt">
-          <p class="t-black nm2">{{ S.toss.items[show.res.id] }}</p>
-          <p class="t-label tag" :class="{ fresh: show.res.fresh }">{{ show.res.fresh ? T.fresh : T.dup(show.res.refund) }}</p>
+          <p class="t-label cat">{{ T.tabs[show.res.cat] }}</p>
+          <p class="t-black nm2">{{ prizeName(show.res) }}</p>
+          <p class="t-label tag" :class="{ fresh: show.res.from === 0 }">
+            {{ show.res.from === 0 ? T.freshOf[show.res.cat] + (show.res.to > 1 ? ` ${T.tierOf(show.res.to)}` : '') : T.upTo(T.tierOf(show.res.to)) }}
+          </p>
+          <span v-if="show.res.cat !== 'avatar'" class="dots big" :class="`t${show.res.to}`"><i v-for="n in GACHA_MAX_TIER[show.res.cat]" :key="n" :class="{ on: n <= show.res.to }" /></span>
           <div class="acts">
             <Btn size="sm" @click="closeShow">{{ T.ok }}</Btn>
             <Btn v-if="pulls > 0" size="sm" tone="red" @click="again">{{ T.again }}</Btn>
@@ -421,11 +663,24 @@ async function again() {
 }
 .mm {
   display: block;
-  /* 機器 10 × 14.2 em，照這一欄的高度、寬度放得下 */
-  font-size: min(5.9cqh, 8.6cqw, 1.45rem);
+  /* 機器 10 × 14.2 em，照這一欄的高度、寬度放得下（下面還有選類別那一排） */
+  font-size: min(4.9cqh, 8.6cqw, 1.4rem);
+}
+.modes {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+}
+.ml {
+  color: var(--color-ink-3);
+  font-size: 0.66rem;
 }
 .hint {
-  margin-top: 0.35rem;
+  margin-top: 0.7rem;
   color: var(--color-ink-3);
   white-space: nowrap;
 }
@@ -441,6 +696,18 @@ async function again() {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+}
+.avbox,
+.bigback {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+.bigback svg {
+  display: block;
+  width: min(100%, 7rem);
 }
 .av {
   display: block;
@@ -460,13 +727,223 @@ async function again() {
   white-space: nowrap;
 }
 /* ── 快捷＋道具 ── */
+/* 右邊：上面分頁、快捷 4 格固定（不貼上面的黑線），下面的清單自己捲 */
 .side {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.45rem;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+}
+.bar-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.85rem;
+}
+.qhead {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.list {
+  min-height: 0;
+  flex: 1;
+  padding: 0.15rem 0.4rem 0.6rem 0.1rem;
+}
+.pline {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 1.9rem;
+}
+.tiers {
+  display: flex;
+  gap: 0.3rem;
+}
+.tier {
+  padding: 0.12rem 0.5rem;
+  border: 0.1rem solid var(--color-ink-3);
+  border-radius: 1rem;
+  color: var(--color-ink-3);
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition:
+    transform 120ms ease,
+    background-color 160ms ease;
+}
+.tier:active {
+  transform: scale(0.92);
+}
+.tier.have {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+.tier.have.t2 {
+  background: color-mix(in srgb, var(--color-yellow) 55%, var(--color-card));
+}
+.tier.have.t3 {
+  background: linear-gradient(90deg, #ffb3b3, #ffe28a, #a8e6b0, #a9c8ff, #e0b3ff);
+  color: var(--color-ink);
+}
+.tier.cur {
+  outline: 0.14rem solid var(--color-red);
+  outline-offset: 0.08rem;
+}
+/* 等級小點：右下角 */
+.dots {
+  position: absolute;
+  right: 0.05rem;
+  bottom: 0.02rem;
+  display: flex;
+  gap: 0.08rem;
+  pointer-events: none;
+}
+.dots i {
+  width: 0.32rem;
+  height: 0.32rem;
+  border: 0.06rem solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-card);
+}
+.dots i.on {
+  background: var(--color-ink-3);
+}
+.dots.t2 i.on {
+  background: var(--color-yellow);
+}
+.dots.t3 i.on {
+  background: var(--color-red);
+}
+.dots.big {
+  position: static;
+  gap: 0.25rem;
+}
+.dots.big i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-width: 0.1rem;
+}
+/* 頭像零件 */
+.prow + .prow {
+  margin-top: 0.5rem;
+}
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.opt {
+  display: flex;
+  width: 3.6rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  padding: 0.2rem 0.1rem;
+  border: 0.1rem solid transparent;
+  border-radius: 0.35rem;
+  transition: transform 140ms ease;
+}
+.opt:active {
+  transform: scale(0.92);
+}
+.opt.on {
+  border-color: var(--color-ink);
+  background: var(--color-card);
+}
+.opt.sel {
+  border-color: var(--color-red);
+}
+.oav {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.oav :deep(svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.opt.locked .oav {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+.on-name {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-ink-2);
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+.opt.locked .on-name {
+  color: var(--color-ink-3);
+}
+.lk {
+  width: 0.7rem;
+  height: 0.7rem;
+  flex: none;
+}
+/* 牌背 */
+.backs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr));
+  gap: 0.5rem 0.4rem;
+}
+.bk {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.25rem;
+  border: 0.1rem solid transparent;
+  border-radius: 0.35rem;
+  transition: transform 140ms ease;
+}
+.bk:active {
+  transform: scale(0.94);
+}
+.bk svg {
+  display: block;
+  width: 100%;
+  max-width: 3.6rem;
+}
+.bk:not(.have) svg {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+.bk.sel {
+  border-color: var(--color-red);
+}
+.bk.on {
+  background: var(--color-card);
+}
+.bn {
+  display: flex;
+  align-items: center;
+  color: var(--color-ink-2);
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+.use {
+  position: absolute;
+  left: 0.1rem;
+  top: 0.1rem;
+  padding: 0 0.3rem;
+  background: var(--color-red);
+  color: var(--on-accent);
+  font-size: 0.55rem;
+}
+.bk .dots {
+  right: 0.3rem;
+  bottom: 1.25rem;
 }
 .sh {
   color: var(--color-ink-3);
@@ -516,6 +993,7 @@ async function again() {
 }
 .cnt {
   margin-left: auto;
+  white-space: nowrap;
   color: var(--color-ink-3);
 }
 .cnt b {
@@ -625,6 +1103,10 @@ async function again() {
   opacity: 0;
   will-change: opacity;
 }
+.stagebox {
+  position: absolute;
+  inset: 0;
+}
 .mach {
   position: absolute;
   inset: 0;
@@ -683,6 +1165,59 @@ async function again() {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* 牌背是直的，照牌的比例 */
+.prize.c-back {
+  width: 4.9rem;
+}
+.aura,
+.sring {
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.aura {
+  background: conic-gradient(#ff8a8a, #ffd36b, #8fe0a0, #8fb8ff, #d79bff, #ff8a8a);
+  filter: blur(6px);
+}
+.sring {
+  border: 0.35rem solid transparent;
+  background:
+    linear-gradient(var(--color-paper), var(--color-paper)) padding-box,
+    conic-gradient(#ff8a8a, #ffd36b, #8fe0a0, #8fb8ff, #d79bff, #ff8a8a) border-box;
+  mask: radial-gradient(circle, transparent 60%, #000 61%);
+}
+.center > .glint {
+  inset: auto;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.stamp {
+  inset: -0.4rem -2.4rem auto auto;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border: 0.18rem solid var(--color-ink);
+  background: linear-gradient(90deg, #ffb3b3, #ffe28a, #a8e6b0, #a9c8ff, #e0b3ff);
+  box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
+  color: var(--color-ink);
+  font-size: 1.1rem;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.done .stamp {
+  opacity: 1;
+  transform: rotate(-8deg);
+}
+.cat {
+  color: var(--color-ink-3);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
 }
 .cap {
   width: 7.5rem;

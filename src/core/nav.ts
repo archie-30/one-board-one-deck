@@ -8,8 +8,8 @@ import type { GameCategory } from '@/games/types'
 export type Route =
   | { name: 'title' }
   | { name: 'names' }
-  | { name: 'gacha' }
-  | { name: 'profile'; tab?: 'titles' | 'avatar' | 'record' }
+  | { name: 'gacha'; tab?: 'toss' | 'avatar' | 'back' }
+  | { name: 'profile'; tab?: 'titles' | 'record' }
   | { name: 'room' }
   | { name: 'category'; category: GameCategory }
   | { name: 'rules' | 'settings' | 'tutorial' | 'play'; gameId: string }
@@ -52,7 +52,7 @@ export function setBackGuard(fn: (() => boolean) | null) {
   backGuard = fn
 }
 /** 打開個人資料（經驗卡上點剛解鎖的東西，v1.1.2 使用者要的）：在對局裡就先照一般的離開過場離開對局（PlayScreen 聽 obod:profile），其他畫面直接換頁 */
-export function openProfile(tab: 'titles' | 'avatar') {
+export function openProfile(tab: 'titles') {
   const r = route.value
   if (r.name === 'profile') return
   if (r.name === 'play') {

@@ -4,8 +4,10 @@
 //   - 「聽牌」的空格（自己再下一顆就連成四）：落在對自己有利的高度（紅方從下數第 1、3、5 列，藍方第 2、4、6 列）+9，其他 +4。
 //     四子棋下到最後輪到誰下在哪一列是固定的，所以聽牌在哪一列很重要。
 //   難度：
-//   - 低：算兩步、三成從前 3 名亂挑，偶爾（一成）沒看到對方下一步就連成四。
-//   - 中：算四步、一成從前 2 名挑。
+//   v1.1.12 使用者嫌難度差太少（低跟高一樣難）：低、中整個往下調。
+//   - 低：只看一步、一半的步從前 5 名亂挑，常常沒看到對方下一步就連成四（四成）、偶爾自己能連成四也沒發現（兩成）。
+//   - 中：算兩步、四分之一的步從前 3 名挑，偶爾漏擋（15%）。
+//   實測 40 局（「會贏就贏、會擋就擋、其他亂下」的新手當基準）：低對新手 27 勝 13 負（以前 40 勝 0 負）、中對低 34 勝 4 負、高對中 14 勝 3 負。
 //   - 高：算七步、不失誤。
 //   - 挑戰：一層一層往深算（記住算過的局面），10 萬個局面內算多深就多深，常常算到底。
 import { nextRandom, type RngState } from '../common/rng'
@@ -46,14 +48,16 @@ export interface Style {
   pool: number
   /** 漏看對方一步連成四的機率 */
   blind: number
+  /** 漏看自己一步連成四的機率 */
+  miss: number
   /** 挑戰：一層一層往深算的局面上限（0＝固定深度） */
   budget: number
 }
 export const CONNECT4_STYLE: Record<Level, Style> = {
-  low: { depth: 2, whim: 0.3, pool: 3, blind: 0.1, budget: 0 },
-  mid: { depth: 4, whim: 0.1, pool: 2, blind: 0, budget: 0 },
-  high: { depth: 7, whim: 0, pool: 1, blind: 0, budget: 0 },
-  master: { depth: 0, whim: 0, pool: 1, blind: 0, budget: 100000 },
+  low: { depth: 1, whim: 0.5, pool: 5, blind: 0.4, miss: 0.2, budget: 0 },
+  mid: { depth: 2, whim: 0.25, pool: 3, blind: 0.15, miss: 0.05, budget: 0 },
+  high: { depth: 7, whim: 0, pool: 1, blind: 0, miss: 0, budget: 0 },
+  master: { depth: 0, whim: 0, pool: 1, blind: 0, miss: 0, budget: 100000 },
 }
 
 /** 搜尋用的可變棋盤 */
@@ -357,11 +361,11 @@ export function chooseConnect4Action(s: Connect4State, level: Level, rng: RngSta
   const open = ORDER.filter((c) => bd.top[c] >= 0)
   if (!open.length) return [{ type: 'timeout' }, rng]
   // 開局：先手下中間；後手第一手在中間三行裡挑（每局不一樣）
-  if (bd.count === 0 && level !== 'low') return [{ type: 'drop', col: 3 }, rng]
-  if (bd.count === 1 && level !== 'low') return [{ type: 'drop', col: [2, 3, 4][Math.floor(rand() * 3)] }, rng]
+  if (bd.count === 0 && (level === 'high' || level === 'master')) return [{ type: 'drop', col: 3 }, rng]
+  if (bd.count === 1 && (level === 'high' || level === 'master')) return [{ type: 'drop', col: [2, 3, 4][Math.floor(rand() * 3)] }, rng]
   // 一步就贏
   const win = open.find((c) => bd.wins(c, p))
-  if (win !== undefined) return [{ type: 'drop', col: win }, rng]
+  if (win !== undefined && (st.miss === 0 || rand() >= st.miss)) return [{ type: 'drop', col: win }, rng]
   // 擋對方一步連成四（低偶爾漏看）
   const block = open.find((c) => bd.wins(c, 1 - p))
   if (block !== undefined && rand() >= st.blind) return [{ type: 'drop', col: block }, rng]

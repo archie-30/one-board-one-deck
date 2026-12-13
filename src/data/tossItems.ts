@@ -17,7 +17,7 @@ export interface TossItem {
 }
 
 export const TOSS_ITEMS: TossItem[] = [
-  // 水果 15 個、友善 15 個（v0.59.4 使用者要的）
+  // 水果 15 個、友善 15 個（v0.59.4 使用者要的）；v1.1.11 會散開的再加 5 個（排在最後）
   { id: 'tomato', kind: 'fruit', free: true, fx: 'splat', mood: 'shock' },
   { id: 'heart', kind: 'friendly', free: true, fx: 'hearts', mood: 'happy' },
   { id: 'star', kind: 'friendly', free: true, fx: 'stars', mood: 'happy' },
@@ -48,6 +48,11 @@ export const TOSS_ITEMS: TossItem[] = [
   { id: 'pie', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'gem', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
   { id: 'goldtomato', kind: 'fruit', fx: 'golden', mood: 'shock' },
+  { id: 'kiwi', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'blueberry', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'dragonfruit', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'jelly', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'pudding', kind: 'fruit', fx: 'splat', mood: 'shock' },
 ]
 
 export type TossId = string
@@ -68,12 +73,3 @@ export const TOSS_HOLD_MS = 300
 export const TOSS_SLOP_PX = 8
 
 export const tossItem = (id: string) => TOSS_ITEMS.find((t) => t.id === id)
-
-/** 轉蛋：抽一次要幾點、抽到重複的返還幾點、已經有的道具機率乘多少（v1.1.0 使用者要的） */
-export const GACHA_COST = 5
-export const GACHA_REFUND = 2
-/** 每被抽到一次，下次抽中的機率再乘 2/3；被抽到 5 次之後不會再出現（v1.1.6 使用者要的） */
-export const GACHA_DECAY = 2 / 3
-export const GACHA_MAX_PULLS = 5
-/** 扭蛋殼的顏色（上半殼） */
-export const GACHA_CAP_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']

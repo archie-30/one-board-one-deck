@@ -46,10 +46,14 @@ interface Profile {
   fresh: string[]
   /** 經驗換算版本：0＝每級 200 的舊存檔，2＝已換算成每級 300 */
   xpv: number
+  /** 抽到（或改版前照等級解鎖）的頭像零件：`形狀:triangle` 這樣記；一開始就有的不記（v1.1.12） */
+  parts: string[]
+  /** 頭像零件改成轉蛋的換算做過了沒（1＝做過） */
+  pv: number
 }
 
 const FREE = TITLES.filter((t) => t.rule.kind === 'free').map((t) => t.id)
-const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0, fresh: [], xpv: 3 }
+const DEFAULT: Profile = { name: '', xp: 0, equipped: [FREE[0]], look: { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' }, titles: FREE.slice(), games: {}, played: 0, lost: 0, fresh: [], xpv: 3, parts: [], pv: 1 }
 const KNOWN = new Set(TITLES.map((t) => t.id))
 
 export const profile = reactive(loadSave<Profile>('profile', structuredClone(DEFAULT)))
@@ -65,6 +69,17 @@ const savedXpv = (() => {
   }
 })()
 watch(profile, (v) => writeSave('profile', v), { deep: true })
+/** 存檔原文有沒有 pv（頭像零件換算做過了沒）：沒有存檔＝新玩家，不用換算 */
+const savedPv = (() => {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('obod.profile.v1') ?? localStorage.getItem('obod.profile.v1.bak')
+    if (!raw) return 1
+    const m = /"pv"\s*:\s*(\d+)/.exec(raw)
+    return m ? Number(m[1]) : 0
+  } catch {
+    return 1
+  }
+})()
 
 /** 從這一級升到下一級要多少經驗（分段，見 XP_TIERS） */
 export const xpNeed = (level: number) => XP_TIERS.find((t) => level < t.below)!.per
@@ -103,16 +118,37 @@ export function levelProgress(xp: number) {
   return { into: xp - levelStart(lv), need: xpNeed(lv) }
 }
 
-/** 某個長相（零件沒解鎖的話退回預設，避免舊存檔或格式化後用到還沒解鎖的） */
+// ── 頭像零件（v1.1.12 起用轉蛋抽；一開始就有的 level 1 不用抽） ──
+const PART_LISTS: Record<Part, { value: string; level: number }[]> = { shape: AVATAR_SHAPES, tone: AVATAR_TONES, fill: AVATAR_FILLS, acc: AVATAR_ACCS }
+export const partKey = (part: Part, value: string) => `${part}:${value}`
+/** 一開始就有的零件 */
+export const freePart = (part: Part, value: string) => PART_LISTS[part].some((p) => p.value === value && p.level === 1)
+/** 這個零件有了沒 */
+export const hasPart = (part: Part, value: string) => freePart(part, value) || profile.parts.includes(partKey(part, value))
+/** 轉蛋抽得到的零件（還沒有的） */
+export function partPool(): string[] {
+  const out: string[] = []
+  for (const part of Object.keys(PART_LISTS) as Part[]) for (const p of PART_LISTS[part]) if (p.level !== 1 && !hasPart(part, p.value)) out.push(partKey(part, p.value))
+  return out
+}
+/** 抽到一個零件 */
+export function ownPart(key: string) {
+  if (!profile.parts.includes(key)) profile.parts.push(key)
+}
+
+/** 某個長相（零件還沒有的話退回預設，避免舊存檔或格式化後用到還沒有的） */
 export function safeLook(look: Look): Look {
-  const lv = levelOf(profile.xp)
-  const ok = <T>(list: { value: T; level: number }[], v: T, d: T) => (list.some((p) => p.value === v && p.level <= lv) ? v : d)
+  const ok = <T extends string>(part: Part, v: T, d: T): T => (hasPart(part, v) ? v : d)
   return {
-    shape: ok(AVATAR_SHAPES, look.shape, 'circle'),
-    tone: ok(AVATAR_TONES, look.tone, 'ink'),
-    fill: ok(AVATAR_FILLS, look.fill, 'solid'),
-    acc: ok(AVATAR_ACCS, look.acc ?? 'none', 'none'),
+    shape: ok('shape', look.shape, 'circle'),
+    tone: ok('tone', look.tone, 'ink'),
+    fill: ok('fill', look.fill, 'solid'),
+    acc: ok('acc', look.acc ?? 'none', 'none'),
   }
+}
+/** 換頭像（轉蛋頁點零件，馬上生效） */
+export function setLook(look: Look) {
+  profile.look = safeLook(look)
 }
 /** 玩家現在的頭像 */
 export const myLook = (): Look => safeLook(profile.look)
@@ -123,11 +159,11 @@ export function tidyName(raw: string): string {
   return name && !isBlocked(name) ? name : ''
 }
 
-/** 個人頁按「儲存」：名字、裝備的稱號、頭像一起存 */
-export function saveProfile(draft: { name: string; equipped: string[]; look: Look }) {
+/** 個人頁按「儲存」：名字、裝備的稱號（頭像改在轉蛋頁換，v1.1.12） */
+export function saveProfile(draft: { name: string; equipped: string[]; look?: Look }) {
   profile.name = tidyName(draft.name)
   profile.equipped = draft.equipped.filter((id) => profile.titles.includes(id)).slice(0, TITLE_SLOTS)
-  profile.look = safeLook(draft.look)
+  if (draft.look) profile.look = safeLook(draft.look)
 }
 
 /** 這個稱號解鎖了沒（照目前的戰績算） */
@@ -187,7 +223,17 @@ export type Unlock = { kind: 'level'; level: number } | { kind: 'title'; id: str
 /** 一局結束後要告訴玩家的事：拿到幾點經驗、解鎖了什麼 */
 export const unlockQueue = reactive<{ gained: number; items: Unlock[] }[]>([])
 /** 最近一局拿到的經驗（App 層的經驗卡用）：from＝拿之前的總經驗、items＝這次解鎖的東西 */
-export const lastGain = reactive<{ xp: number; daily: number; key: number; from: number; items: Unlock[] }>({ xp: 0, daily: 0, key: 0, from: 0, items: [] })
+/** pts：這局拿到的轉蛋點數（含每日任務 ptsDaily、連輸鼓勵 ptsCheer），recordResult 在 gainXp 之前填好 */
+export const lastGain = reactive<{ xp: number; daily: number; key: number; from: number; items: Unlock[]; pts: number; ptsDaily: number; ptsCheer: number }>({
+  xp: 0,
+  daily: 0,
+  key: 0,
+  from: 0,
+  items: [],
+  pts: 0,
+  ptsDaily: 0,
+  ptsCheer: 0,
+})
 
 /**
  * 一局結束：給經驗、更新累計、檢查解鎖。
@@ -216,8 +262,7 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
   const after = levelOf(profile.xp)
   if (after > before) {
     items.push({ kind: 'level', level: after })
-    for (const [part, list] of [['shape', AVATAR_SHAPES], ['tone', AVATAR_TONES], ['fill', AVATAR_FILLS], ['acc', AVATAR_ACCS]] as const)
-      for (const a of list as { value: string; level: number }[]) if (a.level > before && a.level <= after) items.push({ kind: 'avatar', part, value: a.value })
+    // 頭像零件改成轉蛋抽（v1.1.12），升級不再送
   }
   for (const t of TITLES)
     if (!profile.titles.includes(t.id) && earned(t.rule)) {
@@ -266,5 +311,17 @@ function migrate() {
   for (const t of TITLES) if (!profile.titles.includes(t.id) && earned(t.rule)) profile.titles.push(t.id)
   profile.equipped = profile.equipped.filter((id) => profile.titles.includes(id)).slice(0, TITLE_SLOTS)
   profile.look.acc ??= 'none'
+  // 頭像零件改成轉蛋抽（v1.1.12）：改版前已經照等級解鎖的照樣保留（使用者選的）
+  if (savedPv < 1) {
+    const lv = levelOf(profile.xp)
+    for (const part of Object.keys(PART_LISTS) as Part[])
+      for (const p of PART_LISTS[part]) if (p.level > 1 && p.level <= lv) ownPart(partKey(part, p.value))
+  }
+  profile.pv = 1
+  profile.parts = profile.parts.filter((k) => {
+    const [part, value] = k.split(':') as [Part, string]
+    return PART_LISTS[part]?.some((p) => p.value === value && p.level !== 1)
+  })
+  profile.look = safeLook(profile.look)
 }
 migrate()
