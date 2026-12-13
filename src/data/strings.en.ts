@@ -376,7 +376,7 @@ export const en: Strings = {
     allDone: 'Everything here is maxed',
     equipped: 'In use',
     avatarHint: 'Tap a part to wear it (then Save); locked ones are just a peek',
-    backHint: 'Tap a card back to use it (then Save); shiny ones let you pick a level',
+    backHint: 'Tap a card back to use it (then Save); tap Normal / Shiny in the middle to preview each level',
     backNames: {
       classic: 'Classic',
       ink: 'Ink',
