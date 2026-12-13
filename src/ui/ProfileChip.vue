@@ -72,6 +72,7 @@ function open() {
 .lv {
   font-size: 0.85rem;
   line-height: 1;
+  white-space: nowrap;
 }
 .lv.max {
   color: var(--color-red);
