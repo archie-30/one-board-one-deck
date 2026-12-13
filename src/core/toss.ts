@@ -3,7 +3,7 @@
 import { reactive, watch } from 'vue'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { fillSlots } from './tossLogic'
-import { ownedToss } from './gacha'
+import { ownedToss, tossTier } from './gacha'
 import { levelOf, myLook, profile } from './profile'
 import type { Opponent } from './opponents'
 import type { Look } from '@/ui/art/look'
@@ -49,11 +49,14 @@ export interface TossFlight {
   to: DOMRect
   /** 命中那一刻（換表情、留污漬） */
   onHit?: () => void
+  /** 等級：1 普通（只丟過去）、2 閃亮（命中散開）、3 炫彩（再加飛行軌跡）（v1.1.12） */
+  tier: number
 }
 export const flights = reactive<TossFlight[]>([])
 let seq = 0
-export function launchToss(item: string, from: DOMRect, to: DOMRect, onHit?: () => void) {
-  flights.push({ key: ++seq, item, from, to, onHit })
+/** 丟一顆；tier 沒給就照自己這個道具的等級（還沒有的當普通） */
+export function launchToss(item: string, from: DOMRect, to: DOMRect, onHit?: () => void, tier = Math.max(1, tossTier(item))) {
+  flights.push({ key: ++seq, item, from, to, onHit, tier: Math.max(1, Math.min(3, tier)) })
   // 連點時太多顆同時在飛：收掉最舊的
   if (flights.length > TOSS_MAX_FLIGHTS) flights.splice(0, flights.length - TOSS_MAX_FLIGHTS)
 }
@@ -75,8 +78,8 @@ export function registerNetAvatar(net: number, v: NetAvatar | null) {
   else if (netAvatars.get(net)) netAvatars.delete(net)
 }
 /** 送出去的方法（onlineWs.ts 接上；沒連線就是空的） */
-let sender: ((to: number, item: string) => void) | null = null
-export function setTossSender(fn: ((to: number, item: string) => void) | null) {
+let sender: ((to: number, item: string, lv: number) => void) | null = null
+export function setTossSender(fn: ((to: number, item: string, lv: number) => void) | null) {
   sender = fn
 }
 /** 連點時最多每 0.45 秒送一顆給別人看（自己畫面照常一直丟；伺服器另外也限速） */
@@ -86,15 +89,15 @@ export function sendToss(to: number, item: string) {
   const now = performance.now()
   if (!sender || now - lastSend < SEND_GAP) return
   lastSend = now
-  sender(to, item)
+  sender(to, item, Math.max(1, tossTier(item)))
 }
-/** 伺服器轉來：from 號座位丟 item 給 to 號座位 */
-export function receiveToss(from: number, to: number, item: string) {
+/** 伺服器轉來：from 號座位丟 item 給 to 號座位（lv＝對方那個道具的等級；舊版伺服器、舊版對方沒送就當閃亮） */
+export function receiveToss(from: number, to: number, item: string, lv = 2) {
   if (!tossAllowed() || !tossItem(item)) return
   const a = netAvatars.get(from)
   const b = netAvatars.get(to)
   if (!a || !b || !a.el.isConnected || !b.el.isConnected) return
-  launchToss(item, a.el.getBoundingClientRect(), b.el.getBoundingClientRect(), () => b.hit(item))
+  launchToss(item, a.el.getBoundingClientRect(), b.el.getBoundingClientRect(), () => b.hit(item), lv)
 }
 
 // ── 頭像登記：誰的頭像在哪（丟的時候從丟的人的頭像飛到被丟的人的頭像） ──

@@ -65,8 +65,8 @@ const saveCreds = (c: Creds | null) => {
 let creds: Creds | null = null
 let ws: WebSocket | null = null
 // 丟道具送給伺服器（連著才送）
-setTossSender((to, item) => {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'toss', to, item }))
+setTossSender((to, item, lv) => {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'toss', to, item, lv }))
 })
 let ping = 0
 let retryAt = 0
@@ -145,8 +145,9 @@ function connect(): Promise<Room | JoinError> {
       else if (m.t === 'mact' && typeof m.n === 'number' && typeof m.seq === 'number') receiveAct(m.n, { seq: m.seq, ev: m.ev, end: m.end })
       else if (m.t === 'start' && m.gameId) receiveStart(m.gameId)
       else if (m.t === 'toss') {
-        const t = m as { from?: unknown; to?: unknown; item?: unknown }
-        if (typeof t.from === 'number' && typeof t.to === 'number' && typeof t.item === 'string') receiveToss(t.from, t.to, t.item)
+        const t = m as { from?: unknown; to?: unknown; item?: unknown; lv?: unknown }
+        const lv = typeof t.lv === 'number' && t.lv >= 1 && t.lv <= 3 ? Math.round(t.lv) : undefined
+        if (typeof t.from === 'number' && typeof t.to === 'number' && typeof t.item === 'string') receiveToss(t.from, t.to, t.item, lv)
       }
       else if (m.t === 'closed') {
         // 房主解散、自己離開：不用重連

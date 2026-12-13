@@ -1,18 +1,17 @@
 <script setup lang="ts">
 // 個人資料頁（獨立一頁，不是彈窗）：左邊是頭像、名字、裝備的稱號、等級與經驗，最下面一格說明（點了稱號或頭像零件就換成它怎麼解鎖）；
-// 右邊分頁看稱號、換頭像、排丟道具的 4 格快捷、看戰績。改的東西先放在草稿，按左下「儲存」才生效；
+// 右邊分頁看稱號、看戰績（換頭像 v1.1.12 搬到轉蛋頁，點大頭像下面的「換頭像」過去）。改的東西先放在草稿，按左下「儲存」才生效；
 // 沒儲存就返回，會問「儲存／再看看／不儲存並返回」。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { playSound } from '@/core/audio'
-import { back, route, setBackGuard } from '@/core/nav'
-import { hasTitle, isFresh, seeTitle, levelOf, titleProgress, levelProgress, profile, safeLook, saveProfile, tidyName, type Part } from '@/core/profile'
+import { back, go, route, setBackGuard } from '@/core/nav'
+import { hasTitle, isFresh, myLook, seeTitle, levelOf, titleProgress, levelProgress, profile, saveProfile, tidyName } from '@/core/profile'
 import { NAME_MAX_WIDTH } from '@/data/namePool'
-import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES, LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
+import { LEVEL_CAP_SHOWN, TITLE_SLOTS, TITLES } from '@/data/profile'
 import { S } from '@/data/strings'
 import { GAMES } from '@/games/registry'
 import Avatar from '@/ui/art/Avatar.vue'
 import Icon from '@/ui/art/Icon.vue'
-import type { Look } from '@/ui/art/look'
 import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import Page from '@/ui/Page.vue'
@@ -23,12 +22,11 @@ const lv = computed(() => levelOf(profile.xp))
 const prog = computed(() => levelProgress(profile.xp))
 
 // ── 草稿：按「儲存」才寫回 ──
-const draft = reactive({ name: profile.name, equipped: profile.equipped.slice(), look: safeLook(profile.look) })
+const draft = reactive({ name: profile.name, equipped: profile.equipped.slice() })
 const dirty = computed(
   () =>
     tidyName(draft.name) !== profile.name ||
-    draft.equipped.join() !== profile.equipped.join() ||
-    JSON.stringify(draft.look) !== JSON.stringify(safeLook(profile.look)),
+    draft.equipped.join() !== profile.equipped.join(),
 )
 /** 寫回 */
 function commit() {
@@ -70,8 +68,8 @@ function leaveDiscard() {
 }
 
 // ── 分頁 ──
-const tab = ref<'titles' | 'avatar' | 'record'>((route.value.name === 'profile' && route.value.tab) || 'titles')
-const tabs = (['titles', 'avatar', 'record'] as const).map((value) => ({ value, label: T.tabs[value] }))
+const tab = ref<'titles' | 'record'>((route.value.name === 'profile' && route.value.tab) || 'titles')
+const tabs = (['titles', 'record'] as const).map((value) => ({ value, label: T.tabs[value] }))
 function switchTab(v: string) {
   tab.value = v as typeof tab.value
   info.value = null
@@ -96,19 +94,11 @@ function pickTitle(id: string) {
   }
 }
 
-const parts: { part: Part; list: { value: string; level: number }[]; names: Record<string, string> }[] = [
-  { part: 'shape', list: AVATAR_SHAPES, names: T.shapes },
-  { part: 'tone', list: AVATAR_TONES, names: T.tones },
-  { part: 'fill', list: AVATAR_FILLS, names: T.fills },
-  { part: 'acc', list: AVATAR_ACCS, names: T.accs },
-]
-/** 換掉一個零件後的長相（預覽用） */
-const withPart = (part: Part, value: string): Look => ({ ...draft.look, [part]: value })
-function pickPart(part: Part, value: string, level: number, name: string) {
+/** 換頭像（在轉蛋頁）：名字、稱號有改就先存起來再過去 */
+function toAvatar() {
   playSound('tap')
-  const got = level <= lv.value
-  info.value = { key: `p${part}${value}`, name: T.partName(T.parts[part], name), how: level > 1 ? T.partHow(level) : T.startHave, got }
-  if (got) draft.look = withPart(part, value)
+  if (dirty.value) commit()
+  go({ name: 'gacha', tab: 'avatar' })
 }
 
 const totals = computed(() => {
@@ -123,12 +113,13 @@ const totals = computed(() => {
     <div class="wrap">
       <aside class="me rise" style="--i: 1">
         <div class="who">
-          <div class="big">
+          <button class="big" :aria-label="T.toAvatar" @click="toAvatar">
             <Transition name="swap" mode="out-in">
-              <span :key="JSON.stringify(draft.look)" class="bigav"><Avatar :look="draft.look" /></span>
+              <span :key="JSON.stringify(myLook())" class="bigav"><Avatar :look="myLook()" /></span>
             </Transition>
             <span class="t-slab lvb" :class="{ max: lv >= LEVEL_CAP_SHOWN }">{{ lv }}</span>
-          </div>
+            <span class="t-label edit">{{ T.toAvatar }}</span>
+          </button>
           <div class="id">
             <input
               v-model="draft.name"
@@ -198,25 +189,6 @@ const totals = computed(() => {
                   </button>
                 </li>
               </ul>
-            </div>
-            <!-- 頭像 -->
-            <div v-else-if="tab === 'avatar'" key="avatar" class="parts">
-              <div v-for="p in parts" :key="p.part" class="prow">
-                <span class="t-label pl">{{ T.parts[p.part] }}</span>
-                <div class="opts">
-                  <button
-                    v-for="o in p.list"
-                    :key="o.value"
-                    class="opt"
-                    :class="{ on: draft.look[p.part] === o.value || (p.part === 'acc' && !draft.look.acc && o.value === 'none'), locked: o.level > lv }"
-                    :aria-label="p.names[o.value]"
-                    @click="pickPart(p.part, o.value, o.level, p.names[o.value])"
-                  >
-                    <span class="oav"><Avatar :look="withPart(p.part, o.value)" /></span>
-                    <span class="t-label on-name"><Icon v-if="o.level > lv" name="lock" class="lk" />{{ o.level > lv ? T.partLocked(o.level) : p.names[o.value] }}</span>
-                  </button>
-                </div>
-              </div>
             </div>
             <!-- 戰績 -->
             <div v-else key="record" class="rec">
@@ -289,6 +261,24 @@ const totals = computed(() => {
   width: 4.2rem;
   height: 4.2rem;
   flex: none;
+}
+.big {
+  transition: transform 140ms ease;
+}
+.big:active {
+  transform: translate(0.1rem, 0.1rem);
+}
+/* 點大頭像＝到轉蛋頁換頭像 */
+.edit {
+  position: absolute;
+  left: -0.4rem;
+  top: -0.35rem;
+  z-index: 1;
+  padding: 0 0.3rem;
+  border: 0.1rem solid var(--color-ink);
+  background: var(--color-card);
+  font-size: 0.55rem;
+  white-space: nowrap;
 }
 .bigav {
   display: block;
@@ -604,67 +594,6 @@ const totals = computed(() => {
 }
 .badge-leave-to {
   opacity: 0;
-}
-.parts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-}
-.prow {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-}
-.pl {
-  width: 2.4rem;
-  flex: none;
-  padding-top: 0.9rem;
-}
-.opts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
-}
-.opt {
-  display: flex;
-  width: 3.4rem;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  border: 0.13rem solid transparent;
-  padding: 0.25rem 0.1rem 0.15rem;
-  transition: border-color 160ms ease;
-}
-.opt.on {
-  border-color: var(--color-red);
-  background: var(--color-card);
-}
-.opt.locked .oav {
-  opacity: 0.3;
-  filter: grayscale(1);
-}
-.opt.locked .on-name {
-  color: var(--color-ink-3);
-}
-.oav {
-  display: block;
-  width: 2rem;
-  height: 2rem;
-}
-.oav :deep(svg) {
-  width: 100%;
-  height: 100%;
-}
-.on-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1rem;
-  font-size: 0.54rem;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.opt.sel {
-  background: var(--color-card);
 }
 .sum {
   display: flex;

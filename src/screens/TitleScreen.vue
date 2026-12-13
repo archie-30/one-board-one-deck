@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { gacha } from '@/core/gacha'
-import { GACHA_COST } from '@/data/tossItems'
+import { GACHA_COST } from '@/data/gacha'
 // 主畫面：左邊一欄是遊戲名稱，中間「撲克牌」、右邊「棋盤」兩塊大面板。
 // 滑鼠移上去：圖微微動（預覽）。點一下：從點的位置染上顏色、圖動起來，接著直接進入模式選單。
 // 剛進主畫面時先鎖住所有點擊、按鍵：等加載畫面接手完、標題與面板的進場動畫都跑完才放開（從別頁回來也一樣）。

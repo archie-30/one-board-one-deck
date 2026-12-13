@@ -1,0 +1,30 @@
+// 轉蛋的數值（v1.1.12 使用者要的大改版）：
+//   獎品分三類：互動（丟道具）、頭像（形狀、顏色、花紋、飾品）、牌背。
+//   每一抽 GACHA_COST 點、指定類別 GACHA_PICK_COST 點；還沒抽滿的每一樣東西機率都一樣。
+//   丟道具三級（普通／閃亮／炫彩）、牌背兩級（普通／閃亮）、頭像零件一級；抽到重複就升一級，抽滿就不會再抽到。
+//   抽中之後再有 GACHA_SHINY 的機會直接是「閃亮」：多升一級（本來有普通的就直接變炫彩）。
+
+export type GachaCat = 'toss' | 'avatar' | 'back'
+/** 類別的順序（轉蛋頁的分頁、指定類別的按鈕） */
+export const GACHA_CATS: GachaCat[] = ['toss', 'avatar', 'back']
+
+/** 抽一次幾點；指定類別幾點 */
+export const GACHA_COST = 4
+export const GACHA_PICK_COST = 5
+/** 直接閃亮（多升一級）的機率 */
+export const GACHA_SHINY = 0.1
+/** 各類最高幾級 */
+export const GACHA_MAX_TIER: Record<GachaCat, number> = { toss: 3, back: 2, avatar: 1 }
+
+/** 牌背：classic 一開始就有（原本的鈷藍網點），其他 10 種要抽 */
+export const DEFAULT_BACK = 'classic'
+export const CARD_BACKS = ['classic', 'stripes', 'checker', 'sun', 'waves', 'night', 'grid', 'argyle', 'polka', 'chevron', 'moon'] as const
+export type CardBackId = (typeof CARD_BACKS)[number]
+
+/** 鼓勵點數（v1.1.12 使用者要的）：連輸幾場送幾點（和局不中斷，贏了重新算）；四種接龍、孔明棋不算 */
+export const CHEER_LOSSES = 2
+export const CHEER_POINTS = 1
+export const CHEER_SKIP = ['solitaire', 'spider', 'freecell', 'pyramid', 'pegs']
+
+/** 扭蛋殼的顏色（上半殼） */
+export const GACHA_CAP_COLORS = ['var(--color-red)', 'var(--color-blue)', 'var(--color-yellow)', 'var(--color-green)']

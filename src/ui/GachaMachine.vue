@@ -1,18 +1,19 @@
 <script setup lang="ts">
 // 扭蛋機（轉蛋頁、抽的全螢幕動畫共用）。用一般 HTML 疊出來、大小全用 em（外面設 font-size 決定多大），
 // 每個會動的零件（把手、扭蛋、點數燈、硬幣、掉出來的扭蛋）都是獨立元素，動畫只動 transform、opacity，手機上才順。
-// 機器上 5 格點數燈＝這一抽還差幾點（亮的格數）；抽的時候 5 顆硬幣從燈飛進投幣口。
-import { GACHA_CAP_COLORS as CAP_COLORS, GACHA_COST } from '@/data/tossItems'
+// 機器上的點數燈＝這一抽還差幾點（亮的格數；一般 4 格、指定類別 5 格，v1.1.12）；抽的時候硬幣從燈飛進投幣口。
+import { GACHA_CAP_COLORS as CAP_COLORS, GACHA_COST } from '@/data/gacha'
+import { pipLeft } from './gachaPips'
 
-defineProps<{ pips: number; ready?: boolean; coins?: boolean; capColor?: string }>()
+const props = withDefaults(defineProps<{ pips: number; ready?: boolean; coins?: boolean; capColor?: string; cost?: number }>(), { cost: GACHA_COST })
 
 /** 玻璃罩裡的扭蛋（中心點 em、顏色、角度） */
 const BALLS = [
   [2.6, 6.5, 0, 20], [4.8, 7.1, 1, -30], [7.0, 6.5, 2, 40], [1.9, 4.5, 3, 10], [4.0, 5.0, 2, -60],
   [6.1, 4.8, 0, 70], [7.9, 4.3, 1, -10], [3.0, 2.9, 1, 50], [5.2, 3.0, 3, -40], [7.0, 2.6, 0, 15],
 ].map(([x, y, c, r]) => ({ x, y, c: CAP_COLORS[c], r }))
-/** 點數燈：左上角位置（em） */
-const pipAt = (i: number) => ({ left: `${1.1 + i * 1.27}em`, top: '9.85em' })
+/** 點數燈：左上角位置（em）；格數少的時候置中 */
+const pipAt = (i: number) => ({ left: `${pipLeft(i, props.cost)}em`, top: '9.85em' })
 </script>
 
 <template>
@@ -27,7 +28,7 @@ const pipAt = (i: number) => ({ left: `${1.1 + i * 1.27}em`, top: '9.85em' })
       <!-- 機身 -->
       <div class="neck" />
       <div class="body" />
-      <div v-for="i in GACHA_COST" :key="`p${i}`" class="gm-pip" :style="pipAt(i - 1)">
+      <div v-for="i in props.cost" :key="`p${i}`" class="gm-pip" :style="pipAt(i - 1)">
         <span class="lit" :class="{ on: i <= pips }" />
       </div>
       <div class="gm-slot" />
@@ -37,7 +38,7 @@ const pipAt = (i: number) => ({ left: `${1.1 + i * 1.27}em`, top: '9.85em' })
       </div>
       <div class="gm-mcap" :style="{ '--cap': capColor ?? CAP_COLORS[0] }"><span class="h t" /><span class="h b" /></div>
       <template v-if="coins">
-        <span v-for="i in GACHA_COST" :key="`c${i}`" class="gm-coin" :style="{ left: `${1.1 + (i - 1) * 1.27 + 0.075}em`, top: '9.62em' }" />
+        <span v-for="i in props.cost" :key="`c${i}`" class="gm-coin" :style="{ left: `${pipLeft(i - 1, props.cost) + 0.075}em`, top: '9.62em' }" />
       </template>
     </div>
   </div>

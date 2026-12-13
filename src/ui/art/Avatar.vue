@@ -163,6 +163,47 @@ const shade = computed(() => (light.value ? 'rgb(251 248 241 / .3)' : 'rgb(20 20
         </g>
         <ellipse v-else-if="acc === 'halo'" cx="30" :cy="top - 7" rx="12" ry="3.2" fill="none" stroke="var(--color-yellow)" stroke-width="3" class="halo" />
         <path v-else-if="acc === 'crown'" :d="`M19 ${top + 3}h22l2-13-7 6-6-9-6 9-7-6z`" fill="var(--color-yellow)" stroke="var(--color-ink)" stroke-width="1.8" />
+        <!-- v1.1.12 新加的飾品（轉蛋抽） -->
+        <g v-else-if="acc === 'cap'" stroke="var(--color-ink)" stroke-width="1.8">
+          <path :d="`M15 ${top + 5}a15 12 0 0 1 30 0z`" fill="var(--color-blue)" />
+          <path :d="`M40 ${top + 5}h16q-2 4-8 4h-8z`" fill="var(--color-blue)" />
+          <circle cx="30" :cy="top - 7" r="1.8" fill="var(--color-yellow)" />
+        </g>
+        <g v-else-if="acc === 'beanie'" stroke="var(--color-ink)" stroke-width="1.8">
+          <path :d="`M15 ${top + 4}a15 14 0 0 1 30 0z`" fill="var(--color-red)" />
+          <rect x="14" :y="top + 1" width="32" height="6" rx="2" fill="var(--color-card)" />
+          <circle cx="30" :cy="top - 11" r="3.6" fill="var(--color-card)" />
+        </g>
+        <g v-else-if="acc === 'tophat'" stroke="var(--color-ink)" stroke-width="1.8">
+          <rect x="21" :y="top - 15" width="18" height="17" fill="var(--color-ink)" />
+          <rect x="21" :y="top - 5" width="18" height="3.5" fill="var(--color-red)" stroke-width="1.2" />
+          <path :d="`M14 ${top + 3}h32v2H14z`" fill="var(--color-ink)" />
+        </g>
+        <g v-else-if="acc === 'catears'" stroke="var(--color-ink)" stroke-width="1.8" :fill="fill">
+          <path :d="`M13 ${top + 9}l2-15 11 8z`" />
+          <path :d="`M47 ${top + 9}l-2-15-11 8z`" />
+          <path :d="`M16 ${top + 5}l1-6 4 3z`" fill="var(--color-red)" stroke="none" opacity=".7" />
+          <path :d="`M44 ${top + 5}l-1-6-4 3z`" fill="var(--color-red)" stroke="none" opacity=".7" />
+        </g>
+        <g v-else-if="acc === 'horns'" stroke="var(--color-ink)" stroke-width="1.8" fill="var(--color-red)">
+          <path :d="`M17 ${top + 7}q-5-8 1-15 0 7 6 11z`" />
+          <path :d="`M43 ${top + 7}q5-8-1-15 0 7-6 11z`" />
+        </g>
+        <g v-else-if="acc === 'flower'" stroke="var(--color-ink)" stroke-width="1.4">
+          <g fill="var(--color-card)">
+            <circle cx="44" :cy="top - 1" r="3.4" /><circle cx="50" :cy="top + 3" r="3.4" /><circle cx="48" :cy="top + 9" r="3.4" /><circle cx="41" :cy="top + 9" r="3.4" /><circle cx="39" :cy="top + 3" r="3.4" />
+          </g>
+          <circle cx="44.5" :cy="top + 4.5" r="2.8" fill="var(--color-yellow)" />
+        </g>
+        <g v-else-if="acc === 'sprout'" stroke="var(--color-ink)" stroke-width="1.6">
+          <path :d="`M30 ${top + 2}v-9`" fill="none" />
+          <path :d="`M30 ${top - 6}q-9-1-10-7 8-1 10 7z`" fill="var(--color-green, #3a8f4a)" />
+          <path :d="`M30 ${top - 5}q8-2 9-8-7 0-9 8z`" fill="var(--color-green, #3a8f4a)" />
+        </g>
+        <g v-else-if="acc === 'eyepatch'" stroke="var(--color-ink)" stroke-width="1.6">
+          <path :d="`M8 ${ey - 9}L52 ${ey + 4}`" fill="none" />
+          <ellipse cx="37" :cy="ey" rx="6" ry="5.4" fill="var(--color-ink)" :stroke="line" />
+        </g>
       </g>
     </g>
   </svg>

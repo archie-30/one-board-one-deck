@@ -3,7 +3,7 @@ export type Shape = 'circle' | 'square' | 'triangle' | 'diamond' | 'half' | 'pil
 export type Tone = 'red' | 'blue' | 'yellow' | 'ink' | 'card'
 export type Fill = 'solid' | 'dots' | 'stripes' | 'checker' | 'grid' | 'split'
 /** 頭像飾品（玩家自己的頭像才有；對手沒有） */
-export type Acc = 'none' | 'blush' | 'glasses' | 'mustache' | 'bow' | 'party' | 'shades' | 'headphones' | 'monocle' | 'halo' | 'crown'
+export type Acc = 'none' | 'blush' | 'glasses' | 'mustache' | 'bow' | 'party' | 'shades' | 'headphones' | 'monocle' | 'halo' | 'crown' | 'cap' | 'beanie' | 'tophat' | 'catears' | 'horns' | 'flower' | 'sprout' | 'eyepatch'
 export interface Look {
   shape: Shape
   tone: Tone

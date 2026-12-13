@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { gainXp, hasTitle, isFresh, seeTitle, levelOf, levelProgress, levelStart, profile, resetProfile, saveProfile, unlockQueue } from './profile'
+import { gainXp, hasPart, ownPart, partPool, setLook, hasTitle, isFresh, seeTitle, levelOf, levelProgress, levelStart, profile, resetProfile, saveProfile, unlockQueue } from './profile'
 import { XP_GAME_CAP } from '@/data/profile'
 
 describe('個人資料：經驗值與稱號', () => {
@@ -83,13 +83,26 @@ describe('個人資料：經驗值與稱號', () => {
     expect(profile.equipped).toEqual([])
   })
 
-  it('升級時頭像零件跟著解鎖', () => {
+  it('升級不再解鎖頭像零件（v1.1.12 改成轉蛋抽）', () => {
     unlockQueue.splice(0)
-    profile.xp = levelStart(3) - 1 // Lv 2，再一點就 Lv 3（鈷藍）
+    profile.xp = levelStart(3) - 1
     gainXp('go', 'low', 'l', 0)
     const items = unlockQueue.flatMap((u) => u.items)
     expect(items).toContainEqual({ kind: 'level', level: 3 })
-    expect(items).toContainEqual({ kind: 'avatar', part: 'tone', value: 'blue' })
+    expect(items.some((i) => i.kind === 'avatar')).toBe(false)
+    expect(hasPart('tone', 'blue')).toBe(false)
+  })
+
+  it('頭像零件：一開始的免費、抽到才有；沒有的零件不能穿', () => {
+    expect(hasPart('shape', 'circle')).toBe(true)
+    expect(partPool()).toContain('tone:blue')
+    setLook({ shape: 'circle', tone: 'blue', fill: 'solid' })
+    expect(profile.look.tone).toBe('ink')
+    ownPart('tone:blue')
+    expect(hasPart('tone', 'blue')).toBe(true)
+    expect(partPool()).not.toContain('tone:blue')
+    setLook({ shape: 'circle', tone: 'blue', fill: 'solid' })
+    expect(profile.look.tone).toBe('blue')
   })
 
   it('格式化：經驗、稱號歸零，名字留著', () => {

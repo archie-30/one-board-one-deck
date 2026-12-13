@@ -138,7 +138,7 @@ onBeforeUnmount(() => (leaveMid.value = null))
 // 經驗卡上點了剛解鎖的東西（經驗是打完才給的）：照一般的離開過場離開對局，再打開個人資料（連線對局不理，要回房間）
 function onProfile(e: Event) {
   if (onlineMatch) return
-  const tab = (e as CustomEvent<'titles' | 'avatar'>).detail
+  const tab = (e as CustomEvent<'titles'>).detail
   void leave().then(() => go({ name: 'profile', tab }))
 }
 window.addEventListener('obod:profile', onProfile)

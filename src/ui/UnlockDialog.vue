@@ -123,10 +123,9 @@ function afterBar() {
 function openGot() {
   if (!card.value || leaving.value) return
   playSound('tap')
-  const tab = items.value.some((i) => i.kind === 'title') ? 'titles' : 'avatar'
   clearAll()
   hide()
-  openProfile(tab)
+  openProfile('titles')
 }
 
 function hide() {

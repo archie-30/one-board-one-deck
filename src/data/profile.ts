@@ -108,7 +108,8 @@ export const TITLES: { id: string; rule: TitleRule }[] = [
 /** 同時可以裝備幾個稱號 */
 export const TITLE_SLOTS = 2
 
-/** 頭像零件：形狀、顏色、花紋、飾品各自在幾級解鎖（1 級＝一開始就有） */
+/** 頭像零件：level 1＝一開始就有，其他都要用轉蛋抽（v1.1.12 使用者要的）。
+ *  level 是以前照等級解鎖的門檻：只拿來換算舊存檔（已經升過那一級的照樣保留，profile.ts 的 migrate）；0＝改版後新加的，只能抽 */
 export const AVATAR_SHAPES: { value: Shape; level: number }[] = [
   { value: 'circle', level: 1 },
   { value: 'square', level: 1 },
@@ -146,4 +147,13 @@ export const AVATAR_ACCS: { value: Acc; level: number }[] = [
   { value: 'monocle', level: 24 },
   { value: 'halo', level: 40 },
   { value: 'crown', level: 60 },
+  // v1.1.12 新加（只能抽）
+  { value: 'cap', level: 0 },
+  { value: 'beanie', level: 0 },
+  { value: 'tophat', level: 0 },
+  { value: 'catears', level: 0 },
+  { value: 'horns', level: 0 },
+  { value: 'flower', level: 0 },
+  { value: 'sprout', level: 0 },
+  { value: 'eyepatch', level: 0 },
 ]

@@ -4,6 +4,7 @@
 // 這裡只負責動畫，不懂任何遊戲規則。
 
 import { reducedMotion } from '@/core/motion'
+import { shineIn } from '@/ui/art/cardShine'
 
 export interface Pose {
   x: number
@@ -101,6 +102,8 @@ export class CardStage {
     s.flightZ = opts.flightZ ?? Math.max(to.z, s.cur.z)
     s.land = opts.land ?? false
     s.active = true
+    // 閃亮牌背：背面朝上飛一段距離（發牌、出牌、收牌）時掃一道光（v1.1.12）
+    if ((s.from.f < 0.5 || to.f < 0.5) && Math.hypot(to.x - s.from.x, to.y - s.from.y) > 40) shineIn(s.el, (opts.delay ?? 0) + s.dur * 0.3)
     this.kick()
   }
 
