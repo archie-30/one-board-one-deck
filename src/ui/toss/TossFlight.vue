@@ -296,33 +296,6 @@ const svgPetal = (c: string) => `<svg viewBox="0 0 20 20" width="100%" height="1
 const svgSplat = (c: string) =>
   `<svg viewBox="-50 -50 100 100" width="100%" height="100%"><path d="M0-34c10 0 12-10 20-8s2 12 10 16 16-2 16 8-12 6-10 14 10 14 2 18-10-6-16 0-6 16-16 14-4-14-12-14-14 10-20 4 6-12 0-18-16 2-16-8 14-4 12-12-8-14 0-18 12 8 14 0 0-14 4-14z" fill="${c}" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round"/><ellipse cx="-10" cy="-10" rx="7" ry="4" fill="var(--color-card)" opacity=".55"/></svg>`
 
-/** 炸開的那一下（v1.2.0 使用者要的：普通也要炸開）：汁液顏色的尖刺爆炸圖形一下子放大、碎掉淡出 */
-const svgBurst = (c: string, c2: string) => {
-  const pts: string[] = []
-  const n = 11
-  for (let i = 0; i < n * 2; i++) {
-    const a = (i / (n * 2)) * Math.PI * 2 + turn
-    const r = i % 2 ? rnd(16, 24) : rnd(36, 48)
-    pts.push(`${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`)
-  }
-  return `<svg viewBox="-50 -50 100 100" width="100%" height="100%"><polygon points="${pts.join(' ')}" fill="${c}" stroke="var(--color-ink)" stroke-width="3" stroke-linejoin="round"/><circle r="13" fill="${c2}" opacity=".9"/></svg>`
-}
-function pop(cs: string[], still: boolean) {
-  if (still) return
-  const w = hitR * 2.1 * force
-  particle(
-    svgBurst(cs[0], cs[1] ?? 'var(--color-card)'),
-    'burst',
-    [
-      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(.15) rotate(0deg)'), opacity: 1 },
-      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(1) rotate(12deg)'), opacity: 1, offset: 0.35 },
-      { transform: at(x1 - w / 2, y1 - w / 2, 'scale(1.25) rotate(18deg)'), opacity: 0 },
-    ],
-    { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' },
-    w,
-  )
-}
-
 /** 命中 */
 function impact(still: boolean) {
   props.flight.onHit?.()
@@ -370,15 +343,6 @@ function impact(still: boolean) {
       const cs = JUICE[item.id] ?? ['var(--color-red)']
       const c = cs[0]
       const w = hitR * rnd(1.1, 1.6) * (tier >= 3 ? 1.15 : 1)
-      // 每一級都先「砰」一下炸開
-      pop(cs, still)
-      if (tier <= 1) {
-        // 普通：炸開＋整顆碎成果肉塊、汁滴往四周飛（沒有污漬、水花）
-        spray(still ? 3 : 9, [c, ...cs.slice(1)], [hitR * 1.1, hitR * 2.3], [7, 12], 'rect', still)
-        spray(still ? 3 : 14, [c, c, ...cs.slice(1)], [hitR * 1.2, hitR * 2.6], [3, 7], 'dot', still)
-        life = 1300
-        break
-      }
       // 污漬（每次轉不同角度、壓扁的方向不同）：先壓扁擴散，停 2 秒，再淡掉
       const rot = `rotate(${rnd(0, 360)}deg)`
       const sx = rnd(0.85, 1.2)
@@ -398,9 +362,14 @@ function impact(still: boolean) {
         { duration: 2600, easing: 'ease-out' },
         w,
       )
+      drips(tier >= 3 ? 4 : tier >= 2 ? 3 : 2, c, w, still)
+      // 普通：只有黏在臉上的那一坨＋往下流的汁；閃亮以上才多噴小汁滴、往外甩的水花（v1.2.2 使用者定的）
+      if (tier <= 1) {
+        life = 2700
+        break
+      }
       spray(still ? 5 : 10, [c, c, ...cs.slice(1)], [hitR * 0.9, hitR * 2], [4, 9], 'dot', still)
       streaks(7, [c, c, ...cs.slice(1)], still)
-      drips(tier >= 3 ? 4 : 3, c, w, still)
       if (item.fx === 'golden') {
         spray(still ? 6 : 14, ['var(--color-yellow)', 'var(--color-card)', 'var(--color-red)'], [hitR * 1.2, hitR * 2.6], [5, 8], 'rect', still)
         for (let i = 0; i < 6; i++) sparkle(i, still)

@@ -392,7 +392,7 @@ export const zh = {
     allDone: '這一類都抽滿了',
     equipped: '使用中',
     avatarHint: '點零件換上（記得按儲存）；還沒抽到的可以看看樣子',
-    backHint: '點牌背換上（記得按儲存）；閃亮的可以選要用哪一級',
+    backHint: '點牌背換上（記得按儲存）；中間的「普通／閃亮」點了可以看每一級的樣子',
     backNames: {
       classic: '經典',
       ink: '墨色',

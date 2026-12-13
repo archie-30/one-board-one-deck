@@ -199,6 +199,7 @@ function switchTab(v: string) {
   picked.value = null
   pickedPart.value = null
   pickedBack.value = null
+  backPeek.value = null
 }
 
 // ── 互動：4 格快捷＋道具 ──
@@ -277,9 +278,12 @@ const partLabel = computed(() => {
 // ── 牌背 ──
 const pickedBack = ref<string | null>(null)
 const backOwned = computed(() => CARD_BACKS.filter((id) => backTier(id) > 0).length)
+/** 牌背頁點了某一級：有就換上，沒有就只是給你看（null＝照裝的那一級） */
+const backPeek = ref<number | null>(null)
 function pickBack(id: string) {
   playSound('tap')
   pickedBack.value = id
+  backPeek.value = null
   if (backTier(id) > 0) {
     draft.back = id
     draft.backTier = backTier(id)
@@ -287,8 +291,9 @@ function pickBack(id: string) {
 }
 function pickBackTier(t: number) {
   const id = pickedBack.value ?? draft.back
-  if (backTier(id) < t) return
   playSound('tap')
+  backPeek.value = t
+  if (backTier(id) < t) return
   draft.back = id
   draft.backTier = t
 }
@@ -296,8 +301,9 @@ function pickBackTier(t: number) {
 const shownBack = computed(() => {
   const id = pickedBack.value ?? draft.back
   const have = backTier(id)
-  if (!have) return { id, tier: 1, locked: true }
-  return { id, tier: id === draft.back ? draft.backTier : have, locked: false }
+  const peek = backPeek.value
+  if (!have) return { id, tier: peek ?? 1, locked: true }
+  return { id, tier: peek ?? (id === draft.back ? draft.backTier : have), locked: false }
 })
 
 /** 中間的頭像：試穿還沒抽到的零件，不然就是自己現在的 */
@@ -585,7 +591,7 @@ async function closeShow() {
   const r = sh.res
   if (tab.value !== r.cat) switchTab(r.cat)
   if (r.cat === 'toss') picked.value = r.id
-  else if (r.cat === 'back') pickedBack.value = r.id
+  else if (r.cat === 'back') { pickedBack.value = r.id; backPeek.value = null }
   else {
     const [part, value] = r.id.split(':') as [Part, string]
     pickedPart.value = { part, value }
@@ -617,7 +623,7 @@ async function again() {
       </div>
 
       <!-- 中間：自己的頭像（道具丟過來試試、試穿零件）；牌背分頁換成牌背 -->
-      <div class="me rise" style="--i: 2" :style="meExtra ? { width: `calc(14% + ${meExtra}px)` } : undefined">
+      <div class="me rise" style="--i: 2" :style="meExtra ? { width: `calc(max(14%, 8.6rem) + ${meExtra}px)` } : undefined">
         <Transition name="nm" mode="out-in">
           <div v-if="tab === 'back'" key="back" class="bigback">
             <span class="bbox">
@@ -626,8 +632,14 @@ async function again() {
               </Transition>
             </span>
             <Transition name="nm" mode="out-in">
-              <span :key="shownBack.id" class="t-black nm">{{ T.backNames[shownBack.id] }}</span>
+              <span :key="shownBack.id + shownBack.locked" class="t-black nm">{{ shownBack.locked ? `${T.backNames[shownBack.id]}・${T.locked}` : T.backNames[shownBack.id] }}</span>
             </Transition>
+            <!-- 普通／閃亮：還沒有的那一級也點得到，只是看看（v1.2.2 使用者要的） -->
+            <div v-if="shownBack.id !== 'classic'" class="tiers">
+              <button v-for="i in GACHA_MAX_TIER.back" :key="i" class="tier" :class="{ have: backTier(shownBack.id) >= i, cur: shownBack.tier === i, [`t${i}`]: true }" @click="pickBackTier(i)">
+                {{ T.tiers[i - 1] }}
+              </button>
+            </div>
           </div>
           <div v-else key="av" class="avbox">
             <span ref="meAv" class="av">
@@ -636,6 +648,19 @@ async function again() {
               </Transition>
             </span>
             <span v-if="profile.name" class="t-black nm">{{ profile.name }}</span>
+            <!-- 互動頁：點到的道具名稱＋等級鈕放在頭像下面（v1.2.2：右邊放不下會被切掉） -->
+            <div v-if="tab === 'toss'" class="pk2">
+              <Transition name="nm" mode="out-in">
+                <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">
+                  {{ picked ? (hasToss(picked) ? S.toss.items[picked] : `${S.toss.items[picked]}・${T.locked}`) : T.pick }}
+                </p>
+              </Transition>
+              <Transition name="nm">
+                <div v-if="picked" class="tiers" :aria-label="T.pickTier">
+                  <button v-for="(n, i) in T.tiers" :key="i" class="tier" :class="{ have: tossTier(picked) > i, [`t${i + 1}`]: true }" @click="previewTier(i + 1, $event)">{{ n }}</button>
+                </div>
+              </Transition>
+            </div>
           </div>
         </Transition>
       </div>
@@ -667,18 +692,6 @@ async function again() {
                   <span :key="draft.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="draft.slots[i - 1]" :id="draft.slots[i - 1]!" /></span>
                 </Transition>
               </button>
-            </div>
-            <div class="qinfo">
-              <Transition name="nm" mode="out-in">
-                <p :key="picked ?? ''" class="t-black pname" :class="{ dim: !picked }">
-                  {{ picked ? (hasToss(picked) ? S.toss.items[picked] : `${S.toss.items[picked]}・${T.locked}`) : T.pick }}
-                </p>
-              </Transition>
-              <Transition name="nm">
-                <div v-if="picked" class="tiers" :aria-label="T.pickTier">
-                  <button v-for="(n, i) in T.tiers" :key="i" class="tier" :class="{ have: tossTier(picked) > i, [`t${i + 1}`]: true }" @click="previewTier(i + 1, $event)">{{ n }}</button>
-                </div>
-              </Transition>
             </div>
             </div>
           </div>
@@ -732,18 +745,7 @@ async function again() {
         <!-- 牌背 -->
         <div v-else key="back" class="pane">
           <div class="qhead">
-            <div class="pline">
-              <Transition name="nm" mode="out-in">
-                <p :key="(pickedBack ?? '') + shownBack.locked" class="t-black pname" :class="{ dim: !pickedBack }">
-                  {{ pickedBack ? (shownBack.locked ? `${T.backNames[pickedBack]}・${T.locked}` : T.backNames[pickedBack]) : T.backHint }}
-                </p>
-              </Transition>
-              <div v-if="!shownBack.locked && backTier(shownBack.id) >= 2" class="tiers">
-                <button v-for="i in GACHA_MAX_TIER.back" :key="i" class="tier have" :class="{ cur: draftBack.id === shownBack.id && draftBack.tier === i, [`t${i}`]: true }" @click="pickBackTier(i)">
-                  {{ T.tiers[i - 1] }}
-                </button>
-              </div>
-            </div>
+            <p class="t-label sh">{{ T.backHint }}</p>
           </div>
           <div class="scroll-y list">
             <div class="backs">
@@ -979,12 +981,26 @@ async function again() {
 /* ── 自己的頭像 ── */
 .me {
   display: flex;
-  width: 14%;
+  /* 下面放道具名稱、等級鈕，至少要放得下三顆等級鈕 */
+  width: max(14%, 8.6rem);
   flex: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+}
+.pk2 {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  text-align: center;
+}
+.me .tiers {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .avbox,
 .bigback {
@@ -996,7 +1012,7 @@ async function again() {
 }
 .bbox {
   display: block;
-  width: min(100%, 7rem);
+  width: min(100%, 7rem, 24vh);
   perspective: 30rem;
 }
 .bbox svg {
@@ -1010,7 +1026,7 @@ async function again() {
 }
 .av {
   display: block;
-  width: min(100%, 7.5rem);
+  width: min(100%, 7.5rem, 30vh);
   aspect-ratio: 1;
 }
 .av :deep(svg) {
