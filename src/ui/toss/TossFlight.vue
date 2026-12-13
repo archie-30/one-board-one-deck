@@ -174,7 +174,8 @@ function particle(html: string, cls: string, frames: Keyframe[], opts: KeyframeA
   el.style.height = `${h}px`
   el.innerHTML = html
   box.value.appendChild(el)
-  const an = el.animate(frames, { fill: 'forwards', ...opts })
+  // both：還在等 delay 時就先套第一格（不然會停在左上角 0,0 露出來，v1.2.11 修）
+  const an = el.animate(frames, { fill: 'both', ...opts })
   an.onfinish = () => el.remove()
 }
 const at = (x: number, y: number, extra = '') => `translate3d(${x}px, ${y}px, 0) ${extra}`
