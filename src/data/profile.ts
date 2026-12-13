@@ -21,6 +21,8 @@ export const DAILY_GOAL = 3
 export const DAILY_XP = 100
 /** 週六、週日完成每日任務的經驗 */
 export const DAILY_XP_WEEKEND = 150
+/** 完成每日任務另外送幾點轉蛋點數（跟贏一場簡單一樣；v1.1.11 使用者要的） */
+export const DAILY_GACHA = 1
 
 /** 一局的經驗值：贏 30＋表現 0～10、和 18＋表現 0～4、輸 4＋表現 0～16（輸得越接近越多）；再加難度獎勵（輸、和只拿一半） */
 export const XP_RULE = {

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DAILY_GOAL, daily, dailyPoints, dailyResult, dailyXp, resetDaily, resultPoints, soloPoints } from './daily'
 import { profile, resetProfile } from './profile'
 import { recordResult } from './settings'
+import { gacha } from './gacha'
+import { DAILY_GACHA } from '@/data/profile'
 
 describe('每日任務', () => {
   beforeEach(() => {
@@ -29,6 +31,16 @@ describe('每日任務', () => {
     const before2 = profile.xp
     recordResult('solitaire', 'easy', 'w', 0.5)
     expect(last - (profile.xp - before2)).toBe(dailyXp())
+  })
+  it('完成那一局另外送轉蛋點數（跟贏一場簡單一樣）', () => {
+    expect(DAILY_GACHA).toBe(dailyPoints('easy'))
+    for (let i = 0; i < DAILY_GOAL - 1; i++) recordResult('bigtwo', 'low', 'w', 0.5)
+    const p0 = gacha.points
+    recordResult('bigtwo', 'low', 'w', 0.5) // 這場剛好完成
+    expect(gacha.points - p0).toBe(1 + DAILY_GACHA)
+    const p1 = gacha.points
+    recordResult('bigtwo', 'low', 'w', 0.5) // 之後只拿這局的
+    expect(gacha.points - p1).toBe(1)
   })
   it('每日積分：低／簡單 1 分、中以上 2 分、挑戰 3 分，拿滿 3 分完成', () => {
     expect(DAILY_GOAL).toBe(3)

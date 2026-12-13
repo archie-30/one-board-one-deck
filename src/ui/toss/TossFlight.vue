@@ -58,6 +58,11 @@ const JUICE: Record<string, string[]> = {
   cherry: ['#b5173b', '#ff6f86'],
   durian: ['#bccf4c', '#f3f0a0'],
   pineapple: ['#ffd23f', '#3a8f4a'],
+  kiwi: ['#5fb83a', '#e9f5b0'],
+  blueberry: ['#3b55d6', '#a9b6ff'],
+  dragonfruit: ['#d6178f', '#fbe8f3'],
+  jelly: ['#1fb5c4', '#b6eef3'],
+  pudding: ['#b8621b', '#ffe08a'],
 }
 const PARTY = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
 

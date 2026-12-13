@@ -4,6 +4,7 @@ import type { Difficulty } from '@/engine/common/types'
 import { gainXp, resetProfile } from './profile'
 import { dailyXp, dailyResult, resetDaily, resultPoints, soloPoints } from './daily'
 import { gachaResult, resetGacha } from './gacha'
+import { DAILY_GACHA } from '@/data/profile'
 import { loadSave, storageKey, writeSave } from './storage'
 
 export interface GamePrefs {
@@ -197,8 +198,8 @@ export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 
   // 這一場剛好完成每日任務（中等以上贏 2 場或挑戰贏 1 場，難度照 level）：經驗多給 dailyXp()（平日 100、週六日 150；跟這局的經驗一起跳）
   const pts = soloPoints(gameId, level, result, remain) ?? resultPoints(result, level, place)
   const daily = dailyResult(pts)
-  // 轉蛋點數：跟每日任務一樣的算法
-  gachaResult(pts)
+  // 轉蛋點數：跟每日任務一樣的算法；剛好完成每日任務那一場另外送 DAILY_GACHA 點
+  gachaResult(pts + (daily ? DAILY_GACHA : 0))
   gainXp(gameId, level, result, perf, daily ? dailyXp() : 0)
 }
 /** 某個玩法某個難度最近幾場的勝負和 */

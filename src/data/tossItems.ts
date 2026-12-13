@@ -17,7 +17,7 @@ export interface TossItem {
 }
 
 export const TOSS_ITEMS: TossItem[] = [
-  // 水果 15 個、友善 15 個（v0.59.4 使用者要的）
+  // 水果 15 個、友善 15 個（v0.59.4 使用者要的）；v1.1.11 會散開的再加 5 個（排在最後）
   { id: 'tomato', kind: 'fruit', free: true, fx: 'splat', mood: 'shock' },
   { id: 'heart', kind: 'friendly', free: true, fx: 'hearts', mood: 'happy' },
   { id: 'star', kind: 'friendly', free: true, fx: 'stars', mood: 'happy' },
@@ -48,6 +48,11 @@ export const TOSS_ITEMS: TossItem[] = [
   { id: 'pie', kind: 'fruit', fx: 'splat', mood: 'shock' },
   { id: 'gem', kind: 'friendly', fx: 'sparkle', mood: 'smug' },
   { id: 'goldtomato', kind: 'fruit', fx: 'golden', mood: 'shock' },
+  { id: 'kiwi', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'blueberry', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'dragonfruit', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'jelly', kind: 'fruit', fx: 'splat', mood: 'shock' },
+  { id: 'pudding', kind: 'fruit', fx: 'splat', mood: 'shock' },
 ]
 
 export type TossId = string

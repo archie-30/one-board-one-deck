@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // 每日任務完成時的領獎動畫（App 層，UnlockDialog 在完成任務那一局用它取代一般的「+N 經驗」）：
-// 小卡從上面掉下來 → 前面的格子先亮著、最後一格「啪」一下亮起來＋彩色碎片 → 獎勵「+100 經驗」蓋章 →
+// 小卡從上面掉下來 → 前面的格子先亮著、最後一格「啪」一下亮起來＋彩色碎片 → 獎勵「+100 經驗・+1 點」蓋章 →
 // 變成「已領取」→ 下面一行這局總共拿到多少經驗。整個不吃點擊。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { playSound } from '@/core/audio'
 import { DAILY_GOAL } from '@/core/daily'
 import { S } from '@/data/strings'
+import { DAILY_GACHA } from '@/data/profile'
 
 const props = defineProps<{ xp: number; bonus: number }>()
 const stage = ref(0) // 0 進場、1 最後一格亮、2 蓋章、3 已領取
@@ -44,7 +45,7 @@ onBeforeUnmount(() => timers.forEach((t) => window.clearTimeout(t)))
       <span class="rw t-black" :class="{ show: stage >= 2, got: stage >= 3 }">
         <span class="rwin">
           <Transition name="rwf" mode="out-in">
-            <span :key="stage >= 3 ? 'g' : 'r'">{{ stage >= 3 ? S.lobby.dailyGot : S.lobby.dailyReward(props.bonus) }}</span>
+            <span :key="stage >= 3 ? 'g' : 'r'">{{ stage >= 3 ? S.lobby.dailyGot : S.lobby.dailyReward(props.bonus, DAILY_GACHA) }}</span>
           </Transition>
         </span>
       </span>

@@ -59,8 +59,8 @@ describe('冷卻與每局上限', () => {
 })
 
 describe('道具與轉蛋', () => {
-  it('水果、友善各 15 個；一開始有 2～3 個（有番茄）', () => {
-    expect(TOSS_ITEMS.filter((t) => t.kind === 'fruit').length).toBe(15)
+  it('會散開的 20 個、友善 15 個；一開始有 2～3 個（有番茄）', () => {
+    expect(TOSS_ITEMS.filter((t) => t.kind === 'fruit').length).toBe(20)
     expect(TOSS_ITEMS.filter((t) => t.kind === 'friendly').length).toBe(15)
     const free = freeToss()
     expect(free.length).toBeGreaterThanOrEqual(2)
@@ -78,7 +78,7 @@ describe('道具與轉蛋', () => {
     }
     expect(count.size).toBe(TOSS_ITEMS.length - 1)
     expect(count.has(TOSS_ITEMS[2].id)).toBe(false)
-    const total = 27 + 2 / 3 + 4 / 9
+    const total = TOSS_ITEMS.length - 3 + 2 / 3 + 4 / 9
     expect(count.get(TOSS_ITEMS[0].id)! / N).toBeCloseTo(2 / 3 / total, 2)
     expect(count.get(TOSS_ITEMS[1].id)! / N).toBeCloseTo(4 / 9 / total, 2)
     expect(count.get(TOSS_ITEMS[20].id)! / N).toBeCloseTo(1 / total, 2)
