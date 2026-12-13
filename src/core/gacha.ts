@@ -1,15 +1,15 @@
 // 轉蛋（v1.1.0 起；v1.1.12 大改版）：贏一場拿點數（跟每日任務一樣：低／簡單 1、中以上 2、挑戰 3；單人玩法過關也算），
 // 抽一次 GACHA_COST 點、指定類別 GACHA_PICK_COST 點。獎品三類：
 //   互動（丟道具，三級：普通／閃亮／炫彩）、頭像零件（一級）、牌背（兩級：普通／閃亮）。
-//   還沒抽滿的每一樣東西機率一樣；抽到重複就升一級；抽中後有 GACHA_SHINY 的機會直接閃亮（多升一級）。
+//   還沒抽滿的每一樣東西機率一樣；抽到重複就升一級；抽中後有機會直接閃亮／炫彩（gachaLogic 的 rollLuck），連續沒中有保底（dry）。
 // 存檔 obod.gacha.v1：點數、各道具幾級（tiers）、各牌背幾級（backs）、裝備的牌背、連輸幾場（鼓勵點數）。
 // 舊存檔（v1.1.11 以前，沒有 gv）：道具照抽到次數換成等級（一開始就有的再加一次）：1 次普通、2 次閃亮、3 次以上炫彩。
 // 頭像零件記在個人資料（profile.parts），這裡只負責抽。
 import { computed, reactive, watch } from 'vue'
 import { TOSS_ITEMS } from '@/data/tossItems'
-import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, OLD_BACKS, type GachaCat } from '@/data/gacha'
+import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, GACHA_PITY, OLD_BACKS, type GachaCat } from '@/data/gacha'
 import { freeToss } from './tossLogic'
-import { pickPrize, rollShiny, upgradeTo, type Prize } from './gachaLogic'
+import { pickPrize, rollLuck, upgradeTo, type Prize } from './gachaLogic'
 import { allParts, levelOf, ownPart, partPool, profile } from './profile'
 import { devMode } from './devMode'
 import { loadSave, writeSave } from './storage'
@@ -34,6 +34,10 @@ interface GachaSave {
   /** 裝備的牌背、用哪一級 */
   back: string
   backTier: number
+  /** 每個道具丟的時候用哪一級（沒有＝用最高的） */
+  use: Record<string, number>
+  /** 連續幾抽沒中閃亮／炫彩（保底用） */
+  dry: number
 }
 
 /** 存檔原文有沒有 gv（沒有存檔＝新玩家，不用換算） */
@@ -49,7 +53,7 @@ const savedGv = (() => {
 })()
 
 export const gacha = reactive(
-  loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false, lossRun: 0, gv: 2, tiers: {}, backs: {}, back: DEFAULT_BACK, backTier: 1 }),
+  loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false, lossRun: 0, gv: 2, tiers: {}, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0 }),
 )
 watch(gacha, (v) => writeSave('gacha', v), { deep: true })
 
@@ -92,6 +96,12 @@ tidy()
 export const tossTier = (id: string) => (devMode.value && KNOWN.has(id) ? GACHA_MAX_TIER.toss : realToss(id))
 /** 真的抽到幾級（開發者模式不算） */
 const realToss = (id: string) => gacha.tiers[id] ?? 0
+/** 丟這個道具用哪一級（自己選的，沒選或超過有的＝最高的） */
+export const tossUse = (id: string) => {
+  const max = tossTier(id)
+  const u = gacha.use?.[id]
+  return u && u <= max ? u : max
+}
 /** 已經有的道具 */
 export const ownedToss = () => gacha.owned
 export const hasToss = (id: string) => tossTier(id) > 0
@@ -132,6 +142,8 @@ function devPool(cat?: GachaCat): Prize[] {
   if (!cat || cat === 'back') for (const id of CARD_BACKS) if (id !== DEFAULT_BACK) out.push({ cat: 'back', id, tier: 0, max: GACHA_MAX_TIER.back })
   return out
 }
+/** 保底中：連續 GACHA_PITY 抽沒中閃亮／炫彩，下一抽起機率提高 */
+export const gachaLucky = computed(() => (gacha.dry ?? 0) >= GACHA_PITY)
 /** 抽一次要幾點 */
 export const costOf = (cat?: GachaCat) => (cat ? GACHA_PICK_COST : GACHA_COST)
 /** 還有抽得到的東西嗎 */
@@ -165,28 +177,32 @@ export interface PullResult {
   from: number
   /** 抽之後幾級 */
   to: number
-  /** 這一抽直接閃亮（多升一級） */
+  /** 這一抽中了閃亮或炫彩 */
   shiny: boolean
+  /** 中了哪一種：0 沒中、2 閃亮、3 炫彩（牌背最高閃亮） */
+  luck: number
 }
 /** 抽一次（點數不夠、沒得抽回 null）：先挑中哪一樣，再看是不是閃亮 */
 export function pull(cat?: GachaCat, rand: () => number = Math.random): PullResult | null {
   if (!canPull(cat)) return null
   const p = pickPrize(prizePool(cat), rand())
   if (!p) return null
-  const shiny = rollShiny(p.max, rand())
-  const to = upgradeTo(p.tier, p.max, shiny)
+  const luck = rollLuck(p.max, rand(), gachaLucky.value)
+  // 保底：只算會閃亮的東西（頭像零件不算）；中了歸零
+  if (p.max > 1) gacha.dry = luck ? 0 : (gacha.dry ?? 0) + 1
+  const to = upgradeTo(p.tier, p.max, luck)
   if (!devMode.value) gacha.points -= costOf(cat)
   if (p.cat === 'toss') {
     gacha.tiers[p.id] = to
     syncOwned()
   } else if (p.cat === 'back') gacha.backs[p.id] = to
   else ownPart(p.id)
-  return { cat: p.cat, id: p.id, from: p.tier, to, shiny }
+  return { cat: p.cat, id: p.id, from: p.tier, to, shiny: luck > 0, luck: Math.min(luck, p.max) }
 }
 
 /** 格式化：點數歸零、道具收回（不再送改版點數） */
 export function resetGacha() {
   const tiers: Record<string, number> = {}
   for (const id of freeToss()) tiers[id] = 1
-  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true, lossRun: 0, gv: 2, tiers, backs: {}, back: DEFAULT_BACK, backTier: 1 })
+  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true, lossRun: 0, gv: 2, tiers, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0 })
 }

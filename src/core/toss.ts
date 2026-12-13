@@ -3,7 +3,7 @@
 import { reactive, ref, watch } from 'vue'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { fillSlots } from './tossLogic'
-import { ownedToss, tossTier } from './gacha'
+import { ownedToss, tossUse } from './gacha'
 import { levelOf, myLook, profile } from './profile'
 import type { Opponent } from './opponents'
 import type { Look } from '@/ui/art/look'
@@ -55,7 +55,7 @@ export interface TossFlight {
 export const flights = reactive<TossFlight[]>([])
 let seq = 0
 /** 丟一顆；tier 沒給就照自己這個道具的等級（還沒有的當普通） */
-export function launchToss(item: string, from: DOMRect, to: DOMRect, onHit?: () => void, tier = Math.max(1, tossTier(item))) {
+export function launchToss(item: string, from: DOMRect, to: DOMRect, onHit?: () => void, tier = Math.max(1, tossUse(item))) {
   flights.push({ key: ++seq, item, from, to, onHit, tier: Math.max(1, Math.min(3, tier)) })
   // 連點時太多顆同時在飛：收掉最舊的
   if (flights.length > TOSS_MAX_FLIGHTS) flights.splice(0, flights.length - TOSS_MAX_FLIGHTS)
@@ -89,7 +89,7 @@ export function sendToss(to: number, item: string) {
   const now = performance.now()
   if (!sender || now - lastSend < SEND_GAP) return
   lastSend = now
-  sender(to, item, Math.max(1, tossTier(item)))
+  sender(to, item, Math.max(1, tossUse(item)))
 }
 /** 伺服器轉來：from 號座位丟 item 給 to 號座位（lv＝對方那個道具的等級；舊版伺服器、舊版對方沒送就當閃亮） */
 export function receiveToss(from: number, to: number, item: string, lv = 2) {
