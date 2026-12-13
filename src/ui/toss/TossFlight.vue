@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // 一次丟道具：從丟的人的頭像直線飛到被丟的人的頭像，邊飛邊轉（每次速度、轉幾圈都不一樣），
 // 命中時照道具播效果（番茄壓扁＋汁液噴開＋污漬 2 秒淡掉；友善道具撒花、愛心上飄…）。
-// 等級（v1.1.12 使用者要的）：1 普通＝只丟過去（命中壓扁、彈一下就沒了）；2 閃亮＝命中散開的特效；
-//   3 炫彩＝再加飛行軌跡（一路灑下閃光、小點）＋命中多一圈光環和亮點。
+// 等級（v1.1.12 使用者要的；v1.1.13 調整）：1 普通＝命中散開（份量少一點）；2 閃亮＝散開＋濺灑（汁液污漬、往外拉長的水花、
+//   往下流的汁）；3 炫彩＝再加彗星尾巴的飛行軌跡（彩虹拖尾＋一路灑下閃光）＋命中多一圈光環和亮點。
+// 粒子的 class 不要取 ring、shadow 之類跟 Tailwind 撞的名字（v1.1.13 修：`ring` 讓光環外面多一個方框）。
 // 每個飛行物、每顆粒子都是獨立的元素，各自用 Web Animations API 動，只動 transform、opacity。
 // 減少動態：不飛，直接在對方頭像上顯示命中結果。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -41,8 +42,10 @@ const dirAng = Math.atan2(y1 - y0, x1 - x0)
 /** 這一次整體轉一個隨機角度、噴的力道也不一樣 */
 const turn = rnd(0, Math.PI * 2)
 const force = rnd(0.75, 1.3)
+/** 這一級的份量：普通少一點、炫彩多一點 */
+const amt = tier <= 1 ? 0.55 : tier >= 3 ? 1.3 : 1
 /** 數量也隨機一點 */
-const many = (n: number) => Math.max(2, Math.round(n * rnd(0.7, 1.35)))
+const many = (n: number) => Math.max(2, Math.round(n * amt * rnd(0.7, 1.35)))
 
 /** 汁液的顏色（主色、副色；v1.1.4 使用者要的：每種不一樣，不要一堆紅色） */
 const JUICE: Record<string, string[]> = {
@@ -68,6 +71,13 @@ const JUICE: Record<string, string[]> = {
   pudding: ['#b8621b', '#ffe08a'],
 }
 const PARTY = ['var(--color-red)', 'var(--color-yellow)', 'var(--color-blue)', 'var(--color-green)', 'var(--color-card)']
+/** 友善道具閃亮以上多灑的小點顏色 */
+const SPRINKLE: Partial<Record<string, string[]>> = {
+  hearts: ['var(--color-red)', '#ff9ab5', 'var(--color-card)'],
+  stars: ['var(--color-yellow)', 'var(--color-card)'],
+  sparkle: ['var(--color-yellow)', 'var(--color-card)'],
+  pop: ['var(--color-red)', 'var(--color-card)'],
+}
 
 onMounted(() => {
   if (reducedMotion()) {
@@ -87,13 +97,46 @@ onMounted(() => {
   playSound('whoosh')
   const a = flyer.value!.animate(frames, { duration: dur, easing: 'cubic-bezier(.3,.1,.7,1)', fill: 'forwards' })
   a.onfinish = () => alive && impact(false)
-  if (tier >= 3) trail(dur)
+  if (tier >= 3) {
+    comet(dur)
+    trail(dur)
+  }
 })
+
+const RAINBOW = ['#ff7a7a', '#ffc94a', '#7fd98f', '#7faaff', '#c98bff']
+/** 炫彩：跟著飛行物的彩虹彗星尾巴（一條漸層，前端貼著飛行物、後面淡掉；到了之後縮回去） */
+function comet(dur: number) {
+  if (!box.value) return
+  const dist = Math.hypot(x1 - x0, y1 - y0)
+  const L = Math.max(40, Math.min(130, dist * 0.55))
+  const T = 14
+  const el = document.createElement('span')
+  el.className = 'tp comet'
+  el.style.width = `${L}px`
+  el.style.height = `${T}px`
+  el.style.transformOrigin = `${L}px ${T / 2}px`
+  el.style.background = `linear-gradient(90deg, transparent, ${RAINBOW.join(', ')}, #fffbe6)`
+  box.value.appendChild(el)
+  const ang = `rotate(${dirAng}rad)`
+  const pos = (k: number) => `translate3d(${x0 + (x1 - x0) * k - L}px, ${y0 + (y1 - y0) * k - T / 2}px, 0) ${ang}`
+  const fly = el.animate(
+    [
+      { transform: `${pos(0)} scaleX(0)`, opacity: 0 },
+      { transform: `${pos(0.08)} scaleX(.35)`, opacity: 0.95, offset: 0.08 },
+      { transform: `${pos(1)} scaleX(1)`, opacity: 0.95 },
+    ],
+    { duration: dur, easing: 'cubic-bezier(.3,.1,.7,1)', fill: 'forwards' },
+  )
+  fly.onfinish = () => {
+    const out = el.animate([{ transform: `${pos(1)} scaleX(1)`, opacity: 0.95 }, { transform: `${pos(1)} scaleX(0)`, opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' })
+    out.onfinish = () => el.remove()
+  }
+}
 
 /** 炫彩：飛的路上一路灑下閃光、小點（每顆各自淡掉） */
 function trail(dur: number) {
-  const cs = item.kind === 'fruit' ? [...(JUICE[item.id] ?? ['var(--color-red)']), 'var(--color-yellow)'] : ['var(--color-yellow)', 'var(--color-card)', 'var(--color-red)', 'var(--color-blue)']
-  const n = 14
+  const cs = [...RAINBOW, ...(item.kind === 'fruit' ? (JUICE[item.id] ?? []) : ['var(--color-yellow)'])]
+  const n = 26
   // 飛的方向的垂直方向（軌跡左右散開一點）
   const nx = -(y1 - y0)
   const ny = x1 - x0
@@ -102,11 +145,11 @@ function trail(dur: number) {
     const t = i / n
     // 跟飛行的 easing 差不多（前段慢一點）
     const e = t * t * (1.6 - 0.6 * t)
-    const side = rnd(-9, 9)
+    const side = rnd(-12, 12)
     const px = x0 + (x1 - x0) * e + (nx / nl) * side
     const py = y0 + (y1 - y0) * e + (ny / nl) * side
     const spark = i % 3 === 0
-    const sz = spark ? rnd(10, 15) : rnd(4, 7)
+    const sz = spark ? rnd(12, 19) : rnd(5, 9)
     const c = cs[i % cs.length]
     const html = spark ? svgSpark(c) : `<i style="background:${c};border-radius:50%"></i>`
     particle(
@@ -116,18 +159,19 @@ function trail(dur: number) {
         { transform: at(px - sz / 2, py - sz / 2, 'scale(1) rotate(0deg)'), opacity: 0.95 },
         { transform: at(px - sz / 2 + rnd(-6, 6), py - sz / 2 + rnd(4, 14), `scale(.2) rotate(${rnd(-90, 90)}deg)`), opacity: 0 },
       ],
-      { duration: rnd(380, 560), delay: dur * e, easing: 'ease-out' },
+      { duration: rnd(480, 720), delay: dur * e, easing: 'ease-out' },
       sz,
     )
   }
 }
 
 /** 加一個粒子元素並動起來，動完就拿掉 */
-function particle(html: string, cls: string, frames: Keyframe[], opts: KeyframeAnimationOptions, size = 10) {
+function particle(html: string, cls: string, frames: Keyframe[], opts: KeyframeAnimationOptions, size = 10, h = size) {
   if (!box.value) return
   const el = document.createElement('span')
   el.className = `tp ${cls}`
-  el.style.width = el.style.height = `${size}px`
+  el.style.width = `${size}px`
+  el.style.height = `${h}px`
   el.innerHTML = html
   box.value.appendChild(el)
   const an = el.animate(frames, { fill: 'forwards', ...opts })
@@ -164,6 +208,55 @@ function spray(count: number, colors: string[], dist: [number, number], size: [n
         { transform: at(ox + dx, oy + dy + g, `rotate(${rot}deg) scale(.4)`), opacity: 0 },
       ],
       { duration: rnd(420, 860), easing: 'cubic-bezier(.2,.7,.4,1)', delay: rnd(0, 70) },
+      s,
+    )
+  }
+}
+
+/** 閃亮以上的濺灑：往外拉長的水花（順著噴出去的方向拉長、甩出去、縮掉） */
+function streaks(count: number, colors: string[], still: boolean) {
+  if (still) return
+  const n = many(count)
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() < 0.6 ? dirAng + rnd(-1.1, 1.1) : turn + (i / n) * Math.PI * 2 + rnd(-0.5, 0.5)
+    const d = rnd(hitR * 1.1, hitR * 2.4) * force
+    const len = rnd(10, 20)
+    const th = rnd(3.5, 6)
+    const c = colors[i % colors.length]
+    const r = `rotate(${ang}rad)`
+    const p = (k: number) => at(x1 + Math.cos(ang) * d * k - len / 2, y1 + Math.sin(ang) * d * k - th / 2 + k * k * rnd(4, 18), r)
+    particle(
+      `<i style="background:${c};border-radius:${th}px"></i>`,
+      'streak',
+      [
+        { transform: `${p(0.15)} scaleX(.3)`, opacity: 1 },
+        { transform: `${p(0.6)} scaleX(1.5)`, opacity: 1, offset: 0.35 },
+        { transform: `${p(1)} scaleX(.4)`, opacity: 0 },
+      ],
+      { duration: rnd(380, 620), easing: 'cubic-bezier(.15,.7,.4,1)', delay: rnd(0, 50) },
+      len,
+      th,
+    )
+  }
+}
+/** 閃亮以上：污漬下緣往下流的幾滴汁 */
+function drips(n: number, c: string, w: number, still: boolean) {
+  if (still) return
+  for (let i = 0; i < n; i++) {
+    const s = rnd(5, 8)
+    const ox = x1 - s / 2 + rnd(-w * 0.32, w * 0.32)
+    const oy = y1 - s / 2 + w * rnd(0.18, 0.34)
+    const fall = rnd(14, 30)
+    particle(
+      `<i style="background:${c};border-radius:50% 50% 50% 50% / 60% 60% 40% 40%"></i>`,
+      'drip',
+      [
+        { transform: at(ox, oy, 'scale(.3, .3)'), opacity: 0 },
+        { transform: at(ox, oy, 'scale(1, 1)'), opacity: 1, offset: 0.2 },
+        { transform: at(ox, oy + fall * 0.5, 'scale(.9, 1.5)'), opacity: 1, offset: 0.6 },
+        { transform: at(ox, oy + fall, 'scale(.6, 1.2)'), opacity: 0 },
+      ],
+      { duration: rnd(1300, 1900), easing: 'ease-in', delay: rnd(250, 600) },
       s,
     )
   }
@@ -226,17 +319,12 @@ function impact(still: boolean) {
       { duration: fruit ? 140 : 360, easing: 'ease-out', fill: 'forwards' },
     )
   }
-  // 普通：只丟過去（壓扁／彈一下就沒了），不散開
-  if (tier <= 1) {
-    later(() => landed(props.flight.key), 500)
-    return
-  }
   // 炫彩：命中多一圈光環和亮點
   if (tier >= 3 && !still) {
     const r = hitR * 2.2
     particle(
       '<i style="background:transparent;border:2.5px solid var(--color-yellow);border-radius:50%;box-shadow:0 0 0 1.5px var(--color-ink)"></i>',
-      'ring',
+      'halo',
       [
         { transform: at(x1 - r / 2, y1 - r / 2, 'scale(.2)'), opacity: 1 },
         { transform: at(x1 - r / 2, y1 - r / 2, 'scale(1.25)'), opacity: 0 },
@@ -244,15 +332,24 @@ function impact(still: boolean) {
       { duration: 520, easing: 'cubic-bezier(.2,.7,.3,1)' },
       r,
     )
-    for (let i = 0; i < 5; i++) sparkle(i, still)
+    for (let i = 0; i < 6; i++) sparkle(i, still)
   }
+  // 友善的道具閃亮以上也多一點濺開的小點（顏色照效果）
+  if (tier >= 2 && item.kind !== 'fruit') spray(still ? 4 : 7, SPRINKLE[item.fx] ?? PARTY, [hitR * 0.8, hitR * 1.9], [3, 6], 'dot', still)
   let life = 1600
   switch (item.fx) {
     case 'splat':
     case 'golden': {
       const cs = JUICE[item.id] ?? ['var(--color-red)']
       const c = cs[0]
-      const w = hitR * rnd(1.1, 1.6)
+      const w = hitR * rnd(1.1, 1.6) * (tier >= 3 ? 1.15 : 1)
+      if (tier <= 1) {
+        // 普通：沒有污漬，整顆碎成幾塊大一點的果肉＋小汁滴散開
+        spray(still ? 3 : 8, [c, ...cs.slice(1)], [hitR * 0.8, hitR * 1.7], [8, 13], 'dot', still)
+        spray(still ? 3 : 12, [c, c, ...cs.slice(1)], [hitR * 0.9, hitR * 2], [3, 6], 'dot', still)
+        life = 1300
+        break
+      }
       // 污漬（每次轉不同角度、壓扁的方向不同）：先壓扁擴散，停 2 秒，再淡掉
       const rot = `rotate(${rnd(0, 360)}deg)`
       const sx = rnd(0.85, 1.2)
@@ -273,6 +370,8 @@ function impact(still: boolean) {
         w,
       )
       spray(still ? 5 : 10, [c, c, ...cs.slice(1)], [hitR * 0.9, hitR * 2], [4, 9], 'dot', still)
+      streaks(7, [c, c, ...cs.slice(1)], still)
+      drips(tier >= 3 ? 4 : 3, c, w, still)
       if (item.fx === 'golden') {
         spray(still ? 6 : 14, ['var(--color-yellow)', 'var(--color-card)', 'var(--color-red)'], [hitR * 1.2, hitR * 2.6], [5, 8], 'rect', still)
         for (let i = 0; i < 6; i++) sparkle(i, still)
@@ -333,11 +432,11 @@ function impact(still: boolean) {
       if (item.id === 'fireworks') for (let i = 0; i < 5; i++) sparkle(i, still)
       break
     case 'sparkle':
-      for (let i = 0; i < 7; i++) sparkle(i, still)
+      for (let i = 0, n = many(7); i < n; i++) sparkle(i, still)
       break
     case 'pop':
       spray(still ? 5 : 9, ['var(--color-red)'], [hitR, hitR * 2], [5, 9], 'rect', still)
-      floatUp(3, SVG_HEART, still)
+      floatUp(tier <= 1 ? 2 : 3, SVG_HEART, still)
       life = 2000
       break
     case 'burst': {
@@ -391,7 +490,7 @@ function sparkle(i: number, still: boolean) {
   filter: drop-shadow(2px 3px 0 rgb(20 20 20 / 0.35));
 }
 .flyer.glow {
-  filter: drop-shadow(0 0 3px var(--color-yellow)) drop-shadow(2px 3px 0 rgb(20 20 20 / 0.35));
+  filter: drop-shadow(0 0 5px var(--color-yellow)) drop-shadow(0 0 2px #fff) drop-shadow(2px 3px 0 rgb(20 20 20 / 0.35));
 }
 .tf :deep(.tp) {
   position: absolute;
@@ -407,5 +506,9 @@ function sparkle(i: number, still: boolean) {
 }
 .tf :deep(.stain) {
   z-index: -1;
+}
+.tf :deep(.comet) {
+  z-index: -1;
+  border-radius: 999px;
 }
 </style>
