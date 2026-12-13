@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { gacha } from '@/core/gacha'
+import { canPull, gacha } from '@/core/gacha'
 import { GACHA_COST } from '@/data/gacha'
 // 主畫面：左邊一欄是遊戲名稱，中間「撲克牌」、右邊「棋盤」兩塊大面板。
 // 滑鼠移上去：圖微微動（預覽）。點一下：從點的位置染上顏色、圖動起來，接著直接進入模式選單。
@@ -14,7 +14,6 @@ import BoardMini from '@/games/gomoku/BoardMini.vue'
 import type { GameCategory } from '@/games/types'
 import Card from '@/ui/art/Card.vue'
 import Icon from '@/ui/art/Icon.vue'
-import IconBtn from '@/ui/IconBtn.vue'
 import OnlineDialog from '@/ui/OnlineDialog.vue'
 import DailyChip from '@/ui/DailyChip.vue'
 import ProfileChip from '@/ui/ProfileChip.vue'
@@ -80,7 +79,7 @@ function hover(side: GameCategory, event: PointerEvent) {
   if (event.pointerType === 'mouse') hovered.value = side
 }
 /** 轉蛋現在可以抽幾次 */
-const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
+const pulls = computed(() => (canPull() ? Math.floor(gacha.points / GACHA_COST) : 0))
 </script>
 
 <template>
@@ -100,12 +99,15 @@ const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
       <DailyChip class="rise dly" style="--i: 4" />
       <div class="foot rise" style="--i: 5">
         <ProfileChip />
-        <IconBtn icon="gear" :label="S.choose.settings" @click="settingsOpen = true" />
-        <!-- 轉蛋（v1.1.0 使用者要的，原本這格是幫電腦取名字，移到設定頁左下）：夠抽的時候右上角一顆黃點寫可以抽幾次 -->
-        <span class="gbtn">
-          <IconBtn icon="gacha" :label="S.gacha.open" @click="go({ name: 'gacha' })" />
+        <!-- 轉蛋：跟個人資料一樣大的膠囊（v1.1.12 使用者要的）；夠抽的時候右上角一顆黃點寫可以抽幾次 -->
+        <button class="gbtn" :aria-label="S.gacha.open" @click="go({ name: 'gacha' })">
+          <Icon name="gacha" class="gi" />
+          <span class="gtx">
+            <span class="t-black gt">{{ S.gacha.open }}</span>
+            <span class="t-slab gp">{{ S.gacha.pts(gacha.points) }}</span>
+          </span>
           <span v-if="pulls > 0" class="t-slab gdot">{{ pulls }}</span>
-        </span>
+        </button>
       </div>
     </aside>
 
@@ -137,6 +139,7 @@ const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
     </div>
     <!-- 連線對戰：橫跨撲克牌、棋盤兩塊的底下一條 -->
     <!-- 已經在房間裡：變成「回到房間」 -->
+    <div class="bottom">
     <button class="online rise" :class="{ off: picked }" style="--i: 3" @click="online.room ? go({ name: 'room' }) : (onlineOpen = true)">
       <span class="fill" />
       <Icon name="online" class="oi" />
@@ -144,6 +147,12 @@ const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
       <span class="t-label ol">{{ S.online.tag }} — {{ S.online.lead }}</span>
       <Icon name="arrow" class="oa" />
     </button>
+    <!-- 設定：連線對戰右邊一格正方形（v1.1.12 使用者要的，原本在左下） -->
+    <button class="set rise" :class="{ off: picked }" style="--i: 3" :aria-label="S.choose.settings" @click="settingsOpen = true">
+      <span class="fill" />
+      <Icon name="gear" class="si" />
+    </button>
+    </div>
     </div>
 
     <OnlineDialog :open="onlineOpen" @close="onlineOpen = false" />
@@ -172,11 +181,16 @@ const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
   flex: 1;
 }
 /* 連線對戰：底下一整條，左邊、上面一條粗黑線接著兩塊面板的框線 */
+.bottom {
+  display: flex;
+  flex: none;
+}
 .online {
   position: relative;
   display: flex;
+  min-width: 0;
+  flex: 1;
   height: 3.3rem;
-  flex: none;
   align-items: center;
   gap: 0.7rem;
   overflow: hidden;
@@ -187,6 +201,52 @@ const pulls = computed(() => Math.floor(gacha.points / GACHA_COST))
   padding: 0 1.4rem;
   text-align: left;
   transition: opacity 300ms ease;
+}
+.set {
+  position: relative;
+  display: grid;
+  width: 3.3rem;
+  height: 3.3rem;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  border-top: 0.14rem solid var(--color-ink);
+  border-left: 0.14rem solid var(--color-ink);
+  background: transparent;
+  transition: opacity 300ms ease;
+}
+.set.off {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.set .fill {
+  position: absolute;
+  inset: 0;
+  background: var(--color-yellow);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 300ms var(--ease-out);
+}
+.si {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  transition: transform 400ms var(--ease-out);
+}
+.set:active .fill {
+  transform: scaleY(1);
+}
+.set:active .si {
+  transform: rotate(60deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .set:hover .fill {
+    transform: scaleY(1);
+  }
+  .set:hover .si {
+    transform: rotate(60deg);
+  }
 }
 .online.off {
   opacity: 0.35;
@@ -292,6 +352,45 @@ html.en .big {
 }
 .gbtn {
   position: relative;
+  display: flex;
+  height: 2.4rem;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0.13rem solid var(--color-ink);
+  border-radius: 1.2rem;
+  background: var(--color-card);
+  box-shadow: 0.15rem 0.15rem 0 var(--color-ink);
+  padding: 0 0.75rem 0 0.45rem;
+  transition:
+    transform 110ms var(--ease-out),
+    box-shadow 110ms var(--ease-out);
+}
+.gbtn::after {
+  content: '';
+  position: absolute;
+  inset: -0.3rem;
+}
+.gbtn:active {
+  transform: translate(0.15rem, 0.15rem);
+  box-shadow: 0 0 0 var(--color-ink);
+}
+.gi {
+  width: 1.45rem;
+  height: 1.45rem;
+  color: var(--color-red);
+}
+.gtx {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  line-height: 1;
+}
+.gt {
+  font-size: 0.82rem;
+}
+.gp {
+  color: var(--color-ink-2);
+  font-size: 0.66rem;
 }
 .gdot {
   position: absolute;
