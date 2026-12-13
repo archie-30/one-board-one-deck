@@ -13,7 +13,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { backTier, costOf, equipBack, gacha, gachaLeft, gachaLucky, hasToss, pull, pullsLeft, tossTier, tossUse, type PullResult } from '@/core/gacha'
 import { devMode } from '@/core/devMode'
 import { launchToss, tossSave, tossSlots } from '@/core/toss'
-import { hasPart, myLook, profile, setLook, type Part } from '@/core/profile'
+import { accsOf, hasPart, myLook, profile, setLook, wearAcc, type Part } from '@/core/profile'
 import { back, route, setBackGuard } from '@/core/nav'
 import { playSound, type Sound as SfxName } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
@@ -21,7 +21,7 @@ import { TOSS_ITEMS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { CARD_BACKS, GACHA_CATS, GACHA_MAX_TIER, type GachaCat } from '@/data/gacha'
 import { AVATAR_ACCS, AVATAR_FILLS, AVATAR_SHAPES, AVATAR_TONES } from '@/data/profile'
 import { S } from '@/data/strings'
-import type { Look, Mood } from '@/ui/art/look'
+import type { Acc, Look, Mood } from '@/ui/art/look'
 import Avatar from '@/ui/art/Avatar.vue'
 import CardArt from '@/ui/art/Card.vue'
 import Icon from '@/ui/art/Icon.vue'
@@ -268,14 +268,25 @@ const partTotal = parts.reduce((a, p) => a + p.list.length, 0)
 const partOwned = computed(() => parts.reduce((a, p) => a + p.list.filter((o) => hasPart(p.part, o.value)).length, 0))
 /** 點到的零件（還沒抽到的在中間試穿） */
 const pickedPart = ref<{ part: Part; value: string } | null>(null)
-const withPart = (part: Part, value: string): Look => ({ ...draft.look, [part]: value })
-const isOn = (part: Part, value: string) => (draft.look[part] ?? 'none') === value
+/** 清單格子裡的小頭像：只戴這一個飾品 */
+const withPart = (part: Part, value: string): Look => {
+  const { acc2: _drop, ...rest } = draft.look
+  return { ...rest, [part]: value }
+}
+/** 換上這個零件（飾品可以戴兩個：同位置的換掉、再點一次拿下，v1.2.9） */
+const putOn = (part: Part, value: string): Look => (part === 'acc' ? wearAcc(draft.look, value as Acc) : { ...draft.look, [part]: value })
+const isOn = (part: Part, value: string) => {
+  if (part !== 'acc') return (draft.look[part] ?? 'none') === value
+  const now = accsOf(draft.look)
+  return value === 'none' ? !now.length : now.includes(value as Acc)
+}
 function pickPart(part: Part, value: string) {
   playSound('tap')
   pickedPart.value = { part, value }
   if (hasPart(part, value)) {
-    draft.look = withPart(part, value)
-    moodFor('happy', 1200)
+    draft.look = putOn(part, value)
+    // 換飾品時頭不動，只有飾品自己進場／退場（v1.2.9 使用者要的）
+    if (part !== 'acc') moodFor('happy', 1200)
   }
 }
 const partLabel = computed(() => {
@@ -319,10 +330,10 @@ const shownBack = computed(() => {
 /** 中間的頭像：試穿還沒抽到的零件，不然就是自己現在的 */
 const centerLook = computed(() => {
   const p = pickedPart.value
-  return tab.value === 'avatar' && p && !hasPart(p.part, p.value) ? withPart(p.part, p.value) : draft.look
+  return tab.value === 'avatar' && p && !hasPart(p.part, p.value) ? putOn(p.part, p.value) : draft.look
 })
-/** 頭像換了就換一個 key，播換上的動畫 */
-const lookKey = computed(() => JSON.stringify(centerLook.value))
+/** 形狀、顏色、花紋換了才換 key、整顆頭彈一下；飾品換了只有那個飾品自己進場／退場（v1.2.9） */
+const lookKey = computed(() => `${centerLook.value.shape}|${centerLook.value.tone}|${centerLook.value.fill}`)
 
 // ── 抽 ──
 const pageMachine = ref<HTMLElement>()

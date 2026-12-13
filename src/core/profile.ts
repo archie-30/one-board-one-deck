@@ -4,6 +4,8 @@
 import { reactive, watch } from 'vue'
 import {
   ALL_GAMES, NEW_GAMES,
+  ACC_MAX,
+  ACC_SLOT,
   AVATAR_ACCS,
   AVATAR_FILLS,
   AVATAR_SHAPES,
@@ -19,7 +21,7 @@ import {
   XP_RULE,
   type TitleRule,
 } from '@/data/profile'
-import type { Look } from '@/ui/art/look'
+import type { Acc, Look } from '@/ui/art/look'
 import { loadSave, writeSave } from './storage'
 import { cleanName, isBlocked } from './names'
 import { devMode } from './devMode'
@@ -150,15 +152,40 @@ export function ownPart(key: string) {
   if (!profile.parts.includes(key)) profile.parts.push(key)
 }
 
+// ── 飾品（v1.2.9：最多戴兩個、同一個位置只能一個） ──
+const slotOf = (a: Acc) => (a === 'none' ? null : ACC_SLOT[a])
+/** 現在戴著的飾品（照戴上的先後，最多兩個、位置不重複） */
+export function accsOf(look: Look): Acc[] {
+  const out: Acc[] = []
+  for (const a of [look.acc, look.acc2]) {
+    if (!a || a === 'none' || out.includes(a) || out.some((b) => slotOf(b) === slotOf(a))) continue
+    out.push(a)
+  }
+  return out.slice(0, ACC_MAX)
+}
+/** 照飾品清單寫回長相（沒有第二個就不留 acc2） */
+function withAccs(look: Look, list: Acc[]): Look {
+  const { acc2: _drop, ...rest } = look
+  return list[1] ? { ...rest, acc: list[0], acc2: list[1] } : { ...rest, acc: list[0] ?? 'none' }
+}
+/** 點一個飾品：沒戴就戴上（同位置的換掉、已經兩個就換掉比較早戴的），戴著就拿下，「不戴」全部拿下 */
+export function wearAcc(look: Look, a: Acc): Look {
+  if (a === 'none') return withAccs(look, [])
+  const now = accsOf(look)
+  if (now.includes(a)) return withAccs(look, now.filter((b) => b !== a))
+  const next = [...now.filter((b) => slotOf(b) !== slotOf(a)), a]
+  return withAccs(look, next.slice(-ACC_MAX))
+}
+
 /** 某個長相（零件還沒有的話退回預設，避免舊存檔或格式化後用到還沒有的） */
 export function safeLook(look: Look): Look {
   const ok = <T extends string>(part: Part, v: T, d: T): T => (hasPart(part, v) ? v : d)
-  return {
+  const base: Look = {
     shape: ok('shape', look.shape, 'circle'),
     tone: ok('tone', look.tone, 'ink'),
     fill: ok('fill', look.fill, 'solid'),
-    acc: ok('acc', look.acc ?? 'none', 'none'),
   }
+  return withAccs(base, accsOf(look).filter((a) => hasPart('acc', a)))
 }
 /** 換頭像（轉蛋頁點零件，馬上生效） */
 export function setLook(look: Look) {
