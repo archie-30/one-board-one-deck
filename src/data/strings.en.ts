@@ -167,7 +167,7 @@ export const en: Strings = {
     shapes: { circle: 'Circle', square: 'Square', triangle: 'Triangle', diamond: 'Diamond', hex: 'Hexagon', half: 'Half', pill: 'Pill', drop: 'Drop' } as Record<string, string>,
     tones: { ink: 'Ink', red: 'Red', blue: 'Blue', yellow: 'Yellow', card: 'Cream' } as Record<string, string>,
     fills: { solid: 'Plain', dots: 'Dots', stripes: 'Stripes', checker: 'Checker', grid: 'Grid', split: 'Split' } as Record<string, string>,
-    accs: { none: 'None', blush: 'Blush', glasses: 'Glasses', mustache: 'Mustache', bow: 'Bow', party: 'Party hat', shades: 'Shades', headphones: 'Headphones', monocle: 'Monocle', halo: 'Halo', crown: 'Crown', cap: 'Cap', beanie: 'Beanie', tophat: 'Top hat', catears: 'Cat ears', horns: 'Little horns', flower: 'Flower', sprout: 'Sprout', eyepatch: 'Eye patch' } as Record<string, string>,
+    accs: { none: 'None', blush: 'Blush', glasses: 'Glasses', mustache: 'Mustache', bow: 'Bow', party: 'Party hat', shades: 'Shades', headphones: 'Headset', monocle: 'Monocle', halo: 'Halo', crown: 'Crown', cap: 'Cap', beanie: 'Beanie', tophat: 'Top hat', catears: 'Cat ears', horns: 'Little horns', flower: 'Flower', sprout: 'Sprout', eyepatch: 'Eye patch' } as Record<string, string>,
     record: {
       played: 'Played',
       wins: 'Wins',

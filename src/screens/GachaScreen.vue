@@ -746,7 +746,7 @@ async function again() {
                   @click="pickPart(p.part, o.value)"
                 >
                   <span class="oav"><Avatar :look="withPart(p.part, o.value)" /></span>
-                  <span class="t-label on-name"><Icon v-if="!hasPart(p.part, o.value)" name="lock" class="lk" />{{ p.names[o.value] }}</span>
+                  <span class="t-label on-name"><Icon v-if="!hasPart(p.part, o.value)" name="lock" class="lk" /><span class="ont">{{ p.names[o.value] }}</span></span>
                 </button>
               </div>
             </div>
@@ -1251,7 +1251,32 @@ async function again() {
   overflow: hidden;
   color: var(--color-ink-2);
   font-size: 0.6rem;
+  /* 字距收窄：四個字＋鎖頭要放得下（v1.2.8，以前「單片眼鏡」「小惡魔角」被切掉） */
+  letter-spacing: 0.02em;
   white-space: nowrap;
+}
+.ont {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 英文名字比較長：照單字換兩行、字小一點，每格一樣高 */
+html.en .on-name {
+  min-height: 2.3em;
+  font-size: 0.52rem;
+  letter-spacing: 0;
+  line-height: 1.15;
+  white-space: normal;
+}
+html.en .ont {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-align: center;
+}
+/* 英文版鎖頭不放在名字前面（頭像本身已經變灰），名字才放得下 */
+html.en .on-name .lk {
+  display: none;
 }
 .opt.locked .on-name {
   color: var(--color-ink-3);
