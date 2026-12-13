@@ -17,6 +17,7 @@ import TitleScreen from '@/screens/TitleScreen.vue'
 import LaunchOverlay from '@/ui/LaunchOverlay.vue'
 import RoomCountdown from '@/ui/RoomCountdown.vue'
 import UnlockDialog from '@/ui/UnlockDialog.vue'
+import DevGate from '@/ui/DevGate.vue'
 import TossLayer from '@/ui/toss/TossLayer.vue'
 import NewsDialog from '@/ui/NewsDialog.vue'
 import UpdateDialog from '@/ui/UpdateDialog.vue'
@@ -72,6 +73,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <WelcomeScreen />
     <LaunchOverlay />
     <RoomCountdown />
+    <DevGate />
     <div class="rotate">{{ S.app.rotate }}</div>
     <!-- 全螢幕提示：「再按一次以退出全螢幕」「點一下畫面回到全螢幕」 -->
     <Transition name="fs-hint">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { canPull, gacha } from '@/core/gacha'
-import { GACHA_COST } from '@/data/gacha'
+import { gacha, pullsLeft } from '@/core/gacha'
+import { devMode } from '@/core/devMode'
 // 主畫面：左邊一欄是遊戲名稱，中間「撲克牌」、右邊「棋盤」兩塊大面板。
 // 滑鼠移上去：圖微微動（預覽）。點一下：從點的位置染上顏色、圖動起來，接著直接進入模式選單。
 // 剛進主畫面時先鎖住所有點擊、按鍵：等加載畫面接手完、標題與面板的進場動畫都跑完才放開（從別頁回來也一樣）。
@@ -79,7 +79,7 @@ function hover(side: GameCategory, event: PointerEvent) {
   if (event.pointerType === 'mouse') hovered.value = side
 }
 /** 轉蛋現在可以抽幾次 */
-const pulls = computed(() => (canPull() ? Math.floor(gacha.points / GACHA_COST) : 0))
+const pulls = computed(() => pullsLeft())
 </script>
 
 <template>
@@ -104,9 +104,9 @@ const pulls = computed(() => (canPull() ? Math.floor(gacha.points / GACHA_COST) 
           <Icon name="gacha" class="gi" />
           <span class="gtx">
             <span class="t-black gt">{{ S.gacha.open }}</span>
-            <span class="t-slab gp">{{ S.gacha.pts(gacha.points) }}</span>
+            <span class="t-slab gp">{{ devMode ? S.gacha.ptsInf : S.gacha.pts(gacha.points) }}</span>
           </span>
-          <span v-if="pulls > 0" class="t-slab gdot">{{ pulls }}</span>
+          <span v-if="pulls > 0" class="t-slab gdot">{{ pulls === Infinity ? '∞' : pulls }}</span>
         </button>
       </div>
     </aside>

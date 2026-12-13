@@ -7,10 +7,11 @@
 // 頭像零件記在個人資料（profile.parts），這裡只負責抽。
 import { computed, reactive, watch } from 'vue'
 import { TOSS_ITEMS } from '@/data/tossItems'
-import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, type GachaCat } from '@/data/gacha'
+import { CARD_BACKS, CHEER_LOSSES, CHEER_POINTS, CHEER_SKIP, DEFAULT_BACK, GACHA_COST, GACHA_MAX_TIER, GACHA_PICK_COST, OLD_BACKS, type GachaCat } from '@/data/gacha'
 import { freeToss } from './tossLogic'
 import { pickPrize, rollShiny, upgradeTo, type Prize } from './gachaLogic'
-import { levelOf, ownPart, partPool, profile } from './profile'
+import { allParts, levelOf, ownPart, partPool, profile } from './profile'
+import { devMode } from './devMode'
 import { loadSave, writeSave } from './storage'
 
 interface GachaSave {
@@ -66,6 +67,11 @@ function tidy() {
   gacha.gv = 2
   for (const id of free) gacha.tiers[id] = Math.max(1, gacha.tiers[id] ?? 0)
   for (const id of Object.keys(gacha.tiers)) if (!KNOWN.has(id)) delete gacha.tiers[id]
+  // v1.1.12 的舊牌背搬到新的那一款
+  for (const [old, now] of Object.entries(OLD_BACKS)) {
+    if (gacha.backs[old]) gacha.backs[now] = Math.max(gacha.backs[now] ?? 0, gacha.backs[old])
+    if (gacha.back === old) gacha.back = now
+  }
   for (const id of Object.keys(gacha.backs)) if (!(CARD_BACKS as readonly string[]).includes(id) || id === DEFAULT_BACK) delete gacha.backs[id]
   syncOwned()
   if (!gacha.granted) {
@@ -83,7 +89,9 @@ tidy()
 
 // ── 道具 ──
 /** 這個道具幾級（0＝還沒有） */
-export const tossTier = (id: string) => gacha.tiers[id] ?? 0
+export const tossTier = (id: string) => (devMode.value && KNOWN.has(id) ? GACHA_MAX_TIER.toss : realToss(id))
+/** 真的抽到幾級（開發者模式不算） */
+const realToss = (id: string) => gacha.tiers[id] ?? 0
 /** 已經有的道具 */
 export const ownedToss = () => gacha.owned
 export const hasToss = (id: string) => tossTier(id) > 0
@@ -91,8 +99,10 @@ export const hasToss = (id: string) => tossTier(id) > 0
 // ── 牌背 ──
 /** 這個牌背幾級（classic 一開始就有、只有一級） */
 export function backTier(id: string): number {
-  return id === DEFAULT_BACK ? 1 : (gacha.backs[id] ?? 0)
+  if (id === DEFAULT_BACK) return 1
+  return devMode.value && (CARD_BACKS as readonly string[]).includes(id) ? GACHA_MAX_TIER.back : (gacha.backs[id] ?? 0)
 }
+const realBack = (id: string) => (id === DEFAULT_BACK ? 1 : (gacha.backs[id] ?? 0))
 /** 現在裝備的牌背（Card.vue 畫牌背用） */
 export const equippedBack = computed(() => ({ id: gacha.back, tier: gacha.backTier }))
 /** 裝備牌背（用哪一級；沒有那一級就用有的最高級） */
@@ -107,16 +117,28 @@ export function equipBack(id: string, tier = backTier(id)) {
 /** 抽得到的東西（指定類別就只看那一類） */
 export function prizePool(cat?: GachaCat): Prize[] {
   const out: Prize[] = []
-  if (!cat || cat === 'toss') for (const t of TOSS_ITEMS) out.push({ cat: 'toss', id: t.id, tier: tossTier(t.id), max: GACHA_MAX_TIER.toss })
+  if (!cat || cat === 'toss') for (const t of TOSS_ITEMS) out.push({ cat: 'toss', id: t.id, tier: realToss(t.id), max: GACHA_MAX_TIER.toss })
   if (!cat || cat === 'avatar') for (const k of partPool()) out.push({ cat: 'avatar', id: k, tier: 0, max: GACHA_MAX_TIER.avatar })
-  if (!cat || cat === 'back') for (const id of CARD_BACKS) if (id !== DEFAULT_BACK) out.push({ cat: 'back', id, tier: backTier(id), max: GACHA_MAX_TIER.back })
-  return out.filter((p) => p.tier < p.max)
+  if (!cat || cat === 'back') for (const id of CARD_BACKS) if (id !== DEFAULT_BACK) out.push({ cat: 'back', id, tier: realBack(id), max: GACHA_MAX_TIER.back })
+  const left = out.filter((p) => p.tier < p.max)
+  // 開發者模式：都抽滿了也能抽（從整類裡隨便抽，當成第一次抽到）
+  if (!left.length && devMode.value) return devPool(cat)
+  return left
+}
+function devPool(cat?: GachaCat): Prize[] {
+  const out: Prize[] = []
+  if (!cat || cat === 'toss') for (const t of TOSS_ITEMS) out.push({ cat: 'toss', id: t.id, tier: 0, max: GACHA_MAX_TIER.toss })
+  if (!cat || cat === 'avatar') for (const k of allParts()) out.push({ cat: 'avatar', id: k, tier: 0, max: GACHA_MAX_TIER.avatar })
+  if (!cat || cat === 'back') for (const id of CARD_BACKS) if (id !== DEFAULT_BACK) out.push({ cat: 'back', id, tier: 0, max: GACHA_MAX_TIER.back })
+  return out
 }
 /** 抽一次要幾點 */
 export const costOf = (cat?: GachaCat) => (cat ? GACHA_PICK_COST : GACHA_COST)
 /** 還有抽得到的東西嗎 */
 export const gachaLeft = (cat?: GachaCat) => prizePool(cat).length > 0
-export const canPull = (cat?: GachaCat) => gacha.points >= costOf(cat) && gachaLeft(cat)
+export const canPull = (cat?: GachaCat) => (devMode.value || gacha.points >= costOf(cat)) && gachaLeft(cat)
+/** 現在能抽幾次（開發者模式不限） */
+export const pullsLeft = (cat?: GachaCat) => (!gachaLeft(cat) ? 0 : devMode.value ? Infinity : Math.floor(gacha.points / costOf(cat)))
 
 /** 一局結束（recordResult 叫）：加這一局拿到的點數（daily.ts 的 resultPoints） */
 export function gachaResult(pts: number): number {
@@ -153,7 +175,7 @@ export function pull(cat?: GachaCat, rand: () => number = Math.random): PullResu
   if (!p) return null
   const shiny = rollShiny(p.max, rand())
   const to = upgradeTo(p.tier, p.max, shiny)
-  gacha.points -= costOf(cat)
+  if (!devMode.value) gacha.points -= costOf(cat)
   if (p.cat === 'toss') {
     gacha.tiers[p.id] = to
     syncOwned()

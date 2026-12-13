@@ -22,6 +22,7 @@ import {
 import type { Look } from '@/ui/art/look'
 import { loadSave, writeSave } from './storage'
 import { cleanName, isBlocked } from './names'
+import { devMode } from './devMode'
 
 interface GameCount {
   played: number
@@ -123,12 +124,20 @@ const PART_LISTS: Record<Part, { value: string; level: number }[]> = { shape: AV
 export const partKey = (part: Part, value: string) => `${part}:${value}`
 /** 一開始就有的零件 */
 export const freePart = (part: Part, value: string) => PART_LISTS[part].some((p) => p.value === value && p.level === 1)
-/** 這個零件有了沒 */
-export const hasPart = (part: Part, value: string) => freePart(part, value) || profile.parts.includes(partKey(part, value))
+/** 真的抽到了沒（開發者模式不算） */
+const ownsPart = (part: Part, value: string) => freePart(part, value) || profile.parts.includes(partKey(part, value))
+/** 這個零件能不能用（開發者模式全部能用） */
+export const hasPart = (part: Part, value: string) => devMode.value || ownsPart(part, value)
 /** 轉蛋抽得到的零件（還沒有的） */
 export function partPool(): string[] {
   const out: string[] = []
-  for (const part of Object.keys(PART_LISTS) as Part[]) for (const p of PART_LISTS[part]) if (p.level !== 1 && !hasPart(part, p.value)) out.push(partKey(part, p.value))
+  for (const part of Object.keys(PART_LISTS) as Part[]) for (const p of PART_LISTS[part]) if (p.level !== 1 && !ownsPart(part, p.value)) out.push(partKey(part, p.value))
+  return out
+}
+/** 所有要抽的零件（開發者模式抽滿了還能抽） */
+export function allParts(): string[] {
+  const out: string[] = []
+  for (const part of Object.keys(PART_LISTS) as Part[]) for (const p of PART_LISTS[part]) if (p.level !== 1) out.push(partKey(part, p.value))
   return out
 }
 /** 抽到一個零件 */
@@ -162,7 +171,7 @@ export function tidyName(raw: string): string {
 /** 個人頁按「儲存」：名字、裝備的稱號（頭像改在轉蛋頁換，v1.1.12） */
 export function saveProfile(draft: { name: string; equipped: string[]; look?: Look }) {
   profile.name = tidyName(draft.name)
-  profile.equipped = draft.equipped.filter((id) => profile.titles.includes(id)).slice(0, TITLE_SLOTS)
+  profile.equipped = draft.equipped.filter((id) => hasTitle(id)).slice(0, TITLE_SLOTS)
   if (draft.look) profile.look = safeLook(draft.look)
 }
 
@@ -280,7 +289,7 @@ export function gainXp(gameId: string, level: string, result: 'w' | 'l' | 'd', p
 }
 
 /** 稱號解鎖了沒（個人頁用） */
-export const hasTitle = (id: string) => profile.titles.includes(id)
+export const hasTitle = (id: string) => devMode.value || profile.titles.includes(id)
 /** 剛解鎖、還沒看過的稱號（個人頁標 NEW） */
 export const isFresh = (id: string) => profile.fresh.includes(id)
 /** 看過了：拿掉 NEW */

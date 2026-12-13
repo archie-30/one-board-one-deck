@@ -6,6 +6,7 @@ import { dailyXp, dailyResult, resetDaily, resultPoints, soloPoints } from './da
 import { gachaCheer, gachaResult, resetGacha } from './gacha'
 import { DAILY_GACHA } from '@/data/profile'
 import { loadSave, storageKey, writeSave } from './storage'
+import { devMode } from './devMode'
 
 export interface GamePrefs {
   difficulty: Difficulty
@@ -193,6 +194,8 @@ export const RECENT_MAX = 100
  */
 /** place：撲克牌的名次（第 2 名也拿點數，少 1 點；v1.1.0）；remain：孔明棋剩幾顆（照它給點數，daily.ts 的 soloPoints） */
 export function recordResult(gameId: string, level: string, result: 'w' | 'l' | 'd', perf?: number, place?: number, remain?: number) {
+  // 開發者模式：勝負都不記（core/devMode.ts）
+  if (devMode.value) return
   const key = `${gameId}:${level}`
   stats.recent[key] = ((stats.recent[key] ?? '') + result).slice(-RECENT_MAX)
   // 這一場剛好完成每日任務（中等以上贏 2 場或挑戰贏 1 場，難度照 level）：經驗多給 dailyXp()（平日 100、週六日 150；跟這局的經驗一起跳）
