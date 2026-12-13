@@ -9,6 +9,8 @@ export interface Opponent extends OpponentProfile {
   persona: Persona
   /** 連線對局裡的真人（名字下面是他的稱號，不是個性） */
   human?: boolean
+  /** 連線對局裡的真人：房間裡的玩家編號（看他的等級、戰績用） */
+  pid?: string
 }
 
 /** 名字用玩家取的（沒取就是預設） */

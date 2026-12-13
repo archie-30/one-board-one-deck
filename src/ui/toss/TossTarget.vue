@@ -15,6 +15,7 @@ import { type TossInfo, avatarRect, cpuTossLive, hitSeat, netOf, registerHit, re
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
 import { createCpuTosser, type CpuTosser } from '@/core/cpuToss'
+import { online } from '@/core/online'
 import { TOSS_MOOD } from './moodKey'
 import type { Mood } from '@/ui/art/look'
 import Avatar from '@/ui/art/Avatar.vue'
@@ -257,6 +258,14 @@ onMounted(() => {
 
 // ── 查看個人資料 ──
 const profileOpen = ref(false)
+/** 連線的真人：等級、稱號、戰績照房間裡的最新資料（他進房時送的） */
+const card = computed(() => {
+  const i = props.info
+  if (!i?.human) return null
+  const p = i.pid ? online.room?.players.find((x) => x.id === i.pid) : undefined
+  const titles = p?.titles ? p.titles.map((id) => S.profile.titles[id]?.name).filter(Boolean) : i.titles
+  return { level: p?.level ?? i.level, titles: titles ?? [], rec: p?.rec ?? i.rec }
+})
 const badge = computed(() => lastToss())
 </script>
 
@@ -296,8 +305,9 @@ const badge = computed(() => lastToss())
       <div>
         <p class="t-black pn">{{ info.name }}</p>
         <template v-if="info.human">
-          <p v-if="info.level" class="t-label">{{ T.level(info.level) }}</p>
-          <p class="pt">{{ info.titles?.length ? info.titles.join('・') : T.noTitle }}</p>
+          <p v-if="card?.level" class="t-label">{{ T.level(card.level) }}</p>
+          <p class="pt">{{ card?.titles.length ? card.titles.join('・') : T.noTitle }}</p>
+          <p v-if="card?.rec" class="pt"><span class="t-label">{{ S.online.pRecord }}</span>　{{ S.online.pRecordLine(card.rec[0], card.rec[1]) }}</p>
         </template>
         <template v-else>
           <p class="t-label">{{ T.cpu }}</p>

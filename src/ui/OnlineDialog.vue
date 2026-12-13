@@ -9,7 +9,7 @@ import { playSound } from '@/core/audio'
 import { go } from '@/core/nav'
 import { createRoom, isRoomCode, joinRoom, ROOM_CODE_LENGTH, showOnlineAlert, type JoinError } from '@/core/online'
 import { opponentNames } from '@/core/names'
-import { levelOf, myLook, profile } from '@/core/profile'
+import { levelOf, myLook, myRec, profile } from '@/core/profile'
 import { S } from '@/data/strings'
 import type { GameCategory } from '@/games/types'
 import Btn from './Btn.vue'
@@ -96,7 +96,7 @@ function fail(r: JoinError) {
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
 /** 進房時給伺服器的個人資料（別人點你的頭像看得到） */
-const myCard = () => ({ name: profile.name, look: myLook(), level: levelOf(profile.xp), titles: profile.equipped.slice(0, 2), bots: opponentNames.names.slice() })
+const myCard = () => ({ name: profile.name, look: myLook(), level: levelOf(profile.xp), titles: profile.equipped.slice(0, 2), rec: myRec(), bots: opponentNames.names.slice() })
 
 async function join() {
   if (busy.value || needName.value) return

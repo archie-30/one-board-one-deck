@@ -97,6 +97,11 @@ export function levelStart(level: number) {
   return xp
 }
 /** 等級：從 1 級開始，最多 MAX_LEVEL（100） */
+/** 自己的戰績：[玩了幾場, 贏幾場]（連線時給別人看） */
+export function myRec(): [number, number] {
+  const wins = Object.values(profile.games).reduce((a, g) => a + g.wins, 0)
+  return [profile.played, Math.min(wins, profile.played)]
+}
 export function levelOf(xp: number) {
   return Math.min(MAX_LEVEL, rawLevel(xp))
 }

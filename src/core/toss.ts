@@ -4,7 +4,7 @@ import { reactive, ref, watch } from 'vue'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { fillSlots } from './tossLogic'
 import { ownedToss, tossUse } from './gacha'
-import { levelOf, myLook, profile } from './profile'
+import { levelOf, myLook, myRec, profile } from './profile'
 import type { Opponent } from './opponents'
 import type { Look } from '@/ui/art/look'
 import { S } from '@/data/strings'
@@ -135,11 +135,15 @@ export interface TossInfo {
   human?: boolean
   level?: number
   titles?: string[]
+  /** 連線真人：房間裡的玩家編號（等級、稱號、戰績照房間裡的最新資料） */
+  pid?: string
+  /** 戰績：[玩了幾場, 贏幾場] */
+  rec?: [number, number]
 }
 
 /** 對手（電腦：名字、個性、頭像；真人：名字、稱號、頭像） */
 export function tossInfoOf(op: Opponent, level?: number): TossInfo {
-  if (op.human) return { name: op.name, look: op.look, human: true, level, titles: op.tag ? op.tag.split('・') : [] }
+  if (op.human) return { name: op.name, look: op.look, human: true, level, titles: op.tag ? op.tag.split('・') : [], pid: op.pid }
   return { name: op.name, look: op.look, tag: op.tag, cpu: op.id }
 }
 /** 自己 */
@@ -150,5 +154,6 @@ export function myTossInfo(name?: string): TossInfo {
     human: true,
     level: levelOf(profile.xp),
     titles: profile.equipped.map((id) => S.profile.titles[id]?.name).filter(Boolean) as string[],
+    rec: myRec(),
   }
 }

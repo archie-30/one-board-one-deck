@@ -705,6 +705,8 @@ async function again() {
                 <Transition name="swap" mode="out-in">
                   <span :key="draft.slots[i - 1] ?? 'none'" class="qi"><TossIcon v-if="draft.slots[i - 1]" :id="draft.slots[i - 1]!" /></span>
                 </Transition>
+                <!-- 這一格現在丟哪一級（跟下面清單一樣的點點；對局裡長按頭像不顯示） -->
+                <span v-if="draft.slots[i - 1] && hasToss(draft.slots[i - 1]!)" class="dots qd" :class="`t${useOf(draft.slots[i - 1]!)}`"><i v-for="n in GACHA_MAX_TIER.toss" :key="n" :class="{ on: n <= useOf(draft.slots[i - 1]!) }" /></span>
               </button>
             </div>
             </div>
@@ -950,6 +952,10 @@ async function again() {
 .pk :deep(.knob) {
   width: 0.95rem;
   height: 0.95rem;
+}
+/* 圓鈕變小了，開的時候右邊留的空要跟關的時候左邊一樣（不然看起來沒對齊） */
+.pk :deep(.switch.on .knob) {
+  left: calc(100% - 1.11rem);
 }
 .mm {
   display: block;
@@ -1376,6 +1382,10 @@ async function again() {
   top: 0.05rem;
   font-size: 0.65rem;
   color: var(--color-ink-3);
+}
+.qd {
+  right: 0.15rem;
+  bottom: 0.12rem;
 }
 .qs.on .qn {
   color: var(--color-red);

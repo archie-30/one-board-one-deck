@@ -574,7 +574,7 @@ export const en: Strings = {
     pTitles: 'Titles',
     pRecord: 'Record',
     pRecordLine: (played: number, wins: number) => `${played} played  ${wins} won`,
-    pNoInfo: "Other players' details are shown once connected",
+    pNoInfo: "This player's record isn't available (older version)",
     kick: 'Remove',
     kickConfirm: 'Tap again to remove',
     kickedTitle: 'You were removed',

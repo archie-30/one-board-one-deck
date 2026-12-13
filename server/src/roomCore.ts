@@ -37,6 +37,8 @@ export interface Profile {
   look?: { shape: string; tone: string; fill: string; acc?: string }
   level?: number
   titles?: string[]
+  /** 戰績：[玩了幾場, 贏幾場]（對局裡長按頭像看個人資料用） */
+  rec?: [number, number]
   /** 這位玩家幫電腦取的名字（依電腦編號）；房主的那份給房間裡的電腦補位用 */
   bots?: string[]
 }
@@ -166,6 +168,11 @@ export function parseProfile(raw: unknown): Profile | null {
   if (r.titles !== undefined) {
     if (!Array.isArray(r.titles) || r.titles.length > 2 || !r.titles.every((t) => typeof t === 'string' && WORD.test(t))) return null
     out.titles = r.titles as string[]
+  }
+  if (r.rec !== undefined) {
+    const ok = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 10_000_000
+    if (!Array.isArray(r.rec) || r.rec.length !== 2 || !r.rec.every(ok) || r.rec[1] > r.rec[0]) return null
+    out.rec = [r.rec[0], r.rec[1]]
   }
   if (r.bots !== undefined) {
     // 每個名字最多 12 字；留空的格子照收（那一位用預設名字）
@@ -550,7 +557,7 @@ export interface RoomView {
   again: string[]
   /** 房主的規則設定（大家看得到；只送會影響對局的） */
   rules: { gameId: string; options: Record<string, string | boolean> } | null
-  players: { id: string; name: string; host: boolean; me: boolean; ready: boolean; spectator: boolean; away: boolean; inGame: boolean; look?: Profile['look']; level?: number; titles?: string[] }[]
+  players: { id: string; name: string; host: boolean; me: boolean; ready: boolean; spectator: boolean; away: boolean; inGame: boolean; look?: Profile['look']; level?: number; titles?: string[]; rec?: [number, number] }[]
   recommends: { playerId: string; gameId: string }[]
   /** 電腦補位用的名字：跟著房主 */
   botNames: string[]
@@ -580,6 +587,7 @@ export function viewFor(room: RoomState, pid: string, now: number): RoomView {
       ...(p.look ? { look: p.look } : {}),
       ...(p.level ? { level: p.level } : {}),
       ...(p.titles ? { titles: p.titles } : {}),
+      ...(p.rec ? { rec: p.rec } : {}),
     })),
     recommends: room.recommends.slice(),
     botNames: room.players.find((p) => p.host)?.bots ?? [],
