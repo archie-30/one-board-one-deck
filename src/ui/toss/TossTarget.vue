@@ -6,13 +6,16 @@
 //   0.3 秒內移動超過 8px＝普通觸碰（不開選單、也不丟）
 // 同機雙打兩邊各自一個，各自記自己的 pointer id，兩人同時按也各管各的。
 // from 沒給（自己的頭像）就只登記位置，讓別人丟的道具從這裡飛出去。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+// 單人對電腦時，電腦的頭像也會朝玩家丟（v1.1.12，core/cpuToss.ts）：照頭像的表情變化、被丟了回丟。
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { S } from '@/data/strings'
 import { TOSS_COOLDOWN_MS, TOSS_HOLD_MS, TOSS_PER_MATCH, TOSS_SLOP_PX, tossItem } from '@/data/tossItems'
 import { createTossGate, fanFor, pickSlot, slotAngles, type Fan } from '@/core/tossLogic'
-import { type TossInfo, avatarRect, netOf, registerNetAvatar, sendToss, lastToss, launchToss, registerAvatar, tossAllowed, tossSave, tossSlots } from '@/core/toss'
+import { type TossInfo, avatarRect, cpuTossLive, hitSeat, netOf, registerHit, registerNetAvatar, sendToss, lastToss, launchToss, registerAvatar, tossAllowed, tossSave, tossSlots } from '@/core/toss'
 import { playSound } from '@/core/audio'
 import { reducedMotion } from '@/core/motion'
+import { createCpuTosser, type CpuTosser } from '@/core/cpuToss'
+import { TOSS_MOOD } from './moodKey'
 import type { Mood } from '@/ui/art/look'
 import Avatar from '@/ui/art/Avatar.vue'
 import Dialog from '@/ui/Dialog.vue'
@@ -38,10 +41,13 @@ const T = S.toss
 const root = ref<HTMLElement>()
 onMounted(() => {
   registerAvatar(props.seat, root.value ?? null, props.net)
+  registerHit(props.seat, (item) => setReact(tossItem(item)!.mood))
   if (props.net !== undefined && root.value) registerNetAvatar(props.net, { el: root.value, hit: (item) => setReact(tossItem(item)!.mood) })
 })
 onBeforeUnmount(() => {
   registerAvatar(props.seat, null)
+  registerHit(props.seat, null)
+  tosser?.stop()
   if (props.net !== undefined) registerNetAvatar(props.net, null)
   clearHold()
   window.clearTimeout(reactTimer)
@@ -61,6 +67,29 @@ function setReact(m: Mood) {
   reactTimer = window.setTimeout(() => (react.value = null), 1800)
 }
 
+// ── 電腦丟玩家：只有單人對電腦、這顆是電腦的頭像（連線、觀戰、看電腦玩、同機雙打都不會） ──
+const isCpu = computed(() => cpuTossLive.value && !!props.from && !props.off && props.net === undefined && props.info?.cpu !== undefined && !props.info.human)
+let tosser: CpuTosser | null = null
+function cpu(): CpuTosser | null {
+  if (!isCpu.value) return null
+  if (!tosser) tosser = createCpuTosser(props.info!.cpu!, cpuThrow)
+  return tosser
+}
+/** 電腦從這顆頭像丟一顆到玩家的頭像 */
+function cpuThrow(item: string, tier: number): boolean {
+  const from = root.value
+  const to = avatarRect(props.from!)
+  if (!from?.isConnected || !to || !to.width) return false
+  const target = props.from!
+  launchToss(item, from.getBoundingClientRect(), to, () => hitSeat(target, item), tier)
+  return true
+}
+// 頭像（插槽裡的 Avatar）表情一變就告訴電腦；被丟中時換的表情不算（那是 react 蓋上去的）
+provide(TOSS_MOOD, (m) => {
+  if (react.value) return
+  cpu()?.mood(m)
+})
+
 // ── 冷卻中：頭像輕輕抖一下 ──
 const nope = ref(false)
 function shake() {
@@ -78,6 +107,7 @@ function throwItem(item: string) {
   const from = avatarRect(props.from!) ?? to
   if (!to || !from) return
   launchToss(item, from, to, () => setReact(tossItem(item)!.mood))
+  cpu()?.hit(item)
   // 連線：丟的人是自己（有座位）、被丟的也有座位，就告訴伺服器
   const fromNet = netOf(props.from!)
   if (props.net !== undefined && fromNet !== undefined && fromNet !== props.net) sendToss(props.net, item)

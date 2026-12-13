@@ -2,7 +2,8 @@
 // 對手頭像：一個幾何形狀，兩點眼睛。表情靠眼睛與小動作表達：
 //   think 眼睛左右看、happy 彈跳＋笑眼、sad 往下沉＋垂眼、smug 半瞇、shock 圓眼＋抖一下
 // talk（電腦對手才開）：表情一變，頭旁邊冒出一個顏文字泡泡，停一下就消失（想事情時偶爾才冒）
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { TOSS_MOOD } from '@/ui/toss/moodKey'
 import { KAOMOJI } from '@/data/kaomoji'
 import type { Look, Mood } from './look'
 
@@ -15,9 +16,12 @@ const id = useId()
 const root = ref<SVGSVGElement>()
 const bubble = ref<{ text: string; key: number; x: number; y: number; below: boolean } | null>(null)
 let bubbleTimer = 0
+// 包在 TossTarget 裡時，表情一變就告訴它（電腦照表情決定要不要丟玩家）
+const tellMood = inject(TOSS_MOOD, null)
 watch(
   () => props.mood,
   (m) => {
+    tellMood?.(m)
     if (!props.talk) return
     const pool = KAOMOJI[m as keyof typeof KAOMOJI]
     if (!pool || (m === 'think' && Math.random() > 0.3) || !root.value) return

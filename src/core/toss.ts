@@ -1,6 +1,6 @@
 // 丟道具的狀態與存檔（obod.toss.v1）：上次選的道具、4 格排法、「長按頭像有更多」提示看過沒。
 // 飛行與命中動畫由 App 層的 ui/toss/TossLayer.vue 畫（這裡只排進佇列）。
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { DEFAULT_TOSS, TOSS_ITEMS, TOSS_MAX_FLIGHTS, TOSS_SLOTS, tossItem } from '@/data/tossItems'
 import { fillSlots } from './tossLogic'
 import { ownedToss, tossTier } from './gacha'
@@ -113,12 +113,25 @@ export function registerAvatar(seat: string, el: HTMLElement | null, net?: numbe
 export const netOf = (seat: string) => avatarNet.get(seat)
 export const avatarRect = (seat: string) => avatars.get(seat)?.getBoundingClientRect()
 
+// ── 命中時換表情：每顆頭像登記自己的「被打中了」（電腦丟玩家時用） ──
+const hits = new Map<string, (item: string) => void>()
+export function registerHit(seat: string, fn: ((item: string) => void) | null) {
+  if (fn) hits.set(seat, fn)
+  else hits.delete(seat)
+}
+export const hitSeat = (seat: string, item: string) => hits.get(seat)?.(item)
+
+/** 這一局電腦會不會丟玩家（v1.1.12）：只有單人對電腦（PlayScreen 開局時設，連線、同機雙打、看電腦玩不會） */
+export const cpuTossLive = ref(false)
+
 // ── 查看個人資料要的東西 ──
 export interface TossInfo {
   name: string
   look: Look
   /** 電腦：個性標籤；真人：沒有 */
   tag?: string
+  /** 電腦：對手編號（丟道具的個性照它） */
+  cpu?: number
   human?: boolean
   level?: number
   titles?: string[]
@@ -127,7 +140,7 @@ export interface TossInfo {
 /** 對手（電腦：名字、個性、頭像；真人：名字、稱號、頭像） */
 export function tossInfoOf(op: Opponent, level?: number): TossInfo {
   if (op.human) return { name: op.name, look: op.look, human: true, level, titles: op.tag ? op.tag.split('・') : [] }
-  return { name: op.name, look: op.look, tag: op.tag }
+  return { name: op.name, look: op.look, tag: op.tag, cpu: op.id }
 }
 /** 自己 */
 export function myTossInfo(name?: string): TossInfo {
