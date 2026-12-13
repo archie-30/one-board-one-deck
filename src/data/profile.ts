@@ -135,6 +135,30 @@ export const AVATAR_FILLS: { value: Fill; level: number }[] = [
   { value: 'grid', level: 22 },
   { value: 'split', level: 30 },
 ]
+/** 飾品戴在哪裡（v1.2.9）：最多同時戴兩個，同一個位置只能一個（兩頂帽子會疊在一起） */
+export type AccSlot = 'top' | 'eyes' | 'cheek' | 'mouth'
+export const ACC_SLOT: Record<Exclude<Acc, 'none'>, AccSlot> = {
+  blush: 'cheek',
+  glasses: 'eyes',
+  shades: 'eyes',
+  monocle: 'eyes',
+  eyepatch: 'eyes',
+  mustache: 'mouth',
+  bow: 'top',
+  party: 'top',
+  headphones: 'top',
+  halo: 'top',
+  crown: 'top',
+  cap: 'top',
+  beanie: 'top',
+  tophat: 'top',
+  catears: 'top',
+  horns: 'top',
+  flower: 'top',
+  sprout: 'top',
+}
+/** 同時最多戴幾個飾品 */
+export const ACC_MAX = 2
 export const AVATAR_ACCS: { value: Acc; level: number }[] = [
   { value: 'none', level: 1 },
   { value: 'blush', level: 2 },

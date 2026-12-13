@@ -9,5 +9,7 @@ export interface Look {
   tone: Tone
   fill: Fill
   acc?: Acc
+  /** 第二個飾品（v1.2.9：可以同時戴兩個，位置不能一樣，見 data/profile.ts 的 ACC_SLOT） */
+  acc2?: Acc
 }
 export type Mood = 'idle' | 'think' | 'happy' | 'sad' | 'smug' | 'shock'

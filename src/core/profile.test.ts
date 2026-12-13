@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { gainXp, hasPart, ownPart, partPool, setLook, hasTitle, isFresh, seeTitle, levelOf, levelProgress, levelStart, profile, resetProfile, saveProfile, unlockQueue } from './profile'
+import { accsOf, wearAcc, gainXp, hasPart, ownPart, partPool, setLook, hasTitle, isFresh, seeTitle, levelOf, levelProgress, levelStart, profile, resetProfile, saveProfile, unlockQueue } from './profile'
 import { XP_GAME_CAP } from '@/data/profile'
 
 describe('個人資料：經驗值與稱號', () => {
@@ -112,5 +112,31 @@ describe('個人資料：經驗值與稱號', () => {
     expect(profile.xp).toBe(0)
     expect(profile.name).toBe('小明')
     expect(profile.titles.length).toBe(3)
+  })
+})
+
+describe('頭像飾品：最多戴兩個（v1.2.9）', () => {
+  const base = { shape: 'circle', tone: 'ink', fill: 'solid', acc: 'none' } as const
+  it('不同位置可以一起戴；同位置換掉；再點一次拿下；「不戴」全部拿下', () => {
+    let l = wearAcc({ ...base }, 'glasses')
+    l = wearAcc(l, 'crown')
+    expect(accsOf(l)).toEqual(['glasses', 'crown'])
+    l = wearAcc(l, 'cap')
+    expect(accsOf(l)).toEqual(['glasses', 'cap'])
+    l = wearAcc(l, 'glasses')
+    expect(accsOf(l)).toEqual(['cap'])
+    expect(l.acc2).toBeUndefined()
+    l = wearAcc(wearAcc(l, 'mustache'), 'none')
+    expect(accsOf(l)).toEqual([])
+    expect(l.acc).toBe('none')
+  })
+  it('已經兩個時戴第三個（不同位置）換掉比較早戴的', () => {
+    const l = wearAcc(wearAcc(wearAcc({ ...base }, 'blush'), 'glasses'), 'crown')
+    expect(accsOf(l)).toEqual(['glasses', 'crown'])
+  })
+  it('存著還沒抽到的飾品會被拿掉，另一個留著', () => {
+    ownPart('acc:glasses')
+    setLook({ ...base, acc: 'tophat', acc2: 'glasses' })
+    expect(accsOf(profile.look)).toEqual(['glasses'])
   })
 })

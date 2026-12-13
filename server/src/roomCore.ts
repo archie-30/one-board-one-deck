@@ -34,7 +34,7 @@ export const CHECK_MS = 10_000 + 1500
 
 export interface Profile {
   name: string
-  look?: { shape: string; tone: string; fill: string; acc?: string }
+  look?: { shape: string; tone: string; fill: string; acc?: string; acc2?: string }
   level?: number
   titles?: string[]
   /** 戰績：[玩了幾場, 贏幾場]（對局裡長按頭像看個人資料用） */
@@ -158,8 +158,9 @@ export function parseProfile(raw: unknown): Profile | null {
     const l = r.look as Record<string, unknown>
     if (!l || typeof l !== 'object') return null
     for (const k of ['shape', 'tone', 'fill']) if (typeof l[k] !== 'string' || !WORD.test(l[k] as string)) return null
-    if (l.acc !== undefined && (typeof l.acc !== 'string' || !WORD.test(l.acc))) return null
-    out.look = { shape: l.shape as string, tone: l.tone as string, fill: l.fill as string, ...(l.acc ? { acc: l.acc as string } : {}) }
+    for (const k of ['acc', 'acc2']) if (l[k] !== undefined && (typeof l[k] !== 'string' || !WORD.test(l[k] as string))) return null
+    // acc2＝第二個飾品（v1.2.9）
+    out.look = { shape: l.shape as string, tone: l.tone as string, fill: l.fill as string, ...(l.acc ? { acc: l.acc as string } : {}), ...(l.acc && l.acc2 ? { acc2: l.acc2 as string } : {}) }
   }
   if (r.level !== undefined) {
     if (typeof r.level !== 'number' || !Number.isInteger(r.level) || r.level < 1 || r.level > 100000) return null
