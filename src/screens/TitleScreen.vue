@@ -350,11 +350,18 @@ html.en .big {
 .foot > * {
   flex: none;
 }
-/* 個人資料、轉蛋兩顆一樣大（v1.2.0 使用者要的；v1.2.2 嫌太長，縮短） */
+/* 個人資料、轉蛋兩顆一樣大（v1.2.0 使用者要的；v1.2.2 嫌太長，縮短；v1.2.10 兩位數等級在手機上換行，加寬一點、等級字收小） */
 .foot > :deep(.chip),
 .foot > .gbtn {
-  width: 5.5rem;
+  width: 6rem;
   justify-content: flex-start;
+}
+.foot > :deep(.chip) {
+  gap: 0.3rem;
+  padding-right: 0.4rem;
+}
+.foot > :deep(.chip .lv) {
+  font-size: 0.78rem;
 }
 .foot > :deep(.chip .bar) {
   width: 2.1rem;
