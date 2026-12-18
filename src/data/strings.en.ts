@@ -2132,6 +2132,8 @@ export const en: Strings = {
     cpuMiss: (name: string) => `${name} missed.`,
     cpuSunk: (name: string, ship: string) => `${name} sank your ${ship}!`,
     myFleet: (n: number) => `My fleet: ${n} left`,
+    mySea: 'My waters',
+    foeSea: 'Enemy waters',
     foeFleet: "Opponent's fleet",
     ships: {
       classic: ['carrier', 'battleship', 'cruiser', 'submarine', 'destroyer'],

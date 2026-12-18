@@ -2173,6 +2173,8 @@ export const zh = {
     cpuMiss: (name: string) => `${name}沒打中。`,
     cpuSunk: (name: string, ship: string) => `${name}擊沉了你的${ship}！`,
     myFleet: (n: number) => `我的船隊・剩 ${n} 艘`,
+    mySea: '我的海域',
+    foeSea: '對方海域',
     foeFleet: '對方的船隊',
     ships: {
       classic: ['航空母艦', '戰艦', '巡洋艦', '潛艇', '驅逐艦'],
