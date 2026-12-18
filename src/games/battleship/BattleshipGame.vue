@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 海戰棋對局：猜拳 → 擺船 → 輪流開火。
 // 擺船：中間是自己的海域，船先隨機擺好；點一艘選起來、再點一次轉向，點海面把它搬過去（點的那一格當船頭）。
-// 開火：中間換成對方的海域，點一格出現準星，再點一次（或按「開火」）才打；左邊小張的是自己的船隊。
+// 開火：右邊那片是對方的海域，點一格出現準星，再點一次（或按「開火」）才打。
+// 版面：最左邊一欄上面是對手、下面是你；中間兩片海域（左邊自己的、右邊對方的，正在用的那片大一點）；右邊狀態和按鈕。
 // 只有單人對電腦（不連線、不同機雙打、不看電腦玩、沒有 3D、不能悔棋：悔了就等於偷看過結果）。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
@@ -27,7 +28,7 @@ import RpsDuel from '@/ui/RpsDuel.vue'
 import TossTarget from '@/ui/toss/TossTarget.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
-import BattleshipGrid from './BattleshipGrid.vue'
+import BattleshipGrid, { type ShipKind } from './BattleshipGrid.vue'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
@@ -98,7 +99,7 @@ const ghost = computed(() => {
   if (phase.value !== 'placing' || picked.value < 0 || hovered.value === null) return null
   if (shipAt(setup.size, fleet.value, hovered.value) === picked.value) return null
   const ship = movedTo(picked.value, hovered.value)
-  return { ship, ok: canPlace(setup.size, fleet.value, ship, touch, picked.value) }
+  return { ship, kind: kinds[picked.value], ok: canPlace(setup.size, fleet.value, ship, touch, picked.value) }
 })
 const fleetOk = computed(() => fleetProblem(setup.size, setup.fleet, fleet.value, touch) === null)
 function setShip(i: number, ship: Ship) {
@@ -149,8 +150,14 @@ function rotate() {
   message.value = T.cantTurn
   playSound('error')
 }
+/** 隨機擺放：船一艘艘滑到新的位置 */
+const shuffling = ref(false)
+let shuffleTimer = 0
 function shuffleFleet() {
   if (phase.value !== 'placing') return
+  shuffling.value = true
+  window.clearTimeout(shuffleTimer)
+  shuffleTimer = window.setTimeout(() => (shuffling.value = false), 640 + setup.fleet.length * 70)
   fleet.value = freshFleet()
   picked.value = -1
   message.value = ''
@@ -206,6 +213,8 @@ function flash(who: 0 | 1, mood: Mood) {
   }, 1300)
 }
 
+/** 每艘船的種類（畫圖用，跟 shipName 同一個順序） */
+const kinds: ShipKind[] = setup.fleet.length === 4 ? ['carrier', 'battleship', 'cruiser', 'destroyer'] : ['carrier', 'battleship', 'cruiser', 'sub', 'destroyer']
 const shipName = (i: number) => T.ships[setup.fleet.length === 4 ? 'small' : 'classic'][i] ?? ''
 /** 開一發（who：0 = 左邊的你、1 = 右邊的電腦） */
 function commit(cell: number, who: 0 | 1) {
@@ -339,8 +348,9 @@ const resultTitle = computed(() => (won.value ? T.win : T.lose(opponent.value.na
 /** 對方海域上看得到的船：打沉的（結束後全部亮出來） */
 const foeShips = computed(() => {
   const all = state.value.ships[opSide.value]
-  if (phase.value === 'over') return { ships: all, dead: state.value.sunk[human.value] }
-  return { ships: state.value.sunk[human.value].map((i) => all[i]), dead: state.value.sunk[human.value].map((_, k) => k) }
+  if (phase.value === 'over') return { ships: all, kinds, dead: state.value.sunk[human.value] }
+  const sunk = state.value.sunk[human.value]
+  return { ships: sunk.map((i) => all[i]), kinds: sunk.map((i) => kinds[i]), dead: sunk.map((_, k) => k) }
 })
 const lastOn = (side: Side) => (state.value.last && state.value.last.side === side && state.value.last.cell >= 0 ? state.value.last.cell : null)
 /** 對方船隊的狀況（右邊那一排小船：打沉的打叉） */
@@ -349,7 +359,7 @@ const foeFleet = computed(() => {
   return setup.fleet.map((len, i) => ({ len, dead: sunk.has(i) }))
 })
 const myFleetLeft = computed(() => (phase.value === 'playing' || phase.value === 'over' ? setup.fleet.length - state.value.sunk[opSide.value].length : setup.fleet.length))
-/** 中間那片海：擺船時是自己的、開打後是對方的 */
+/** 擺船（含猜拳）時自己的海域放大，開打後對方的放大 */
 const placing = computed(() => phase.value === 'placing' || phase.value === 'rps')
 
 // ── 保存進度並退出 ──
@@ -374,53 +384,63 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
-    <aside class="side left">
-      <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :info="myTossInfo(meName)"><Avatar :look="myLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
-      </div>
-      <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
-      <template v-if="!placing">
-        <p class="t-label tg">{{ T.myFleet(myFleetLeft) }}</p>
-        <div class="mini rise" style="--i: 2">
-          <BattleshipGrid compact :size="setup.size" :ships="state.ships[human]" :dead="state.sunk[opSide]" :marks="state.shots[opSide]" :last="lastOn(opSide)" />
+    <!-- 最左邊一欄：上面對手、下面你 -->
+    <aside class="side people">
+      <div class="seat">
+        <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
+          <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
         </div>
-      </template>
+        <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
+        <p class="t-label tg">{{ opponent.tag }}</p>
+      </div>
+      <div class="seat">
+        <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
+          <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :info="myTossInfo(meName)"><Avatar :look="myLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
+        </div>
+        <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
+      </div>
     </aside>
 
-    <div class="board-wrap">
-      <Transition name="sea" mode="out-in">
-        <BattleshipGrid
-          v-if="placing"
-          key="mine"
-          :size="setup.size"
-          :ships="fleet"
-          :picked="picked"
-          :ghost="ghost"
-          :interactive="phase === 'placing'"
-          @pick="placePick"
-          @hover="(c) => (hovered = c)"
-        />
-        <BattleshipGrid
-          v-else
-          key="foe"
-          :size="setup.size"
-          :ships="foeShips.ships"
-          :dead="foeShips.dead"
-          :marks="state.shots[human]"
-          :aim="myTurn ? aim : null"
-          :last="lastOn(human)"
-          :interactive="myTurn"
-          @pick="firePick"
-        />
-      </Transition>
+    <!-- 中間兩片海域：左邊自己的、右邊對方的 -->
+    <div class="seas" :class="placing ? 'mine-on' : 'foe-on'">
+      <div class="pane mine">
+        <p class="cap t-black">{{ placing ? T.mySea : T.myFleet(myFleetLeft) }}</p>
+        <div class="board">
+          <BattleshipGrid
+            v-if="placing"
+            :size="setup.size"
+            :ships="fleet"
+            :kinds="kinds"
+            :picked="picked"
+            :ghost="ghost"
+            :shuffling="shuffling"
+            :interactive="phase === 'placing'"
+            @pick="placePick"
+            @hover="(c) => (hovered = c)"
+          />
+          <BattleshipGrid v-else :size="setup.size" :ships="state.ships[human]" :kinds="kinds" :dead="state.sunk[opSide]" :marks="state.shots[opSide]" :last="lastOn(opSide)" />
+        </div>
+      </div>
+      <div class="pane foe">
+        <p class="cap t-black">{{ T.foeSea }}</p>
+        <div class="board">
+          <BattleshipGrid
+            :size="setup.size"
+            :ships="foeShips.ships"
+            :kinds="foeShips.kinds"
+            :dead="foeShips.dead"
+            :marks="placing ? [] : state.shots[human]"
+            :aim="myTurn ? aim : null"
+            :last="placing ? null : lastOn(human)"
+            :interactive="myTurn"
+            @pick="firePick"
+          />
+        </div>
+      </div>
     </div>
 
     <aside class="side right">
-      <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-        <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
-      </div>
-      <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
-      <p class="t-label tg">{{ opponent.tag }}</p>
+      <p class="t-label tg">{{ T.foeFleet }}</p>
       <div class="fleet" :aria-label="T.foeFleet">
         <span v-for="(s, i) in foeFleet" :key="i" class="boat" :class="{ dead: s.dead }">
           <i v-for="k in s.len" :key="k" />
@@ -477,39 +497,52 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   display: flex;
   height: 100%;
   align-items: stretch;
-  gap: 1.2rem;
-  padding: 0.7rem 1.2rem;
+  gap: 0.9rem;
+  padding: 0.6rem 0.9rem;
 }
-/* 海域：正方形放到最大，兩邊要留給名字和按鈕 */
-.board-wrap {
-  width: min(calc(100vw - 21rem - var(--cut-l) - var(--cut-r)), calc(100vh - 1.6rem - var(--cut-t) - var(--cut-b)), 560px);
-  aspect-ratio: 1;
-  align-self: center;
-  flex-shrink: 0;
+/* 中間兩片海域：正在用的那片大一點（寬度平順過渡），正方形照可用的高度縮 */
+.seas {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  container-type: size;
   animation: rise 520ms var(--ease-out) both;
 }
-.board-wrap :deep(svg) {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.sea-enter-active {
+.pane {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 calc(56% - 0.45rem);
+  flex-direction: column;
+  align-items: center;
   transition:
-    transform 380ms var(--ease-back),
-    opacity 240ms;
+    flex-basis 460ms var(--ease-out),
+    opacity 300ms;
 }
-.sea-leave-active {
-  transition:
-    transform 220ms ease-in,
-    opacity 200ms;
+.mine-on .foe,
+.foe-on .mine {
+  flex-basis: calc(44% - 0.45rem);
 }
-.sea-enter-from {
-  opacity: 0;
-  transform: translateY(1.2rem) scale(0.96);
+.mine-on .foe {
+  opacity: 0.55;
 }
-.sea-leave-to {
-  opacity: 0;
-  transform: translateY(0.8rem) scale(0.97);
+.cap {
+  margin-bottom: 0.25rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  transition: color 300ms;
+}
+.mine-on .mine .cap,
+.foe-on .foe .cap {
+  color: var(--color-ink);
+}
+.board {
+  width: min(100%, 100cqh - 1.4rem);
+  aspect-ratio: 1;
 }
 .side {
   display: flex;
@@ -518,18 +551,27 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   flex-direction: column;
   align-items: center;
 }
-.side.left {
-  justify-content: flex-end;
-  padding-bottom: 0.6rem;
+/* 最左邊一欄：上面留給左上角的選單按鈕 */
+.side.people {
+  min-width: 5rem;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  padding: 3.3rem 0 0.4rem;
+}
+.seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .side.right {
-  min-width: 10.2rem;
+  min-width: 9.8rem;
+  flex: 0 0 auto;
   padding-top: 0.4rem;
 }
 .who {
   position: relative;
-  width: 4.4rem;
-  height: 4.4rem;
+  width: 3.8rem;
+  height: 3.8rem;
   flex-shrink: 0;
   transition: transform 300ms var(--ease-back);
 }
@@ -548,8 +590,10 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   position: relative;
   margin-top: 0.4rem;
   padding: 0 0.3rem;
-  font-size: 1.1rem;
+  font-size: 0.98rem;
   line-height: 1.3;
+  max-width: 6rem;
+  text-align: center;
 }
 .hl {
   position: absolute;
@@ -567,15 +611,6 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   font-size: 0.5rem;
   color: var(--color-ink-2);
   text-align: center;
-}
-/* 左邊：自己的船隊（小張的海域） */
-.mini {
-  width: min(9rem, 100%, calc(100vh - 13rem));
-  margin-top: 0.4rem;
-}
-.mini :deep(svg) {
-  display: block;
-  width: 100%;
 }
 /* 右邊：對方的船隊（每艘一排小格，打沉的打叉） */
 .fleet {
@@ -676,8 +711,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   flex: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sea-enter-active,
-  .sea-leave-active {
+  .pane {
     transition: none;
   }
 }
