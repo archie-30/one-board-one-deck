@@ -12,6 +12,7 @@ import BluffCover from './covers/BluffCover.vue'
 import CrazyBigTwoCover from './covers/CrazyBigTwoCover.vue'
 import ChessCover from './covers/ChessCover.vue'
 import Connect4Cover from './covers/Connect4Cover.vue'
+import BattleshipCover from './covers/BattleshipCover.vue'
 import GoCover from './covers/GoCover.vue'
 import GomokuCover from './covers/GomokuCover.vue'
 import OthelloCover from './covers/OthelloCover.vue'
@@ -459,6 +460,21 @@ export const GAMES: GameDef[] = [
     component: defineAsyncComponent(() => import('./connect4/Connect4Game.vue')),
     settings: [level(), timer()],
   },
+  {
+    id: 'battleship',
+    category: 'board',
+    name: S.battleship.name,
+    summary: S.battleship.summary,
+    players: S.battleship.players,
+    cover: BattleshipCover,
+    tags: S.battleship.tags,
+    // 還沒做連線（伺服器沒有這個玩法）
+    offline: true,
+    rulesIntro: withTimer(S.battleship.rules, [...TR.board]),
+    tutorial: defineAsyncComponent(() => import('./battleship/BattleshipTutorial.vue')),
+    component: defineAsyncComponent(() => import('./battleship/BattleshipGame.vue')),
+    settings: [level(), toggle('apart', S.battleship.settings.apart, false), timer()],
+  },
 ]
 
 export const getGame = (id: string): GameDef => GAMES.find((g) => g.id === id) ?? GAMES[0]
@@ -469,4 +485,6 @@ export const seatsOf = (g: GameDef): number => g.seats ?? (g.category === 'cards
 /** 照規則設定的人數（步步為營可以選 4 人；跟伺服器 games.ts 的 seatsFor 一致） */
 export const seatsWith = (g: GameDef, options?: Record<string, string | boolean> | null): number => (g.id === 'quoridor' && options?.players === '4' ? 4 : seatsOf(g))
 /** 可以連線對戰的玩法（單人的接龍不行） */
-export const onlineGames = (category: GameCategory): GameDef[] => gamesIn(category).filter((g) => seatsOf(g) > 1)
+/** 能不能連線：單人玩法、還沒做連線的（offline）不行 */
+export const canOnline = (g: GameDef): boolean => seatsOf(g) > 1 && !g.offline
+export const onlineGames = (category: GameCategory): GameDef[] => gamesIn(category).filter(canOnline)

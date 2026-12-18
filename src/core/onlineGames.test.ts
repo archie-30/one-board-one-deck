@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import { BEGINNER_BOT, BOT_TOTAL, GAME_SEATS, MATCH_RULES } from '../../server/src/games'
 import { OPPONENTS } from '../data/names'
-import { GAMES, getGame, seatsOf } from '../games/registry'
+import { GAMES, canOnline, getGame, seatsOf } from '../games/registry'
 
 it('伺服器認得的玩法與人數，跟遊戲註冊表一樣（單人玩法不能連線）', () => {
-  const fromRegistry = Object.fromEntries(GAMES.filter((g) => seatsOf(g) > 1).map((g) => [g.id, seatsOf(g)]))
+  const fromRegistry = Object.fromEntries(GAMES.filter(canOnline).map((g) => [g.id, seatsOf(g)]))
   expect(GAME_SEATS).toEqual(fromRegistry)
 })
 

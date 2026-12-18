@@ -48,6 +48,9 @@ const FEELS: Partial<Record<Feel, [number[], number]>> = {
   gKeep: [[12], 100],
   splat: [[26], 190],
   chime: [[14, 40, 14], 110],
+  // 海戰棋：落水輕、打中重
+  splash: [[14], 120],
+  boom: [[45, 40, 25], 240],
   // 輪到你：明顯一點
   turn: [[40, 70, 40], 230],
 }

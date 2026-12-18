@@ -7,10 +7,9 @@ export const NEWS: {
   extra?: 'board3d'
   feature?: 'toss'
 } = {
-  // 新功能：丟道具（v1.1.4 使用者要的）
-  id: 'feature-2026-12-toss',
-  /** 截止時間：手機自己的時間，2026/12/13 23:59 之前（含）才跳（使用者定的） */
-  until: new Date(2026, 11, 13, 23, 59, 59).getTime(),
-  games: [],
-  feature: 'toss',
+  // 新玩法：海戰棋（v1.3.0）
+  id: 'modes-2026-12-battleship',
+  /** 截止時間：手機自己的時間，2026/12/22 23:59 之前（含）才跳（使用者定的） */
+  until: new Date(2026, 11, 22, 23, 59, 59).getTime(),
+  games: ['battleship'],
 }
