@@ -22,7 +22,7 @@ import { fullscreenSettled } from '@/core/fullscreen'
 import { gamePrefs, recentAt, settings, stats } from '@/core/settings'
 import { S } from '@/data/strings'
 import { resolveOptions } from '@/games/options'
-import { gamesIn, getGame, seatsOf } from '@/games/registry'
+import { canOnline, gamesIn, getGame, seatsOf } from '@/games/registry'
 import type { GameCategory } from '@/games/types'
 import Icon from '@/ui/art/Icon.vue'
 import { canHotseat, hotseatPick } from '@/core/hotseat'
@@ -640,14 +640,14 @@ const onlineOpen = ref(false)
 const inRoom = computed(() => !!online.room)
 /** 這張卡片在房間裡能不能按：單人玩法不能連線；已經是房間模式就不用再按 */
 const roomAction = computed<'change' | 'recommend' | 'solo' | 'current'>(() => {
-  if (seatsOf(game.value) <= 1) return 'solo'
+  if (!canOnline(game.value)) return 'solo'
   if (online.room?.gameId === game.value.id) return 'current'
   return canChangeMode.value ? 'change' : 'recommend'
 })
 const recommendedId = ref('')
 const roomLabel = computed(() => {
   const a = roomAction.value
-  if (a === 'solo') return S.online.solo
+  if (a === 'solo') return game.value.offline ? S.online.noOnline : S.online.solo
   if (a === 'current') return S.online.isCurrent
   if (a === 'change') return S.online.change
   return recommendedId.value === game.value.id ? S.online.recommended : S.online.recommend
@@ -900,7 +900,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
         <div class="acts">
           <!-- 難度：固定在「開始遊戲」上面 -->
-          <p v-if="inRoom" class="recent rise solo" style="--i: 3">{{ seatsOf(game) > 1 ? S.online.seatsFor(seatsOf(game)) : S.online.solo }}</p>
+          <p v-if="inRoom" class="recent rise solo" style="--i: 3">{{ canOnline(game) ? S.online.seatsFor(seatsOf(game)) : game.offline ? S.online.noOnline : S.online.solo }}</p>
           <!-- 同機雙打：沒有電腦，難度反灰；右邊小字換成雙打說明（整排位置不變，下面的按鈕不會跳） -->
           <div v-else-if="quick" class="quick rise" style="--i: 3" :class="{ off: duo || autoStrong }" :title="quick.help">
             <span class="t-label">{{ quick.label }}</span>

@@ -36,6 +36,9 @@ export type SfxName =
   | 'whoosh'
   | 'splat'
   | 'chime'
+  // 海戰棋：炮彈落水、打中船爆開
+  | 'splash'
+  | 'boom'
   // 轉蛋（v1.2.0 使用者要的：跟遊戲裡聽到的不一樣，像真的扭蛋機）
   | 'gCoin'
   | 'gCrank'
@@ -601,6 +604,37 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
       kalimba(b, 0.14, rand, 1174.66, 0.9)
       return b.normalize(0.26).data
     }
+    // ── 海戰棋 ──
+    case 'splash': {
+      // 炮彈落水：「噗通」一聲（悶的低頻落水）＋水花往上噴再落回的嘩啦聲
+      b = new Buf(sr, 0.7)
+      const n = Math.ceil(0.08 * sr)
+      const plop = biquad(noise(n, rand), sr, 'lp', (i) => 900 - 600 * (i / n), 1.1)
+      for (let i = 0; i < n; i++) plop[i] *= Math.exp(-i / (0.022 * sr)) * Math.min(1, i / (0.002 * sr))
+      put(b, 0, plop, 1)
+      const m = Math.ceil(0.55 * sr)
+      const spray = biquad(noise(m, rand), sr, 'bp', (i) => 2600 - 1400 * (i / m), 0.7)
+      for (let i = 0; i < m; i++) {
+        const p = i / m
+        spray[i] *= Math.min(1, p * 9) * Math.pow(1 - p, 2.2)
+      }
+      put(b, 0.025, spray, 0.55)
+      return b.normalize(0.42).data
+    }
+    case 'boom': {
+      // 打中船：「碰」的爆炸（很低的轟聲慢慢散掉）＋一開始脆的「喀」
+      b = new Buf(sr, 0.9)
+      const n = Math.ceil(0.85 * sr)
+      const rumble = biquad(noise(n, rand), sr, 'lp', (i) => 520 - 380 * Math.pow(i / n, 0.5), 0.8)
+      for (let i = 0; i < n; i++) rumble[i] *= Math.exp(-i / (0.17 * sr)) * Math.min(1, i / (0.004 * sr))
+      put(b, 0, rumble, 1)
+      put(b, 0, burst(sr, rand, P.knock, { shift: -1, tauMul: 1.2 }), 0.7)
+      const m = Math.ceil(0.05 * sr)
+      const crack = biquad(noise(m, rand), sr, 'bp', 1800, 0.9)
+      for (let i = 0; i < m; i++) crack[i] *= Math.exp(-i / (0.008 * sr))
+      put(b, 0, crack, 0.5)
+      return b.normalize(0.62).data
+    }
     // ── 轉蛋 ──
     case 'gCoin': {
       // 硬幣投進去：鏘一下、在投幣口裡滾兩下
@@ -697,4 +731,4 @@ export function renderSfx(name: SfxName, sr: number, seed = 1): Float32Array {
   }
 }
 
-export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick', 'tick', 'whoosh', 'splat', 'chime', 'gCoin', 'gCrank', 'gRoll', 'gDrop', 'gZoom', 'gPop', 'gPrize', 'gShiny', 'gKeep']
+export const SFX_NAMES: SfxName[] = ['tap', 'slide', 'error', 'win', 'lose', 'draw', 'reveal', 'correct', 'shuffle', 'deal', 'card', 'flip', 'cardPick', 'collect', 'pass', 'stone', 'stonePick', 'capture', 'piece', 'chessCapture', 'xqPiece', 'xqCapture', 'piecePick', 'tick', 'whoosh', 'splat', 'chime', 'splash', 'boom', 'gCoin', 'gCrank', 'gRoll', 'gDrop', 'gZoom', 'gPop', 'gPrize', 'gShiny', 'gKeep']
