@@ -146,10 +146,11 @@ describe('海戰棋：電腦', () => {
       expect([2, 10, 11, 12]).not.toContain(c)
     }
   })
-  it('難度越高，打沉整支船隊要的發數越少', { timeout: 60000 }, () => {
+  // 挑戰每一發要推算好幾百種擺法，局數放少一點（CI 的機器比較慢，曾經跑超過 60 秒）
+  it('難度越高，打沉整支船隊要的發數越少', { timeout: 120000 }, () => {
     const mid = averageShots('mid', 60, 1)
-    const high = averageShots('high', 100, 2)
-    const master = averageShots('master', 100, 3)
+    const high = averageShots('high', 60, 2)
+    const master = averageShots('master', 36, 3)
     const low = averageShots('low', 60, 4)
     expect(low).toBeGreaterThan(mid + 5)
     expect(mid).toBeGreaterThan(high + 3)
