@@ -543,23 +543,6 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     <TurnTimer v-if="timed" :side="phase === 'placing' || state.turn === human ? 'left' : 'right'" :active="(phase === 'playing' && !(grace && state.turn === human)) || (!!bn && canPlaceNow)" :paused="!bn && menuOpen" :seconds="phase === 'placing' ? BATTLESHIP_PLACE_SECONDS : TURN_SECONDS.board" :turn-key="phase === 'placing' ? 'place' : state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
-    <!-- 最左邊一欄：上面對手、下面你 -->
-    <aside class="side people">
-      <div class="seat">
-        <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-          <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
-        </div>
-        <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
-        <p class="t-label tg">{{ opponent.tag }}</p>
-      </div>
-      <div class="seat">
-        <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-          <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :info="watching ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
-        </div>
-        <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
-      </div>
-    </aside>
-
     <!-- 中間兩片海域：左邊自己的、右邊對方的 -->
     <div class="seas" :class="placing ? 'mine-on' : 'foe-on'">
       <div class="pane mine">
@@ -602,7 +585,27 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </div>
 
     <aside class="side right">
-      <p class="t-label tg">{{ T.foeFleet }}</p>
+      <!-- 右邊上面：對手、你（v1.3.3 從最左邊搬過來，海域變大） -->
+      <div class="seats">
+        <div class="seat">
+          <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
+            <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
+          </div>
+          <div class="txt">
+            <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
+            <p class="t-label tg">{{ opponent.tag }}</p>
+          </div>
+        </div>
+        <div class="seat">
+          <div class="who rise" style="--i: 2" :class="{ active: phase === 'playing' && state.turn === human }">
+            <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :info="watching ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
+          </div>
+          <div class="txt">
+            <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
+          </div>
+        </div>
+      </div>
+      <p class="t-label tg ftg">{{ T.foeFleet }}</p>
       <div class="fleet" :aria-label="T.foeFleet">
         <span v-for="(s, i) in foeFleet" :key="i" class="boat" :class="{ dead: s.dead }">
           <i v-for="k in s.len" :key="k" />
@@ -715,17 +718,22 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   flex-direction: column;
   align-items: center;
 }
-/* 最左邊一欄：上面留給左上角的選單按鈕 */
-.side.people {
-  min-width: 5rem;
-  flex: 0 0 auto;
-  justify-content: space-between;
-  padding: 3.3rem 0 0.4rem;
+/* 右邊上面兩位：頭像＋名字一排 */
+.seats {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.45rem;
 }
 .seat {
   display: flex;
-  flex-direction: column;
+  min-width: 0;
   align-items: center;
+  gap: 0.5rem;
+}
+.txt {
+  min-width: 0;
+  flex: 1;
 }
 .side.right {
   min-width: 9.8rem;
@@ -734,13 +742,13 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 }
 .who {
   position: relative;
-  width: 3.8rem;
-  height: 3.8rem;
+  width: 2.9rem;
+  height: 2.9rem;
   flex-shrink: 0;
   transition: transform 300ms var(--ease-back);
 }
 .who.active {
-  transform: translateY(-0.3rem);
+  transform: translateX(0.2rem);
 }
 .av {
   position: absolute;
@@ -752,12 +760,15 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
 }
 .nm {
   position: relative;
-  margin-top: 0.4rem;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
   padding: 0 0.3rem;
-  font-size: 0.98rem;
+  font-size: 0.92rem;
   line-height: 1.3;
-  max-width: 6rem;
-  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: top;
 }
 .hl {
   position: absolute;
@@ -772,8 +783,12 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   transform: none;
 }
 .tg {
+  padding: 0 0.3rem;
   font-size: 0.5rem;
   color: var(--color-ink-2);
+}
+.ftg {
+  margin-top: 0.7rem;
   text-align: center;
 }
 /* 右邊：對方的船隊（每艘一排小格，打沉的打叉） */
@@ -783,7 +798,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.3rem 0.5rem;
-  margin-top: 0.5rem;
+  margin-top: 0.3rem;
 }
 .boat {
   position: relative;
