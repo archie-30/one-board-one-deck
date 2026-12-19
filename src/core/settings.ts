@@ -87,6 +87,8 @@ interface Stats {
   shogi: { wins: number; losses: number; draws: number }
   connect4: { wins: number; losses: number; draws: number }
   battleship: { wins: number; losses: number }
+  /** 十三隻：玩了幾局、拿第一幾次、最高分（各難度） */
+  thirteen: { rounds: number; wins: number; best: number; bestBy: Record<string, number> }
   /** 近百場戰況：「遊戲:難度」→ 最近最多 100 場的結果，一個字一場（w 贏、l 輸、d 和） */
   recent: Record<string, string>
   /** 一次性搬家記號（0＝還沒搬）：3＝牌類難度改成低／中／高；4＝大老二「玩到分出名次」改成預設開 */
@@ -133,6 +135,7 @@ const STATS_DEFAULT: Stats = {
   shogi: { wins: 0, losses: 0, draws: 0 },
   connect4: { wins: 0, losses: 0, draws: 0 },
   battleship: { wins: 0, losses: 0 },
+  thirteen: { rounds: 0, wins: 0, best: 0, bestBy: {} },
   recent: {},
   cardLevels: 0,
 }
@@ -180,9 +183,9 @@ if (stats.cardLevels < 4) {
 if (stats.solitaire.best > 0 && !Object.keys(stats.solitaire.bestBy).length) stats.solitaire.bestBy.easy = stats.solitaire.best
 
 /** 某個難度的最高分 */
-export const bestAt = (game: 'bigtwo' | 'crazybigtwo' | 'solitaire' | 'spider' | 'pyramid', level: string): number => stats[game].bestBy[level] ?? 0
+export const bestAt = (game: 'bigtwo' | 'crazybigtwo' | 'solitaire' | 'spider' | 'pyramid' | 'thirteen', level: string): number => stats[game].bestBy[level] ?? 0
 /** 記下一個分數：這個難度的最高分、所有難度裡的最高分都更新 */
-export function recordBest(game: 'bigtwo' | 'crazybigtwo' | 'solitaire' | 'spider' | 'pyramid', level: string, value: number) {
+export function recordBest(game: 'bigtwo' | 'crazybigtwo' | 'solitaire' | 'spider' | 'pyramid' | 'thirteen', level: string, value: number) {
   const g = stats[game]
   g.bestBy[level] = Math.max(g.bestBy[level] ?? 0, value)
   g.best = Math.max(g.best, value)
