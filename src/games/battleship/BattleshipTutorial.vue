@@ -69,30 +69,53 @@ const hints = computed(() => {
   return (l.fire?.goals ?? []).filter((c) => !marks.value[c])
 })
 
-function placePick(cell: number) {
+/** 點一下：點船選起來、點選起來的那艘轉 90 度、點海面取消選取 */
+function placeTap(cell: number) {
   if (solved.value) return
   const hit = shipAt(N, fleet.value, cell)
-  if (hit >= 0 && hit === picked.value) {
+  if (hit < 0) return void (picked.value = -1)
+  if (hit === picked.value) {
     const s = fleet.value[hit]
     const turned = { ...s, vert: !s.vert }
     if (!canPlace(N, fleet.value, turned, true, hit)) return playSound('error')
     setShip(hit, turned)
     return
   }
-  if (hit >= 0) {
-    picked.value = hit
+  picked.value = hit
+  playSound('stonePick')
+}
+/** 按住拖：按下去那一格對著手指 */
+const dragging = ref<{ i: number; k: number; ship: Ship | null } | null>(null)
+const ghost = computed(() => {
+  const d = dragging.value
+  return d && d.ship ? { ship: d.ship, ok: canPlace(N, fleet.value, d.ship, true, d.i) } : null
+})
+function placeDrag(cell: number | null, from: number) {
+  if (solved.value) return
+  let d = dragging.value
+  if (!d) {
+    const i = shipAt(N, fleet.value, from)
+    if (i < 0) return
+    const s = fleet.value[i]
+    d = dragging.value = { i, k: s.vert ? Math.floor(from / N) - Math.floor(s.at / N) : (from % N) - (s.at % N), ship: null }
+    picked.value = i
     playSound('stonePick')
-    return
   }
-  if (picked.value < 0) return
-  const s = fleet.value[picked.value]
-  let r = Math.floor(cell / N)
-  let c = cell % N
+  if (cell === null) return void (dragging.value = { ...d, ship: null })
+  const s = fleet.value[d.i]
+  let r = Math.max(0, Math.floor(cell / N) - (s.vert ? d.k : 0))
+  let c = Math.max(0, (cell % N) - (s.vert ? 0 : d.k))
   if (s.vert) r = Math.min(r, N - s.len)
   else c = Math.min(c, N - s.len)
-  const moved = { ...s, at: r * N + c }
-  if (!canPlace(N, fleet.value, moved, true, picked.value)) return playSound('error')
-  setShip(picked.value, moved)
+  dragging.value = { ...d, ship: { ...s, at: r * N + c } }
+}
+function placeDrop(cell: number | null, from: number) {
+  placeDrag(cell, from)
+  const d = dragging.value
+  dragging.value = null
+  if (!d || !d.ship || solved.value || d.ship.at === fleet.value[d.i].at) return
+  if (!canPlace(N, fleet.value, d.ship, true, d.i)) return playSound('error')
+  setShip(d.i, d.ship)
 }
 function setShip(i: number, s: Ship) {
   const next = fleet.value.slice()
@@ -162,7 +185,7 @@ function next() {
     </aside>
     <div class="board-wrap">
       <div class="board-box">
-        <BattleshipGrid v-if="lesson.place" :key="`p${step}`" :size="N" :ships="fleet" :picked="picked" :hints="hints" :interactive="!solved && !finished" @pick="placePick" />
+        <BattleshipGrid v-if="lesson.place" :key="`p${step}`" :size="N" :ships="fleet" :picked="picked" :lifted="ghost ? dragging!.i : -1" :ghost="ghost" :hints="hints" :interactive="!solved && !finished" drag @tap="placeTap" @drag="placeDrag" @drop="placeDrop" />
         <BattleshipGrid v-else :key="`f${step}`" :size="N" :ships="shown" :dead="shown.map((_, i) => i)" :marks="marks" :aim="aim >= 0 ? aim : null" :last="last" :hints="hints" :interactive="!solved && !finished" @pick="firePick" />
       </div>
     </div>

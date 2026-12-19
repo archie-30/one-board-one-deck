@@ -1,20 +1,23 @@
 <script setup lang="ts">
 // 海戰棋對局：猜拳 → 擺船 → 輪流開火。
-// 擺船：中間是自己的海域，船先隨機擺好；點一艘選起來、再點一次轉向，點海面把它搬過去（點的那一格當船頭）。
-// 開火：右邊那片是對方的海域，點一格出現準星，再點一次（或按「開火」）才打。
+// 擺船：中間是自己的海域，船先隨機擺好；按住船拖到別的位置，點一艘選起來、再點一次轉 90 度，點其他地方取消選取。
+// 開火：右邊那片是對方的海域，點一格出現準星，再點一次（或按「開火」）才打。上一發打在哪框黃框。
 // 版面：最左邊一欄上面是對手、下面是你；中間兩片海域（左邊自己的、右邊對方的，正在用的那片大一點）；右邊狀態和按鈕。
-// 只有單人對電腦（不連線、不同機雙打、不看電腦玩、沒有 3D、不能悔棋：悔了就等於偷看過結果）。
+// 連線（useBoardNet）：猜拳後兩邊同時擺船，船隊只送給伺服器、對方看不到；開火的結果由伺服器說（打中、擊沉哪艘）。
+// 不同機雙打、不看電腦玩、沒有 3D、不能悔棋（悔了就等於偷看過結果）。
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
+import { useBoardNet } from '@/core/boardNet'
+import { toAbs, watchSeats } from '@/core/onlineMatch'
 import { useGrace } from '@/core/grace'
 import { opponentById, pickOpponents } from '@/core/opponents'
 import { myLook } from '@/core/profile'
 import { recordResult, stats } from '@/core/settings'
 import { myTossInfo, tossInfoOf } from '@/core/toss'
 import { S } from '@/data/strings'
-import { TURN_SECONDS } from '@/data/timer'
+import { BATTLESHIP_PLACE_SECONDS, TURN_SECONDS } from '@/data/timer'
 import { chooseBattleshipAction } from '@/engine/battleship/ai'
-import { applyBattleship, canPlace, createBattleship, fleetProblem, other, randomFleet, setupFor, shipAt, type BattleshipState, type Ship, type Side } from '@/engine/battleship/rules'
+import { applyBattleship, canPlace, createBattleship, fleetProblem, other, randomFleet, recordShot, setupFor, shipAt, type BattleshipState, type Ship, type Side } from '@/engine/battleship/rules'
 import { asLevel, extraThink } from '@/engine/common/difficulty'
 import { seedRng, type RngState } from '@/engine/common/rng'
 import type { GameDef } from '@/games/types'
@@ -24,6 +27,7 @@ import Btn from '@/ui/Btn.vue'
 import Dialog from '@/ui/Dialog.vue'
 import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
+import RematchBtn from '@/ui/RematchBtn.vue'
 import RpsDuel from '@/ui/RpsDuel.vue'
 import TossTarget from '@/ui/toss/TossTarget.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
@@ -34,13 +38,25 @@ const props = defineProps<{ game: GameDef; options: Record<string, string | bool
 const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
 const T = S.battleship
 const record = stats.battleship
-const rules = props.options
+/** 連線對局：伺服器當裁判；沒有就是一般的單人對電腦 */
+const bn = props.resume
+  ? null
+  : useBoardNet('battleship', {
+      watchStart: (leftFirst) => startAfterRps(leftFirst),
+      apply: (ev) => netApply(ev),
+      undo: () => bn!.next(),
+      resign: (player) => netResign(player),
+      end: (final) => netEnd(final),
+    })
+const watching = !!bn?.watching
+const rules = bn ? { ...props.options, ...bn.net.opts } : props.options
 const timed = rules.timer !== false
 const level = asLevel(rules.difficulty)
 /** 規則設定「船不能碰在一起」打開＝不能緊貼 */
 const touch = rules.apart !== true
 const setup = setupFor(level)
-const meName = S.common.you
+const meName = bn?.watching ? bn.left.name : S.common.you
+const meLook = () => (bn?.watching ? bn.left.look : myLook())
 
 interface Saved {
   state: BattleshipState
@@ -60,7 +76,8 @@ const human = ref<Side>(saved ? saved.human : 0)
 const opSide = computed<Side>(() => other(human.value))
 const state = shallowRef<BattleshipState>(saved ? saved.state : createBattleship(setup.size, setup.fleet, [[], []], touch))
 const grace = useGrace(props.options, state, () => state.value.turn === human.value)
-const opponent = ref(saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+const opponent = ref(bn ? bn.opponent : saved ? opponentById(saved.opponent) : pickOpponents(1)[0])
+if (bn) watchSeats(bn.net, (ps) => (opponent.value = ps[1]))
 const phase = ref<'rps' | 'placing' | 'playing' | 'over'>(saved ? 'playing' : 'rps')
 const menuOpen = ref(false)
 const resultOpen = ref(false)
@@ -68,23 +85,30 @@ const thinking = ref(false)
 const moods = ref<[Mood, Mood]>(['idle', 'idle'])
 /** 狀態列下面那一行：上一發的結果 */
 const note = ref('')
+/** 上一發：[你、對方] 各自打在哪一格 */
+const lastBy = ref<[number, number]>([-1, -1])
+if (saved?.state.last && saved.state.last.cell >= 0) lastBy.value[saved.state.last.side === saved.human ? 0 : 1] = saved.state.last.cell
 const message = ref('')
 
 const timers = new Set<number>()
 const later = (fn: () => void, ms: number) => {
   const id = window.setTimeout(() => {
     timers.delete(id)
-    if (menuOpen.value) later(fn, 250)
+    if (menuOpen.value && !bn) later(fn, 250)
     else fn()
   }, ms)
   timers.add(id)
 }
-onBeforeUnmount(() => timers.forEach((t) => window.clearTimeout(t)))
+onBeforeUnmount(() => {
+  timers.forEach((t) => window.clearTimeout(t))
+  bn?.stop()
+})
 
 // ── 擺船 ──
 const fleet = ref<Ship[]>(saved ? saved.state.ships[saved.human] : freshFleet())
 const picked = ref(-1)
-const hovered = ref<number | null>(null)
+/** 正在拖的船：哪一艘、按下去那一格在船身的第幾格、現在拖到哪（船頭） */
+const dragging = ref<{ i: number; k: number; ship: Ship | null } | null>(null)
 /** 把第 i 艘船的船頭放到 cell（超出海域就往回推，剛好貼著邊） */
 function movedTo(i: number, cell: number, vert = fleet.value[i].vert): Ship {
   const n = setup.size
@@ -96,42 +120,76 @@ function movedTo(i: number, cell: number, vert = fleet.value[i].vert): Ship {
   return { len, vert, at: r * n + c }
 }
 const ghost = computed(() => {
-  if (phase.value !== 'placing' || picked.value < 0 || hovered.value === null) return null
-  if (shipAt(setup.size, fleet.value, hovered.value) === picked.value) return null
-  const ship = movedTo(picked.value, hovered.value)
-  return { ship, kind: kinds[picked.value], ok: canPlace(setup.size, fleet.value, ship, touch, picked.value) }
+  const d = dragging.value
+  if (phase.value !== 'placing' || !d || !d.ship) return null
+  return { ship: d.ship, kind: kinds[d.i], ok: canPlace(setup.size, fleet.value, d.ship, touch, d.i) }
 })
 const fleetOk = computed(() => fleetProblem(setup.size, setup.fleet, fleet.value, touch) === null)
+/** 擺好、送出去了（連線時等對方） */
+const placed = ref(false)
+const canPlaceNow = computed(() => phase.value === 'placing' && !placed.value && !watching)
 function setShip(i: number, ship: Ship) {
   const next = fleet.value.slice()
   next[i] = ship
   fleet.value = next
 }
-function placePick(cell: number) {
-  if (phase.value !== 'placing') return
+/** 點一下：點船＝選起來，點選起來的那艘＝轉 90 度，點海面＝取消選取 */
+function placeTap(cell: number) {
+  if (!canPlaceNow.value) return
   const hit = shipAt(setup.size, fleet.value, cell)
-  if (hit >= 0 && hit === picked.value) return rotate()
-  if (hit >= 0) {
-    picked.value = hit
+  message.value = ''
+  if (hit < 0) return void (picked.value = -1)
+  if (hit === picked.value) return rotate()
+  picked.value = hit
+  playSound('stonePick')
+}
+/** 按住船拖：船跟著手指（按下去那一格對著手指），放開放得下就搬過去 */
+function placeDrag(cell: number | null, from: number) {
+  if (!canPlaceNow.value) return
+  let d = dragging.value
+  if (!d) {
+    const i = shipAt(setup.size, fleet.value, from)
+    if (i < 0) return
+    const s = fleet.value[i]
+    const n = setup.size
+    const k = s.vert ? Math.floor(from / n) - Math.floor(s.at / n) : (from % n) - (s.at % n)
+    d = dragging.value = { i, k, ship: null }
+    picked.value = i
     message.value = ''
     playSound('stonePick')
-    return
   }
-  if (picked.value < 0) return
-  const ship = movedTo(picked.value, cell)
-  if (!canPlace(setup.size, fleet.value, ship, touch, picked.value)) {
+  if (cell === null) return void (dragging.value = { ...d, ship: null })
+  const n = setup.size
+  const s = fleet.value[d.i]
+  const r = Math.max(0, Math.floor(cell / n) - (s.vert ? d.k : 0))
+  const c = Math.max(0, (cell % n) - (s.vert ? 0 : d.k))
+  dragging.value = { ...d, ship: movedTo(d.i, r * n + c) }
+}
+function placeDrop(cell: number | null, from: number) {
+  placeDrag(cell, from)
+  const d = dragging.value
+  dragging.value = null
+  if (!d || !d.ship || !canPlaceNow.value) return
+  if (d.ship.at === fleet.value[d.i].at) return
+  if (!canPlace(setup.size, fleet.value, d.ship, touch, d.i)) {
     message.value = touch ? T.errors.overlap : T.errors.touch
     playSound('error')
     return
   }
-  setShip(picked.value, ship)
-  message.value = ''
+  setShip(d.i, d.ship)
   playSound('stone')
+}
+/** 點自己海域以外的地方（按鈕除外）＝取消選取 */
+function outsideDown(e: PointerEvent) {
+  if (phase.value !== 'placing' || picked.value < 0) return
+  const t = e.target as Element | null
+  if (t?.closest('.pane.mine .grid-sea, button')) return
+  picked.value = -1
 }
 /** 轉向：以船頭為準轉 90 度，放不下就沿著船身往回找一個放得下的位置 */
 function rotate() {
   const i = picked.value
-  if (phase.value !== 'placing' || i < 0) return
+  if (!canPlaceNow.value || i < 0) return
   const s = fleet.value[i]
   const n = setup.size
   const vert = !s.vert
@@ -154,7 +212,7 @@ function rotate() {
 const shuffling = ref(false)
 let shuffleTimer = 0
 function shuffleFleet() {
-  if (phase.value !== 'placing') return
+  if (!canPlaceNow.value) return
   shuffling.value = true
   window.clearTimeout(shuffleTimer)
   shuffleTimer = window.setTimeout(() => (shuffling.value = false), 640 + setup.fleet.length * 70)
@@ -168,23 +226,40 @@ function shuffleFleet() {
 function startAfterRps(playerWins: boolean) {
   human.value = playerWins ? 0 : 1
   picked.value = -1
+  placed.value = false
+  foePlaced.value = false
   phase.value = 'placing'
+  if (bn) bn.next()
 }
+/** 連線：對方擺好了沒 */
+const foePlaced = ref(false)
 function startBattle() {
-  if (phase.value !== 'placing' || !fleetOk.value) return
+  if (!canPlaceNow.value || !fleetOk.value) return
+  picked.value = -1
+  dragging.value = null
+  message.value = ''
+  if (bn) {
+    // 船隊送給伺服器；兩邊都擺好才開打（伺服器送回來時才算數）
+    if (bn.send({ type: 'fleet', ships: fleet.value.map((s) => ({ ...s })) })) placed.value = true
+    return
+  }
   const ships: [Ship[], Ship[]] = [[], []]
   ships[human.value] = fleet.value.map((s) => ({ ...s }))
   ships[opSide.value] = freshFleet()
+  beginFire(ships)
+}
+function beginFire(ships: [Ship[], Ship[]]) {
   state.value = createBattleship(setup.size, setup.fleet, ships, touch)
   picked.value = -1
-  hovered.value = null
+  dragging.value = null
   message.value = ''
   note.value = ''
   phase.value = 'playing'
   playSound('reveal')
-  if (state.value.turn !== human.value) scheduleCpu(900)
+  if (state.value.turn !== human.value && !bn) scheduleCpu(900)
 }
 function restart() {
+  if (bn) return
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   menuOpen.value = false
@@ -198,6 +273,9 @@ function restart() {
   aim.value = -1
   moods.value = ['idle', 'idle']
   acted.value = false
+  lastBy.value = [-1, -1]
+  placed.value = false
+  foePlaced.value = false
   phase.value = 'rps'
 }
 
@@ -225,24 +303,36 @@ function commit(cell: number, who: 0 | 1) {
     playSound('error')
     return
   }
-  state.value = r.state
+  shown(r.state, who)
+  if (r.state.status !== 'playing') return finish()
+  if (r.state.turn !== human.value) scheduleCpu(900)
+}
+/** 格子的名字（B5） */
+const coord = (cell: number) => `${'ABCDEFGHIJ'[cell % setup.size]}${Math.floor(cell / setup.size) + 1}`
+/** 開完一發：換上新的局面、播聲音、寫上一發的結果、換表情 */
+function shown(next: BattleshipState, who: 0 | 1) {
+  state.value = next
   message.value = ''
   aim.value = -1
-  const last = r.state.last!
+  const last = next.last!
   const foe = who === 0 ? 1 : 0
+  const lb: [number, number] = [...lastBy.value]
+  lb[who] = last.cell
+  lastBy.value = lb
   playSound('whoosh')
   later(() => playSound(last.hit ? 'boom' : 'splash'), 160)
+  const name = opponent.value.name
+  let text: string
   if (last.sunk >= 0) {
-    note.value = who === 0 ? T.youSunk(shipName(last.sunk)) : T.cpuSunk(opponent.value.name, shipName(last.sunk))
+    text = who === 0 ? T.youSunk(shipName(last.sunk)) : T.cpuSunk(name, shipName(last.sunk))
     flash(who, 'happy')
     flash(foe, 'sad')
   } else if (last.hit) {
-    note.value = who === 0 ? T.youHit : T.cpuHit(opponent.value.name)
+    text = who === 0 ? T.youHit : T.cpuHit(name)
     flash(who, 'smug')
     flash(foe, 'shock')
-  } else note.value = who === 0 ? T.youMiss : T.cpuMiss(opponent.value.name)
-  if (r.state.status !== 'playing') return finish()
-  if (r.state.turn !== human.value) scheduleCpu(900)
+  } else text = who === 0 ? T.youMiss : T.cpuMiss(name)
+  note.value = `${coord(last.cell)}・${text}`
 }
 
 function scheduleCpu(wait = 0) {
@@ -262,7 +352,7 @@ function scheduleCpu(wait = 0) {
 
 /** 時間到：這一發跳過，換對方 */
 function onTimeout() {
-  if (!myTurn.value) return
+  if (bn || !myTurn.value) return
   acted.value = true
   aim.value = -1
   const r = applyBattleship(state.value, { type: 'timeout' })
@@ -277,6 +367,13 @@ function finish(wait = 1100) {
   phase.value = 'over'
   thinking.value = false
   const won = state.value.winner === human.value
+  if (watching) {
+    later(() => {
+      playSound('draw')
+      resultOpen.value = true
+    }, wait)
+    return
+  }
   if (won) record.wins++
   else record.losses++
   // 表現：贏的話看命中率；輸的話看打中了對方幾格
@@ -294,7 +391,7 @@ function finish(wait = 1100) {
 }
 
 // ── 你的操作 ──
-const myTurn = computed(() => phase.value === 'playing' && !thinking.value && state.value.turn === human.value)
+const myTurn = computed(() => phase.value === 'playing' && !thinking.value && !watching && state.value.turn === human.value && !bn?.sending.value)
 const aim = ref(-1)
 watch(state, () => (resignArmed.value = false))
 function firePick(cell: number) {
@@ -310,14 +407,16 @@ function firePick(cell: number) {
 }
 function fire() {
   if (!myTurn.value || aim.value < 0) return
-  commit(aim.value, 0)
+  if (!bn) return commit(aim.value, 0)
+  acted.value = true
+  bn.send({ type: 'fire', cell: aim.value })
 }
 
 // 認輸並結算：要按兩次
 const resignArmed = ref(false)
 let resignTimer = 0
 function resign() {
-  if (phase.value !== 'playing') return
+  if (phase.value !== 'playing' || watching) return
   if (!resignArmed.value) {
     resignArmed.value = true
     window.clearTimeout(resignTimer)
@@ -326,6 +425,7 @@ function resign() {
   }
   resignArmed.value = false
   window.clearTimeout(resignTimer)
+  if (bn) return bn.resign()
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   thinking.value = false
@@ -335,16 +435,71 @@ function resign() {
   finish(260)
 }
 
+// ── 連線對局：伺服器送來的每一步 ──
+function netApply(ev: { type: string; player: number } & Record<string, unknown>) {
+  const who: 0 | 1 = ev.player === human.value ? 0 : 1
+  if (ev.type === 'fleet') {
+    if (who === 0) {
+      // 自己的船隊（時間到時伺服器幫忙擺的也從這裡來；觀戰的人看不到船）
+      if (Array.isArray(ev.ships)) fleet.value = (ev.ships as Ship[]).map((s) => ({ ...s }))
+      placed.value = true
+      picked.value = -1
+      dragging.value = null
+    } else foePlaced.value = true
+    if (placed.value && foePlaced.value) {
+      const ships: [Ship[], Ship[]] = [[], []]
+      ships[human.value] = watching ? [] : fleet.value.map((s) => ({ ...s }))
+      beginFire(ships)
+      return later(() => bn!.next(), 700)
+    }
+    return bn!.next()
+  }
+  if (ev.type === 'fire') {
+    const cell = ev.cell as number
+    const sunk = typeof ev.sunk === 'number' ? ev.sunk : -1
+    shown(recordShot(state.value, cell, !!ev.hit, sunk, ev.ship as Ship | undefined), who)
+    if (state.value.status !== 'playing') finish()
+    return later(() => bn!.next(), 620)
+  }
+  if (ev.type === 'timeout') {
+    const r = applyBattleship(state.value, { type: 'timeout' })
+    if (r.ok) {
+      state.value = r.state
+      if (who === 0) ((message.value = S.common.timedOut), playSound('error'))
+    }
+  }
+  bn!.next()
+}
+function netResign(player: number) {
+  if (phase.value === 'playing' || phase.value === 'placing') {
+    if (phase.value === 'placing') beginFire([[], []])
+    const r = applyBattleship(state.value, { type: 'resign', side: player as Side })
+    if (r.ok) state.value = r.state
+    finish(260)
+  }
+  bn!.next()
+}
+/** 結束：對方的船全部亮出來 */
+function netEnd(final: unknown) {
+  const all = (final as { ships?: (Ship[] | null)[] } | null)?.ships
+  if (!all) return
+  const ships: [Ship[], Ship[]] = [state.value.ships[0], state.value.ships[1]]
+  for (const k of [0, 1] as const) if (all[k] && (k !== human.value || watching)) ships[k] = all[k]!.map((s) => ({ ...s }))
+  state.value = { ...state.value, ships }
+}
+
 // ── 畫面要的資料 ──
 const status = computed(() => {
   if (message.value) return message.value
   if (phase.value === 'over') return resultTitle.value
-  if (phase.value === 'placing') return T.placeTurn
+  const w = watching ? S.online.watchingNow : ''
+  if (phase.value === 'placing') return w + (placed.value || watching ? T.waitFleet(opponent.value.name) : T.placeTurn)
   if (phase.value !== 'playing') return ''
+  if (watching) return w + T.cpuTurn(state.value.turn === human.value ? meName : opponent.value.name)
   return state.value.turn === human.value ? T.yourTurn : T.cpuTurn(opponent.value.name)
 })
 const won = computed(() => state.value.winner === human.value)
-const resultTitle = computed(() => (won.value ? T.win : T.lose(opponent.value.name)))
+const resultTitle = computed(() => (watching ? S.online.watchWin(won.value ? meName : opponent.value.name) : won.value ? T.win : T.lose(opponent.value.name)))
 /** 對方海域上看得到的船：打沉的（結束後全部亮出來） */
 const foeShips = computed(() => {
   const all = state.value.ships[opSide.value]
@@ -352,7 +507,11 @@ const foeShips = computed(() => {
   const sunk = state.value.sunk[human.value]
   return { ships: sunk.map((i) => all[i]), kinds: sunk.map((i) => kinds[i]), dead: sunk.map((_, k) => k) }
 })
-const lastOn = (side: Side) => (state.value.last && state.value.last.side === side && state.value.last.cell >= 0 ? state.value.last.cell : null)
+/** 兩邊各自上一發打在哪（框黃框，留到他下一發） */
+const lastOn = (side: Side) => {
+  const c = lastBy.value[side === human.value ? 0 : 1]
+  return c >= 0 ? c : null
+}
 /** 對方船隊的狀況（右邊那一排小船：打沉的打叉） */
 const foeFleet = computed(() => {
   const sunk = new Set(phase.value === 'playing' || phase.value === 'over' ? state.value.sunk[human.value] : [])
@@ -364,7 +523,7 @@ const placing = computed(() => phase.value === 'placing' || phase.value === 'rps
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => phase.value === 'playing' && acted.value)
+const canSave = computed(() => !bn && phase.value === 'playing' && acted.value)
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, human: human.value, opponent: opponent.value.id, rng }
@@ -373,29 +532,29 @@ function saveAndExit() {
   const data = snapshot()
   if (data) emit('save', data)
 }
-defineExpose({ pause: () => (phase.value === 'playing' || phase.value === 'placing') && !resultOpen.value && (menuOpen.value = true), snapshot })
+defineExpose({ pause: () => !bn && (phase.value === 'playing' || phase.value === 'placing') && !resultOpen.value && (menuOpen.value = true), snapshot })
 if (saved && state.value.turn !== human.value) scheduleCpu()
 </script>
 
 <template>
-  <section class="gm">
+  <section class="gm" @pointerdown.capture="outsideDown">
     <TurnGlow side="left" me :on="phase === 'playing' && state.turn === human" />
     <TurnGlow side="right" :on="phase === 'playing' && state.turn !== human" />
-    <TurnTimer v-if="timed" :side="state.turn === human ? 'left' : 'right'" :active="phase === 'playing' && !(grace && state.turn === human)" :paused="menuOpen" :seconds="TURN_SECONDS.board" :turn-key="state" @timeout="onTimeout" />
+    <TurnTimer v-if="timed" :side="phase === 'placing' || state.turn === human ? 'left' : 'right'" :active="(phase === 'playing' && !(grace && state.turn === human)) || (!!bn && canPlaceNow)" :paused="!bn && menuOpen" :seconds="phase === 'placing' ? BATTLESHIP_PLACE_SECONDS : TURN_SECONDS.board" :turn-key="phase === 'placing' ? 'place' : state" @timeout="onTimeout" />
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
 
     <!-- 最左邊一欄：上面對手、下面你 -->
     <aside class="side people">
       <div class="seat">
         <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
-          <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
+          <span class="av"><TossTarget v-slot="{ mood }" seat="p1" from="p0" :net="bn ? toAbs(bn.net, 1) : undefined" :off="watching" :info="tossInfoOf(opponent)"><Avatar :look="opponent.look" :mood="mood ?? moods[1]" flip talk /></TossTarget></span>
         </div>
         <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn !== human }" />{{ opponent.name }}</p>
         <p class="t-label tg">{{ opponent.tag }}</p>
       </div>
       <div class="seat">
         <div class="who rise" :class="{ active: phase === 'playing' && state.turn === human }">
-          <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :info="myTossInfo(meName)"><Avatar :look="myLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
+          <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :info="watching ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
         </div>
         <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
       </div>
@@ -412,11 +571,14 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
             :ships="fleet"
             :kinds="kinds"
             :picked="picked"
+            :lifted="ghost ? dragging!.i : -1"
             :ghost="ghost"
             :shuffling="shuffling"
-            :interactive="phase === 'placing'"
-            @pick="placePick"
-            @hover="(c) => (hovered = c)"
+            :interactive="canPlaceNow"
+            drag
+            @tap="placeTap"
+            @drag="placeDrag"
+            @drop="placeDrop"
           />
           <BattleshipGrid v-else :size="setup.size" :ships="state.ships[human]" :kinds="kinds" :dead="state.sunk[opSide]" :marks="state.shots[opSide]" :last="lastOn(opSide)" />
         </div>
@@ -449,42 +611,44 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
       <div class="status-box">
         <p class="status" :class="{ mine: (myTurn || phase === 'placing') && !message, warn: !!message }">{{ status }}</p>
         <p v-if="note && phase !== 'placing'" :key="note + state.plies" class="note">{{ note }}</p>
-        <p v-if="phase === 'placing' && !message" class="note">{{ picked >= 0 ? T.placeMove : T.placeHint }}</p>
+        <p v-if="canPlaceNow && !message" class="note">{{ picked >= 0 ? T.placeMove : T.placeHint }}</p>
       </div>
       <div class="act">
         <template v-if="phase === 'over'">
-          <Btn tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+          <Btn v-if="!bn" tone="ink" icon="again" block @click="restart">{{ S.common.again }}</Btn>
+          <RematchBtn v-else-if="!watching" tone="ink" block />
           <div class="end2 mt-[0.8rem] grid grid-cols-2 gap-x-[0.4rem] gap-y-[0.7rem]">
             <Btn size="sm" block @click="resultOpen = true">{{ S.common.showResult }}</Btn>
-            <Btn size="sm" block @click="emit('exit')">{{ S.common.quit }}</Btn>
+            <Btn size="sm" block @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
           </div>
         </template>
         <template v-else-if="placing">
-          <Btn tone="red" icon="check" block :disabled="phase !== 'placing' || !fleetOk" @click="startBattle">{{ T.go }}</Btn>
+          <Btn tone="red" icon="check" block :disabled="!canPlaceNow || !fleetOk" @click="startBattle">{{ T.go }}</Btn>
           <div class="pair2">
-            <Btn size="sm" block :disabled="phase !== 'placing' || picked < 0" @click="rotate">{{ T.turn }}</Btn>
-            <Btn size="sm" block :disabled="phase !== 'placing'" @click="shuffleFleet">{{ T.shuffle }}</Btn>
+            <Btn size="sm" block :disabled="!canPlaceNow || picked < 0" @click="rotate">{{ T.turn }}</Btn>
+            <Btn size="sm" block :disabled="!canPlaceNow" @click="shuffleFleet">{{ T.shuffle }}</Btn>
           </div>
         </template>
         <template v-else>
           <Btn tone="red" icon="check" block :disabled="!myTurn || aim < 0" @click="fire">{{ T.fire }}</Btn>
-          <div class="pair2 one">
+          <div v-if="!watching" class="pair2 one">
             <Btn size="sm" block :tone="resignArmed ? 'yellow' : 'plain'" @click="resign">{{ resignArmed ? T.resignAgain : T.resign }}</Btn>
           </div>
         </template>
       </div>
     </aside>
 
-    <RpsDuel :open="phase === 'rps' && !menuOpen" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" @done="startAfterRps" @back="emit('exit')" />
+    <RpsDuel :open="phase === 'rps' && !watching && (!menuOpen || !!bn)" :opponent="opponent" :lead="T.rpsLead" :seconds="timed ? TURN_SECONDS.rps : 0" :remote="bn?.rps" @pick="(h) => bn?.pickRps(h)" @done="startAfterRps" @back="emit('exit')" />
     <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="restart" @exit="emit('exit')" @save-exit="saveAndExit" />
 
     <Dialog flip :open="resultOpen" :title="resultTitle" :label="T.resultLabel" tone="blue" @close="resultOpen = false">
       <p class="text-[0.95rem]">{{ state.status === 'resigned' ? T.endReason.resigned : won ? T.endReason.win : T.endReason.lose }}</p>
       <p class="t-label pt-[0.4rem] text-ink-2">{{ T.record(record.wins, record.losses) }}</p>
       <template #actions>
-        <Btn size="sm" icon="exit" @click="emit('exit')">{{ S.common.quit }}</Btn>
+        <Btn size="sm" icon="exit" @click="emit('exit')">{{ bn ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
-        <Btn tone="red" icon="again" @click="restart">{{ S.common.again }}</Btn>
+        <Btn v-if="!bn" tone="red" icon="again" @click="restart">{{ S.common.again }}</Btn>
+        <RematchBtn v-else-if="!watching" tone="red" />
       </template>
     </Dialog>
   </section>

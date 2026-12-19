@@ -469,7 +469,6 @@ export const GAMES: GameDef[] = [
     cover: BattleshipCover,
     tags: S.battleship.tags,
     // 還沒做連線（伺服器沒有這個玩法）
-    offline: true,
     rulesIntro: withTimer(S.battleship.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./battleship/BattleshipTutorial.vue')),
     component: defineAsyncComponent(() => import('./battleship/BattleshipGame.vue')),

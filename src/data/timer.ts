@@ -11,3 +11,6 @@ export const TURN_SECONDS = {
   /** 猜拳：沒在時間內出拳就算輸 */
   rps: 5,
 } as const
+
+/** 海戰棋連線：擺船的時間（時間到伺服器幫你隨機擺好） */
+export const BATTLESHIP_PLACE_SECONDS = 90

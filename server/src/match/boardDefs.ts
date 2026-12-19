@@ -20,6 +20,9 @@ import { chooseDotsAction } from '../../../src/engine/dots/ai'
 import { applyDots, createDots, lineCount, sizeOf, type DotsAction, type DotsState } from '../../../src/engine/dots/rules'
 import { chooseHexAction } from '../../../src/engine/hex/ai'
 import { applyHex, createHex, sizeOf as hexSize, type HexAction, type HexState } from '../../../src/engine/hex/rules'
+import { chooseBattleshipAction } from '../../../src/engine/battleship/ai'
+import { applyBattleship, createBattleship, fleetProblem, randomFleet, setupFor, type BattleshipState, type Ship } from '../../../src/engine/battleship/rules'
+import { seedRng, type RngState } from '../../../src/engine/common/rng'
 import { chooseConnect4Action } from '../../../src/engine/connect4/ai'
 import { applyConnect4, COLS as C4_COLS, createConnect4, type Connect4Action, type Connect4State } from '../../../src/engine/connect4/rules'
 import { chooseShogiMove } from '../../../src/engine/shogi/ai'
@@ -34,7 +37,7 @@ import { chooseStarMove } from '../../../src/engine/starcheckers/ai'
 import { applyStar, createStar, type StarAction, type StarState } from '../../../src/engine/starcheckers/rules'
 import { chooseXiangqiMove } from '../../../src/engine/xiangqi/ai'
 import { applyXiangqi, createXiangqi, type XAction, type XiangqiState } from '../../../src/engine/xiangqi/rules'
-import { TURN_SECONDS } from '../../../src/data/timer'
+import { BATTLESHIP_PLACE_SECONDS, TURN_SECONDS } from '../../../src/data/timer'
 import type { MatchDef, Options } from './defs'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -457,4 +460,92 @@ const shogi: MatchDef<ShogiState, ShogiAct> = {
   resign: (s, side) => unwrap(applyShogi(s, { type: 'resign', side: side as 0 | 1 })),
 }
 
-export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone, shogi, connect4 }
+
+// ── 海戰棋（難度決定海域大小和船隊、船能不能碰在一起照房主）──
+// 先各自擺船（兩邊同時擺，誰先擺好都行：free），擺好的船隊只有自己看得到（own）；
+// 兩邊都擺好才開火。開火的結果（打中沒、打沉哪艘＋那艘的位置）大家都看得到。
+// 擺船時間到（或電腦）：隨機擺一支船隊。
+export interface BattleshipNet {
+  size: number
+  fleet: number[]
+  touch: boolean
+  placed: [Ship[] | null, Ship[] | null]
+  game: BattleshipState | null
+  rng: RngState
+}
+type BattleshipAct =
+  | { type: 'fleet'; ships: Ship[]; player: number }
+  | { type: 'auto'; player: number }
+  | { type: 'fire'; cell: number; player: number }
+  | { type: 'timeout'; player: number }
+
+function bsPlace(s: BattleshipNet, side: number, ships: Ship[]): BattleshipNet {
+  const placed: [Ship[] | null, Ship[] | null] = [s.placed[0], s.placed[1]]
+  placed[side] = ships.map((x) => ({ len: x.len, at: x.at, vert: x.vert }))
+  const game = placed[0] && placed[1] ? createBattleship(s.size, s.fleet, [placed[0], placed[1]], s.touch) : null
+  return { ...s, placed, game }
+}
+function bsRandom(s: BattleshipNet, side: number): BattleshipNet {
+  const [ships, rng] = randomFleet(s.size, s.fleet, s.touch, s.rng)
+  return bsPlace({ ...s, rng }, side, ships)
+}
+const isShip = (v: unknown): v is Ship => isObj(v) && isIdx(v.len, 6) && isIdx(v.at, 100) && typeof v.vert === 'boolean'
+
+const battleship: MatchDef<BattleshipNet, BattleshipAct> = {
+  ...board,
+  deal(seed, o) {
+    const setup = setupFor(level(o))
+    return { size: setup.size, fleet: setup.fleet, touch: o.apart !== true, placed: [null, null], game: null, rng: seedRng(seed ^ 0x2f6b1c3d) }
+  },
+  apply(s, a) {
+    if (!s.game) {
+      if (s.placed[a.player]) return null
+      if (a.type === 'fleet') return fleetProblem(s.size, s.fleet, a.ships, s.touch) === null ? bsPlace(s, a.player, a.ships) : null
+      if (a.type === 'auto' || a.type === 'timeout') return bsRandom(s, a.player)
+      return null
+    }
+    if (a.type === 'fire' || a.type === 'timeout') {
+      const g = unwrap(applyBattleship(s.game, a.type === 'fire' ? { type: 'fire', cell: a.cell } : { type: 'timeout' }))
+      return g ? { ...s, game: g } : null
+    }
+    return null
+  },
+  // 擺船中：還沒擺好的那一方（0 號先）；兩邊都擺好之後照輪到誰
+  turn: (s) => (s.game ? (s.game.status === 'playing' ? s.game.turn : -1) : s.placed[0] ? 1 : 0),
+  // 擺船時兩邊都能送（不用等輪到）
+  free: (s, side) => !s.game && !s.placed[side],
+  secondsFor: (s) => (s.game ? TURN_SECONDS.board : BATTLESHIP_PLACE_SECONDS),
+  parse(raw, side) {
+    if (!isObj(raw)) return null
+    if (raw.type === 'fire' && isIdx(raw.cell, 100)) return { type: 'fire', cell: raw.cell as number, player: side }
+    if (raw.type === 'fleet' && Array.isArray(raw.ships) && raw.ships.length >= 1 && raw.ships.length <= 5 && raw.ships.every(isShip)) return { type: 'fleet', ships: raw.ships as Ship[], player: side }
+    return null
+  },
+  bot(s, _id, o, rng) {
+    const side = s.game ? s.game.turn : s.placed[0] ? 1 : 0
+    if (!s.game) return [{ type: 'auto', player: side }, rng]
+    const [a, next] = chooseBattleshipAction(s.game, side as 0 | 1, level(o), rng)
+    return [a.type === 'fire' ? { type: 'fire', cell: a.cell, player: side } : { type: 'timeout', player: side }, next]
+  },
+  think: (s, _id, o, r) => (s.game ? 800 + extraThink(level(o)) * 0.3 + r * 600 : 1500 + r * 2500),
+  timeout: (side) => ({ type: 'timeout', player: side }),
+  render(before, after, a) {
+    // 擺好船隊：大家只知道他擺好了，船在哪只有自己看得到
+    if (!before.game) return { pub: { type: 'fleet', player: a.player }, own: { type: 'fleet', player: a.player, ships: after.placed[a.player] } }
+    const last = after.game!.last!
+    if (last.cell < 0) return { pub: { type: 'timeout', player: a.player } }
+    const foe = after.game!.ships[1 - a.player]
+    return { pub: { type: 'fire', player: a.player, cell: last.cell, hit: last.hit, sunk: last.sunk, ...(last.sunk >= 0 ? { ship: foe[last.sunk] } : {}) } }
+  },
+  start: (s) => ({ size: s.size, fleet: s.fleet, touch: s.touch }),
+  // 結束：兩邊的船全部亮出來
+  reveal: (s) => ({ ships: s.game ? s.game.ships : s.placed }),
+  resign(s, side) {
+    let t = s
+    for (const k of [0, 1]) if (!t.game && !t.placed[k]) t = bsRandom(t, k)
+    const g = unwrap(applyBattleship(t.game!, { type: 'resign', side: side as 0 | 1 }))
+    return g ? { ...t, game: g } : null
+  },
+}
+
+export const BOARD_DEFS: Record<string, MatchDef<any, any>> = { gomoku, go, othello, chess, xiangqi, banqi, checkers, starcheckers, quoridor, dots, hex, morris, abalone, shogi, connect4, battleship }
