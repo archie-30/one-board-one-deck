@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seedRng, type RngState } from '@/engine/common/rng'
 import type { Level } from '@/engine/common/difficulty'
-import { applyBattleship, canPlace, createBattleship, fleetProblem, randomFleet, SETUPS, setupFor, shipCells, viewFor, type BattleshipAction, type BattleshipState, type Ship } from './rules'
+import { applyBattleship, canPlace, createBattleship, fleetProblem, randomFleet, recordShot, SETUPS, setupFor, shipCells, viewFor, type BattleshipAction, type BattleshipState, type Ship } from './rules'
 import { chooseBattleshipAction, chooseShot, heatMap } from './ai'
 
 const C = SETUPS.classic
@@ -155,5 +155,31 @@ describe('海戰棋：電腦', () => {
     expect(low).toBeGreaterThan(mid + 5)
     expect(mid).toBeGreaterThan(high + 3)
     expect(high).toBeGreaterThan(master + 2)
+  })
+
+  it('recordShot（連線：只知道開火結果、不知道對方船在哪）跟知道整支船隊時算出一樣的局面', () => {
+    let rng: RngState = seedRng(77)
+    let a: Ship[], b: Ship[]
+    ;[a, rng] = randomFleet(10, C.fleet, true, rng)
+    ;[b, rng] = randomFleet(10, C.fleet, true, rng)
+    let full = createBattleship(10, C.fleet, [a, b], true)
+    let blind = createBattleship(10, C.fleet, [a, []], true)
+    for (let k = 0; k < 400 && full.status === 'playing'; k++) {
+      const side = full.turn
+      let act
+      ;[act, rng] = chooseBattleshipAction(full, side, 'high', rng)
+      if (act.type !== 'fire') break
+      full = apply(full, act)
+      const l = full.last!
+      blind = recordShot(blind, l.cell, l.hit, l.sunk, l.sunk >= 0 ? full.ships[1 - side][l.sunk] : undefined)
+      expect(blind.shots).toEqual(full.shots)
+      expect(blind.sunk).toEqual(full.sunk)
+      expect(blind.turn).toBe(full.turn)
+    }
+    expect(full.status).toBe('done')
+    expect(blind.status).toBe('done')
+    expect(blind.winner).toBe(full.winner)
+    // 打沉的船都知道在哪
+    for (const i of blind.sunk[0]) expect(blind.ships[1][i]).toEqual(b[i])
   })
 })

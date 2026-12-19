@@ -212,7 +212,7 @@ export function schedule(room: RoomState, now: number) {
     let r: number
     ;[r, m.rng] = nextRandom(m.rng)
     m.nextAt = base + (seat.pid ? AWAY_THINK : def.think(m.s, seat.bot, m.opts, r))
-  } else m.nextAt = m.opts.timer === false ? 0 : base + def.seconds * 1000 + SLACK_MS
+  } else m.nextAt = m.opts.timer === false ? 0 : base + (def.secondsFor?.(m.s) ?? def.seconds) * 1000 + SLACK_MS
 }
 
 function commit(room: RoomState, seat: number, a: unknown, now: number): LogEntry[] {
@@ -296,7 +296,7 @@ export function playerAct(room: RoomState, pid: string, raw: unknown, now: numbe
     m.undoUntil = 0
     return m.log.slice(start)
   }
-  if (def.turn(m.s) !== side) return []
+  if (def.turn(m.s) !== side && !def.free?.(m.s, side)) return []
   const a = def.parse(raw, side)
   if (!a) return []
   m.idle[seat] = 0

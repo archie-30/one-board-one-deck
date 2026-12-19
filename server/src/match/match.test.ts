@@ -456,6 +456,36 @@ describe('連線對局（伺服器當裁判）', () => {
     expect(m.over).toBe(true)
   }, 60000)
 
+  it('海戰棋：兩人同時擺船（船隊只給自己看）、輪流開火、時間到自動擺好；打得完', () => {
+    const { room, ids, m } = started('battleship', 2, { difficulty: 'low' })
+    let t = T0 + COUNTDOWN_MS + 1000
+    playerAct(room, ids[0], { type: 'rps', hand: 'paper' }, t)
+    playerAct(room, ids[1], { type: 'rps', hand: 'rock' }, t)
+    t += 3000
+    // 還在擺船：不能開火；兩邊都能送船隊（不分誰先）
+    expect(playerAct(room, ids[0], { type: 'fire', cell: 0 }, t)).toEqual([])
+    const bad = playerAct(room, ids[1], { type: 'fleet', ships: [{ len: 5, at: 0, vert: false }] }, t)
+    expect(bad).toEqual([]) // 少了船
+    const ships = [
+      { len: 5, at: 0, vert: false }, { len: 4, at: 16, vert: false },
+      { len: 3, at: 32, vert: false }, { len: 2, at: 48, vert: false },
+    ]
+    const ev = playerAct(room, ids[1], { type: 'fleet', ships }, t)
+    expect(ev).toHaveLength(1)
+    expect(ev[0].pub).toEqual({ type: 'fleet', player: 1 }) // 大家只知道他擺好了
+    expect((ev[0].own as { ships: unknown[] }).ships).toHaveLength(4)
+    expect(playerAct(room, ids[1], { type: 'fleet', ships }, t)).toEqual([]) // 擺過了
+    // A 不擺：時間到伺服器幫他隨機擺好，開打
+    t = runSome(room, t, 1)
+    const s = m.s as { game: { turn: number; ships: unknown[][] } | null }
+    expect(s.game).not.toBeNull()
+    expect(s.game!.ships[0]).toHaveLength(4)
+    runToEnd(room, t)
+    expect(m.over).toBe(true)
+    const fin = m.log[m.log.length - 1].pub as { ships: unknown[][] }
+    expect(fin.ships[1]).toHaveLength(4)
+  }, 60000)
+
   it('九子棋：飛子規則照房主；成三跟拿子一起送；下得完', () => {
     const { room, ids, m } = started('morris', 2, { flying: false })
     expect((m.s as MorrisState).flying).toBe(false)

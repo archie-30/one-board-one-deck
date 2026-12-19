@@ -206,6 +206,41 @@ export function applyBattleship(state: BattleshipState, a: BattleshipAction): Re
   }
 }
 
+/**
+ * 連線用：照伺服器說的結果記一發（客戶端不知道對方的船在哪，打中沒、打沉哪艘由伺服器說）。
+ * sunk ≥ 0 時 ship 是那艘被打沉的船（亮出來），放進對方船隊的那個位置。
+ */
+export function recordShot(state: BattleshipState, cell: number, hit: boolean, sunk: number, ship?: Ship): BattleshipState {
+  if (state.status !== 'playing') return state
+  const me = state.turn
+  const foe = other(me)
+  const mine = state.shots[me].slice()
+  mine[cell] = hit ? 2 : 1
+  const shots: [Mark[], Mark[]] = me === 0 ? [mine, state.shots[1]] : [state.shots[0], mine]
+  const sunkArr: [number[], number[]] = [state.sunk[0], state.sunk[1]]
+  const ships: [Ship[], Ship[]] = [state.ships[0], state.ships[1]]
+  if (sunk >= 0 && !state.sunk[me].includes(sunk)) {
+    sunkArr[me] = [...state.sunk[me], sunk]
+    if (ship) {
+      const list = ships[foe].slice()
+      list[sunk] = { ...ship }
+      ships[foe] = list
+    }
+  }
+  const won = sunkArr[me].length === state.fleet.length
+  return {
+    ...state,
+    ships,
+    shots,
+    sunk: sunkArr,
+    turn: won ? me : foe,
+    status: won ? 'done' : 'playing',
+    winner: won ? me : null,
+    plies: state.plies + 1,
+    last: { side: me, cell, hit, sunk },
+  }
+}
+
 /** 公開資訊（電腦只能看這個）：自己開火的紀錄、打沉了的船（位置已經亮出來）、對方還剩哪幾種長度的船 */
 export interface ShotView {
   size: number

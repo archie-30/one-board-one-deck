@@ -63,6 +63,10 @@ export interface MatchDef<S, A> {
   undoRun?: boolean
   /** 並列第一並結算（九九：只剩你跟電腦時）：isHuman(side) 那一方是不是在場的真人；不能結算就回 null */
   tie?(s: S, side: number, isHuman: (side: number) => boolean): S | null
+  /** 不用輪到也能送動作（海戰棋：兩邊同時擺船） */
+  free?(s: S, side: number): boolean
+  /** 這一手幾秒（沒給就用 seconds；海戰棋擺船比較久） */
+  secondsFor?(s: S): number
   /** 認輸（任何時候都可以）：side 這一方認輸後的局面 */
   resign?(s: S, side: number): S | null
 }

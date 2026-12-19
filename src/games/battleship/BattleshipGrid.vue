@@ -3,8 +3,10 @@
 // 對局畫面放兩片：自己的（看得到自己的船、對方打在哪）和對方的（只看得到打沉的船）。
 // 船照種類畫簡單的俯視圖（航空母艦的甲板、戰艦的砲塔、潛艇…），橫放／直放用旋轉，
 // 搬動、轉向、隨機擺放時船會滑過去（transform 過渡，隨機擺放一艘艘錯開）。
-// 開火的紀錄：沒打中＝格子變深＋白色浮標；打中＝格子染紅＋燒焦的痕跡和火焰。剛打的那一發播一次水花／爆炸。
-import { computed } from 'vue'
+// 開火的紀錄：沒打中＝格子變深＋兩道水波；打中＝格子染紅＋燒焦的痕跡和火焰。剛打的那一發播一次水花／爆炸，
+// 而且一直框著黃框（上一發打在哪），直到下一發。
+// 擺船（drag）：按住船拖到別的位置（drag／drop），沒拖動就是點一下（tap）。
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Mark, Ship } from '@/engine/battleship/rules'
 
 export type ShipKind = 'carrier' | 'battleship' | 'cruiser' | 'sub' | 'destroyer'
@@ -23,7 +25,7 @@ const props = withDefaults(
     interactive?: boolean
     /** 準星（選好、還沒開火的那一格） */
     aim?: number | null
-    /** 剛打的那一發（播水花／爆炸） */
+    /** 上一發打在哪（框黃框；剛打的那一發播水花／爆炸） */
     last?: number | null
     /** 教學：亮起來要你點的格子 */
     hints?: number[]
@@ -33,10 +35,21 @@ const props = withDefaults(
     ghost?: { ship: Ship; kind?: ShipKind; ok: boolean } | null
     /** 隨機擺放中：船滑得慢一點、一艘艘錯開 */
     shuffling?: boolean
+    /** 擺船：按住可以拖（改送 tap／drag／drop，不送 pick） */
+    drag?: boolean
+    /** 擺船：正在被拖的那一艘（原本的位置變淡） */
+    lifted?: number
   }>(),
-  { ships: () => [], kinds: () => [], dead: () => [], marks: () => [], aim: null, last: null, hints: () => [], picked: -1, ghost: null },
+  { ships: () => [], kinds: () => [], dead: () => [], marks: () => [], aim: null, last: null, hints: () => [], picked: -1, ghost: null, lifted: -1 },
 )
-const emit = defineEmits<{ pick: [cell: number]; hover: [cell: number | null] }>()
+const emit = defineEmits<{
+  pick: [cell: number]
+  hover: [cell: number | null]
+  tap: [cell: number]
+  /** 拖動中：手指現在在哪一格（出了海域＝null）、從哪一格按下去 */
+  drag: [cell: number | null, from: number]
+  drop: [cell: number | null, from: number]
+}>()
 
 const C = 10
 const M = 8
@@ -59,9 +72,56 @@ function hull(kind: ShipKind, L: number): string {
 }
 const shipList = computed(() => props.ships.map((s, i) => ({ s, i, L: s.len * C, kind: kindOf(i, s.len), dead: props.dead.includes(i) })))
 
-function down(cell: number) {
-  if (props.interactive) emit('pick', cell)
+// ── 按住拖動（擺船） ──
+const svg = ref<SVGSVGElement>()
+let gesture: { id: number; x: number; y: number; cell: number; moved: boolean } | null = null
+/** 手指在哪一格；稍微超出海域（一格以內）就算最靠近的那一格，再遠＝null */
+function cellAt(x: number, y: number): number | null {
+  const m = svg.value?.getScreenCTM()
+  if (!m) return null
+  const p = new DOMPoint(x, y).matrixTransform(m.inverse())
+  const n = props.size
+  const c = Math.floor((p.x - M) / C)
+  const r = Math.floor((p.y - M) / C)
+  if (c < -1 || r < -1 || c > n || r > n) return null
+  return Math.min(n - 1, Math.max(0, r)) * n + Math.min(n - 1, Math.max(0, c))
 }
+function down(cell: number, e: PointerEvent) {
+  if (!props.interactive) return
+  if (!props.drag) return emit('pick', cell)
+  if (gesture) return
+  gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, cell, moved: false }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+  window.addEventListener('pointercancel', onCancel)
+}
+function stopGesture() {
+  window.removeEventListener('pointermove', onMove)
+  window.removeEventListener('pointerup', onUp)
+  window.removeEventListener('pointercancel', onCancel)
+  const g = gesture
+  gesture = null
+  return g
+}
+function onMove(e: PointerEvent) {
+  const g = gesture
+  if (!g || e.pointerId !== g.id) return
+  if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 7) return
+  g.moved = true
+  emit('drag', cellAt(e.clientX, e.clientY), g.cell)
+}
+function onUp(e: PointerEvent) {
+  if (!gesture || e.pointerId !== gesture.id) return
+  const g = stopGesture()!
+  if (g.moved) emit('drop', cellAt(e.clientX, e.clientY), g.cell)
+  else emit('tap', g.cell)
+}
+function onCancel(e: PointerEvent) {
+  if (!gesture || e.pointerId !== gesture.id) return
+  const g = stopGesture()!
+  if (g.moved) emit('drop', null, g.cell)
+}
+onBeforeUnmount(stopGesture)
 /** 打中的碎片、沒中的水花：方向固定（每格不同），不用亂數 */
 const SHARDS = [0, 1, 2, 3, 4, 5].map((k) => ({ a: k * 60 + 20, d: 5.5 + (k % 3) }))
 const DROPS = [0, 1, 2, 3, 4].map((k) => ({ a: -150 + k * 30, d: 3.6 + (k % 2) * 1.2 }))
@@ -69,7 +129,7 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
 </script>
 
 <template>
-  <svg :viewBox="`0 0 ${W + 1.2} ${W + 1.2}`" class="obj grid-sea" :class="{ live: interactive, shuffling }" @pointerleave="emit('hover', null)">
+  <svg ref="svg" :viewBox="`0 0 ${W + 1.2} ${W + 1.2}`" class="obj grid-sea" :class="{ live: interactive, shuffling, drag: drag && interactive }" @pointerleave="emit('hover', null)">
     <!-- 底：墨黑實心陰影＋海面 -->
     <rect :x="M + 1.2" :y="M + 1.2" :width="size * C" :height="size * C" rx="1.6" class="shadow" />
     <rect :x="M" :y="M" :width="size * C" :height="size * C" rx="1.6" class="sea" />
@@ -84,7 +144,7 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
     <!-- 教學提示 -->
     <rect v-for="h in hints" :key="`h${h}`" :x="xOf(h) + 0.6" :y="yOf(h) + 0.6" :width="C - 1.2" :height="C - 1.2" rx="1" class="hint" />
     <!-- 船 -->
-    <g v-for="b in shipList" :key="`s${b.i}`" class="ship" :class="[b.kind, { dead: b.dead, picked: picked === b.i }]" :style="{ transform: place(b.s), '--k': b.i }">
+    <g v-for="b in shipList" :key="`s${b.i}`" class="ship" :class="[b.kind, { dead: b.dead, picked: picked === b.i, lifted: lifted === b.i }]" :style="{ transform: place(b.s), '--k': b.i }">
       <g class="body">
         <path :d="hull(b.kind, b.L)" transform="translate(0.8 0.8)" class="hull-sh" />
         <path :d="hull(b.kind, b.L)" class="hull" />
@@ -129,9 +189,9 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
     <!-- 開火的紀錄 -->
     <template v-for="(m, i) in marks" :key="`m${i}`">
       <g v-if="m === 1" class="miss" :class="{ fresh: last === i }" :transform="`translate(${xOf(i) + C / 2} ${yOf(i) + C / 2})`">
-        <circle r="3.4" class="ripple" />
         <circle v-for="(d, k) in DROPS" :key="k" r="0.65" class="drop" :style="vec(d.a, d.d)" />
-        <circle r="1.7" class="buoy" />
+        <path d="M-3.2-0.9q0.8-1.1 1.6 0t1.6 0 1.6 0 1.6 0" class="wave1" />
+        <path d="M-2.4 1.5q0.8-1.1 1.6 0t1.6 0 1.6 0" class="wave2" />
       </g>
       <g v-else-if="m === 2" class="hit" :class="{ fresh: last === i }" :transform="`translate(${xOf(i) + C / 2} ${yOf(i) + C / 2})`">
         <circle r="4.6" class="wave" />
@@ -143,6 +203,11 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
         </g>
       </g>
     </template>
+    <!-- 上一發打在哪：黃框（墨黑外框），一直留到下一發 -->
+    <g v-if="last !== null && last >= 0" :key="`last${last}`" class="lastbox" :transform="`translate(${xOf(last) + C / 2} ${yOf(last) + C / 2})`">
+      <rect x="-4.55" y="-4.55" width="9.1" height="9.1" rx="1.3" class="lb-out" />
+      <rect x="-4.55" y="-4.55" width="9.1" height="9.1" rx="1.3" class="lb-in" />
+    </g>
     <!-- 準星（不會晃，換格子時彈一下） -->
     <g v-if="aim !== null && aim >= 0" :key="`aim${aim}`" class="aim" :transform="`translate(${xOf(aim) + C / 2} ${yOf(aim) + C / 2})`">
       <g class="sight">
@@ -160,7 +225,7 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
       :width="C"
       :height="C"
       class="hit-area"
-      @pointerdown="down(i)"
+      @pointerdown="down(i, $event)"
       @pointerenter="interactive && emit('hover', i)"
     />
   </svg>
@@ -293,6 +358,9 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
   transform: translate(-0.5px, -0.5px);
   transition: transform 180ms var(--ease-back);
 }
+.ship.lifted {
+  opacity: 0.35;
+}
 .ship.dead .hull {
   fill: color-mix(in srgb, var(--color-ink) 58%, var(--color-paper-2));
 }
@@ -314,26 +382,26 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
   fill: color-mix(in srgb, var(--color-red) 25%, transparent);
   stroke: var(--color-red);
 }
-/* ── 沒打中：白色浮標＋一圈水紋 ── */
-.miss .buoy {
-  fill: var(--color-card);
-  stroke: var(--color-blue);
-  stroke-width: 0.7;
-}
-.miss .ripple {
+/* ── 沒打中：兩道水波（落空的水面） ── */
+.miss path {
   fill: none;
-  stroke: color-mix(in srgb, var(--color-blue) 45%, transparent);
-  stroke-width: 0.45;
+  stroke: var(--color-blue);
+  stroke-width: 0.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.miss .wave2 {
+  opacity: 0.6;
 }
 .miss .drop {
   fill: var(--color-blue);
   opacity: 0;
 }
-.miss.fresh .buoy {
-  animation: plop 380ms var(--ease-back) both;
+.miss.fresh path {
+  animation: swell 520ms var(--ease-out) both;
 }
-.miss.fresh .ripple {
-  animation: ripple 760ms var(--ease-out) both;
+.miss.fresh .wave2 {
+  animation-delay: 90ms;
 }
 .miss.fresh .drop {
   animation: drop 560ms var(--ease-out) both;
@@ -343,15 +411,29 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
     transform: scale(0.2);
   }
 }
-@keyframes ripple {
+@keyframes swell {
   from {
-    transform: scale(0.3);
-    stroke-width: 1.4;
+    transform: scaleX(0.2);
     opacity: 0;
   }
-  30% {
-    opacity: 1;
-  }
+}
+/* ── 上一發：黃框 ── */
+.lastbox {
+  pointer-events: none;
+}
+.lastbox rect {
+  fill: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aim-in 260ms var(--ease-back) both;
+}
+.lb-out {
+  stroke: var(--color-ink);
+  stroke-width: 1.7;
+}
+.lb-in {
+  stroke: var(--color-yellow);
+  stroke-width: 0.85;
 }
 @keyframes drop {
   0% {
@@ -462,6 +544,9 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
 }
 .hit-area {
   fill: transparent;
+}
+.drag .hit-area {
+  cursor: grab;
 }
 .live .hit-area {
   cursor: pointer;
