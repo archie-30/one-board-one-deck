@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FEEDBACK_URL } from '@/data/feedback'
 // 整個遊戲的設定：音效開關、全螢幕、恆亮、鏡頭防遮擋…、格式化。主畫面、暫停選單都可以打開。
 // 整個畫面的一頁（跟規則說明等頁一樣：左上大標題、粗黑線、左下返回），蓋在原本的畫面上面，關掉就回到原本的地方（對局中打開也不會離開對局）。
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -58,6 +59,10 @@ function close() {
  *  （先關設定再換頁的話，設定淡掉的那一下會露出主畫面＝閃一下） */
 function openNames() {
   go({ name: 'names' })
+}
+/** 意見回饋：用外面的瀏覽器開表單（App 裡 Capacitor 會交給系統瀏覽器） */
+function openFeedback() {
+  window.open(FEEDBACK_URL, '_blank', 'noopener')
 }
 // 網頁版按 Esc：關掉設定（格式化的最後確認開著時先關那個）
 function onKey(e: KeyboardEvent) {
@@ -179,6 +184,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
         <div class="fl">
           <Btn icon="back" size="sm" data-back @click="close">{{ S.common.back }}</Btn>
           <Btn v-if="names" icon="badge" size="sm" @click="openNames">{{ S.names.open }}</Btn>
+          <Btn icon="pencil" size="sm" @click="openFeedback">{{ T.feedback }}</Btn>
         </div>
         <p class="meta">
           <span>{{ T.version }} {{ VERSION.number }}</span>
