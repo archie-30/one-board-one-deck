@@ -20,7 +20,7 @@ describe('轉蛋舊存檔搬家（v1.1.12）', () => {
     vi.resetModules()
     const g = await import('./gacha')
     const p = await import('./profile')
-    expect(g.gacha.points).toBe(7)
+    expect(g.gacha.points).toBe(7 + 4) // 加上 v1.4.3 送的一次轉蛋（4 點）
     expect(g.tossTier('grapes')).toBe(1)
     expect(g.tossTier('egg')).toBe(3)
     expect(g.tossTier('tomato')).toBe(2) // 免費的算一次＋抽到一次

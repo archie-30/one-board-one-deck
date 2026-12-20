@@ -63,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
       </template>
       <p v-else class="lead rise" style="--i: 2">{{ T.newsLead(games.length) }}</p>
       <p v-if="NEWS.extra" class="extra rise" style="--i: 2"><b class="tag t-slab">{{ T.newsExtra[NEWS.extra].tag }}</b>{{ T.newsExtra[NEWS.extra].text }}</p>
-      <div v-if="!NEWS.feature" class="tiles" :class="{ many: games.length >= 3, crowd: games.length >= 4 }">
+      <div v-if="!NEWS.feature" class="tiles" :class="{ solo: games.length === 1, many: games.length >= 3, crowd: games.length >= 4 }">
         <button v-for="(g, i) in games" :key="g.id" class="tile rise" :class="g.category" :style="{ '--i': i + 3 }" @click="open(g.id)">
           <span class="cv halftone"><component :is="g.cover" active /></span>
           <span class="info">
@@ -152,6 +152,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   grid-auto-columns: minmax(0, 1fr);
   gap: 1.4rem;
   padding: 0.7rem 0.45rem 0.9rem 0;
+}
+/* 只有一個玩法：不整排拉長，放在中間一塊（v1.4.3 使用者要的） */
+.tiles.solo {
+  grid-auto-columns: minmax(0, min(100%, 30rem));
+  justify-content: center;
+  padding-left: 0.45rem;
 }
 .tile {
   --tone: var(--color-red);

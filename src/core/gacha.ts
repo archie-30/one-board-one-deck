@@ -38,7 +38,12 @@ interface GachaSave {
   use: Record<string, number>
   /** 連續幾抽沒中閃亮／炫彩（保底用） */
   dry: number
+  /** 已經送過的改版禮物（GIFTS 的 id） */
+  gifts: string[]
 }
+
+/** 改版禮物：每個 id 每人送一次（v1.4.3：送一次隨機轉蛋＝GACHA_COST 點） */
+const GIFTS: { id: string; points: number }[] = [{ id: 'v1.4.3', points: GACHA_COST }]
 
 /** 存檔原文有沒有 gv（沒有存檔＝新玩家，不用換算） */
 const savedGv = (() => {
@@ -53,7 +58,7 @@ const savedGv = (() => {
 })()
 
 export const gacha = reactive(
-  loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false, lossRun: 0, gv: 2, tiers: {}, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0 }),
+  loadSave<GachaSave>('gacha', { points: 0, owned: [], pulls: {}, granted: false, lossRun: 0, gv: 2, tiers: {}, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0, gifts: [] }),
 )
 watch(gacha, (v) => writeSave('gacha', v), { deep: true })
 
@@ -81,6 +86,12 @@ function tidy() {
   if (!gacha.granted) {
     gacha.granted = true
     gacha.points += levelOf(profile.xp)
+  }
+  if (!Array.isArray(gacha.gifts)) gacha.gifts = []
+  for (const g of GIFTS) {
+    if (gacha.gifts.includes(g.id)) continue
+    gacha.gifts.push(g.id)
+    gacha.points += g.points
   }
   if (backTier(gacha.back) < 1) gacha.back = DEFAULT_BACK
   gacha.backTier = Math.max(1, Math.min(gacha.backTier || 1, backTier(gacha.back)))
@@ -204,5 +215,5 @@ export function pull(cat?: GachaCat, rand: () => number = Math.random): PullResu
 export function resetGacha() {
   const tiers: Record<string, number> = {}
   for (const id of freeToss()) tiers[id] = 1
-  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true, lossRun: 0, gv: 2, tiers, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0 })
+  Object.assign(gacha, { points: 0, owned: freeToss(), pulls: {}, granted: true, lossRun: 0, gv: 2, tiers, backs: {}, back: DEFAULT_BACK, backTier: 1, use: {}, dry: 0, gifts: GIFTS.map((g) => g.id) })
 }
