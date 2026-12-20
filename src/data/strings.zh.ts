@@ -738,6 +738,7 @@ export const zh = {
     resetFinalGo: '格式化並重新啟動',
     version: '版本',
     privacy: '隱私權政策',
+    feedback: '意見回饋',
   },
   gameSettings: {
     title: '規則設定',

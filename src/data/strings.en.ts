@@ -706,6 +706,7 @@ export const en: Strings = {
     resetFinalGo: 'Reset & restart',
     version: 'Version',
     privacy: 'Privacy policy',
+    feedback: 'Feedback',
   },
   gameSettings: {
     title: 'Options',
