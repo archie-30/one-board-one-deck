@@ -9,6 +9,7 @@ import { bestAt, stats } from '@/core/settings'
 import { DEFAULT_LEVEL } from '@/engine/common/difficulty'
 import BigTwoCover from './covers/BigTwoCover.vue'
 import BluffCover from './covers/BluffCover.vue'
+import GongzhuCover from './covers/GongzhuCover.vue'
 import CrazyBigTwoCover from './covers/CrazyBigTwoCover.vue'
 import ChessCover from './covers/ChessCover.vue'
 import Connect4Cover from './covers/Connect4Cover.vue'
@@ -180,6 +181,27 @@ export const GAMES: GameDef[] = [
     tutorial: defineAsyncComponent(() => import('./bluff/BluffTutorial.vue')),
     component: defineAsyncComponent(() => import('./bluff/BluffGame.vue')),
     settings: [choice('difficulty', S.bluff.settings.difficulty, 'mid'), toggle('fourDiscard', S.bluff.settings.fourDiscard, true), timer()],
+  },
+  {
+    id: 'gongzhu',
+    category: 'cards',
+    name: S.gongzhu.name,
+    summary: S.gongzhu.summary,
+    players: S.gongzhu.players,
+    cover: GongzhuCover,
+    tags: S.gongzhu.tags,
+    // 還沒做連線
+    offline: true,
+    rulesIntro: withTimer(S.gongzhu.rules, [...TR.cards, TR.gongzhu]),
+    tutorial: defineAsyncComponent(() => import('./gongzhu/GongzhuTutorial.vue')),
+    component: defineAsyncComponent(() => import('./gongzhu/GongzhuGame.vue')),
+    settings: [
+      choice('difficulty', S.gongzhu.settings.difficulty, 'mid'),
+      choice('hearts', S.gongzhu.settings.hearts, 'tw', { group: 'score' }),
+      toggle('expose', S.gongzhu.settings.expose, false),
+      choice('length', S.gongzhu.settings.length, 'to1000'),
+      timer(),
+    ],
   },
   {
     id: 'solitaire',

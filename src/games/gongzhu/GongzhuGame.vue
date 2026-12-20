@@ -1,0 +1,899 @@
+<script setup lang="ts">
+// 拱豬：你在下面，三位電腦在右、上、左（照這個順序輪流）。一墩一墩打，桌子中間是這一墩，吃到的分數牌攤在吃的人旁邊。
+// 點手牌選起來，再按「出牌」（再點一次同一張＝取消選取），也可以直接拖到桌上。開了「亮牌」：開局先決定要不要亮豬、羊、變壓器、紅心 A。
+// 打到有人總分到 -1000（或規則設定只打一局），總分最高的人贏。每張牌都是獨立的精靈（沿用大老二的 CardStage）。
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { playSound } from '@/core/audio'
+import { useGrace } from '@/core/grace'
+import { afterReveal } from '@/core/launch'
+import { opponentById, pickOpponents } from '@/core/opponents'
+import { recordResult, stats } from '@/core/settings'
+import { myLook } from '@/core/profile'
+import { S } from '@/data/strings'
+import { TURN_SECONDS } from '@/data/timer'
+import { asCardLevel, gongzhuAt } from '@/engine/common/difficulty'
+import { seedRng, nextInt, type RngState } from '@/engine/common/rng'
+import { chooseExpose, chooseGongzhuAction } from '@/engine/gongzhu/ai'
+import {
+  allExposed,
+  applyGongzhu,
+  dealGongzhu,
+  DEFAULT_GONGZHU_RULES,
+  END_SCORE,
+  EXPOSABLE,
+  HEART,
+  HEART_ACE,
+  legalPlays,
+  nextRound,
+  PIG,
+  powerOf,
+  RANK_LABELS,
+  rankOf,
+  scoreTaken,
+  SHEEP,
+  suitOf,
+  TRANSFORMER,
+  winners,
+  type Card,
+  type GongzhuAction,
+  type GongzhuRules,
+  type GongzhuState,
+  type Play,
+} from '@/engine/gongzhu/rules'
+import { CardStage } from '@/games/bigtwo/cardStage'
+import type { GameDef } from '@/games/types'
+import Avatar from '@/ui/art/Avatar.vue'
+import TossTarget from '@/ui/toss/TossTarget.vue'
+import { myTossInfo, tossInfoOf } from '@/core/toss'
+import CardArt from '@/ui/art/Card.vue'
+import type { Mood } from '@/ui/art/look'
+import Btn from '@/ui/Btn.vue'
+import CursorGlow from '@/ui/CursorGlow.vue'
+import Dialog from '@/ui/Dialog.vue'
+import GameMenu from '@/ui/GameMenu.vue'
+import IconBtn from '@/ui/IconBtn.vue'
+import TurnGlow from '@/ui/TurnGlow.vue'
+import TurnTimer from '@/ui/TurnTimer.vue'
+import { gzLayout, gzPoses, type GzLayout } from './layout'
+import { cpuPause } from '@/core/cpuPause'
+
+const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
+const emit = defineEmits<{ exit: []; save: [data: unknown] }>()
+
+interface Saved {
+  state: GongzhuState
+  opponents: number[]
+  seed: number
+  rng: number
+}
+const saved = (props.resume ?? null) as Saved | null
+
+const T = S.gongzhu
+const ME = 0
+const ALL: Card[] = Array.from({ length: 52 }, (_, i) => i)
+const SIDES = ['bottom', 'right', 'top', 'left'] as const
+const timed = props.options.timer !== false
+const difficulty = asCardLevel(props.options.difficulty)
+const rules: GongzhuRules = {
+  hearts: props.options.hearts === 'flat' ? 'flat' : 'tw',
+  expose: props.options.expose === true,
+  length: props.options.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
+}
+
+let seed = saved ? saved.seed : (Date.now() >>> 0) % 2147483647
+let rng: RngState = saved ? saved.rng : seedRng(seed + 7)
+const opponents = reactive(saved ? saved.opponents.map(opponentById) : pickOpponents(3, Date.now(), difficulty === 'high'))
+const names = reactive([S.common.you, ...opponents.map((o) => o.name)])
+const looks = [myLook(), ...opponents.map((o) => o.look)]
+const tossInfo = (p: number) => (p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
+const styleOf = (p: number) => gongzhuAt(opponents[p - 1].persona.bigtwo, difficulty)
+
+const state = shallowRef<GongzhuState>(saved ? saved.state : dealGongzhu(seed, rules))
+const grace = useGrace(props.options, state, () => state.value.turn === ME)
+const phase = ref<'deal' | 'play' | 'over'>(saved ? 'play' : 'deal')
+const gathered = ref(!saved)
+const selected = ref<Card | null>(null)
+/** 亮牌時選起來的牌 */
+const picks = ref<Card[]>([])
+const message = ref('')
+const menuOpen = ref(false)
+const resultOpen = ref(false)
+const moods = reactive<Mood[]>(['idle', 'idle', 'idle', 'idle'])
+/** 剛出齊、還擺在桌上給大家看的那一墩 */
+const showing = shallowRef<Play[] | null>(null)
+/** 桌子中間跳出來的字 */
+const banner = ref<{ key: number; text: string } | null>(null)
+let bannerKey = 0
+
+const timers = new Set<number>()
+function later(fn: () => void, ms: number) {
+  const id = window.setTimeout(() => {
+    timers.delete(id)
+    // 暫停中電腦也停下來
+    if (menuOpen.value) later(fn, 250)
+    else fn()
+  }, ms)
+  timers.add(id)
+}
+function say(text: string, ms = 1500) {
+  const key = ++bannerKey
+  banner.value = { key, text }
+  later(() => banner.value?.key === key && (banner.value = null), ms)
+}
+
+// ── 版面與動畫 ──
+const stageEl = ref<HTMLElement>()
+const L = shallowRef<GzLayout>(gzLayout(844, 390))
+const ch = computed(() => (L.value.cw * 108) / 78)
+const stage = new CardStage()
+let lastLand = 0
+stage.onLand = () => {
+  const now = performance.now()
+  if (now - lastLand > 45) playSound(phase.value === 'deal' ? 'deal' : 'card')
+  lastLand = now
+}
+function poses() {
+  const sel = state.value.phase === 'expose' ? picks.value : selected.value === null ? [] : [selected.value]
+  return gzPoses(L.value, state.value, sel, gathered.value, showing.value)
+}
+function sync(fly: Card[] = [], opts: { stagger?: number; dur?: number; arc?: number; order?: (c: Card) => number } = {}, instant = false) {
+  const ps = poses()
+  for (const c of ALL) {
+    const pose = ps.get(c)
+    if (!pose) continue
+    const fi = fly.indexOf(c)
+    if (fi >= 0) {
+      const k = opts.order ? opts.order(c) : fi
+      const v = Math.random()
+      const st = opts.stagger ?? 0
+      stage.move(c, pose, { delay: k * st + v * st * 0.4, dur: (opts.dur ?? 420) * (0.88 + v * 0.3), arc: (opts.arc ?? L.value.cw * 0.8) * (0.65 + Math.random() * 0.7), flightZ: 600 + k, land: true, instant })
+    } else stage.move(c, pose, { dur: 240, instant })
+  }
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  const el = stageEl.value!
+  const measure = () => {
+    L.value = gzLayout(el.clientWidth, el.clientHeight)
+    sync([], {}, true)
+  }
+  measure()
+  observer = new ResizeObserver(measure)
+  observer.observe(el)
+  if (saved) begin()
+  else void afterReveal().then(() => later(deal, 120))
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  stage.destroy()
+  timers.forEach((t) => window.clearTimeout(t))
+})
+
+// ── 流程 ──
+function deal() {
+  phase.value = 'deal'
+  playSound('shuffle')
+  gathered.value = false
+  const order = new Map<Card, number>()
+  state.value.hands.forEach((h, seat) => h.forEach((c, k) => order.set(c, k * 4 + seat)))
+  sync(ALL, { stagger: 24, dur: 320, arc: 16, order: (c) => order.get(c) ?? 0 })
+  later(() => {
+    phase.value = 'play'
+    begin()
+  }, 52 * 24 + 420)
+}
+
+const cardName = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.sheep : c === TRANSFORMER ? T.cards.transformer : c === HEART_ACE ? T.cards.heartAce : RANK_LABELS[rankOf(c)])
+
+/** 開局：電腦先決定要不要亮牌，再看要不要等你 */
+function begin() {
+  let s = state.value
+  if (s.phase === 'expose') {
+    const shown: string[] = []
+    for (let p = 1; p < 4; p++) {
+      if (s.exposeDone[p]) continue
+      let cards: Card[]
+      ;[cards, rng] = chooseExpose(s, p, styleOf(p), rng)
+      const r = applyGongzhu(s, { type: 'expose', player: p, cards })
+      if (r.ok) s = r.state
+      if (cards.length) shown.push(T.exposedBy(names[p], cards.map(cardName).join('、')))
+    }
+    state.value = s
+    if (shown.length) {
+      say(shown.join('\n'), 2200)
+      playSound('flip')
+    }
+    sync()
+  }
+  nextTurn()
+}
+
+let scheduledFor: GongzhuState | null = null
+function nextTurn() {
+  const s = state.value
+  if (phase.value !== 'play' || showing.value) return
+  if (s.phase === 'done') return finishRound()
+  if (s.phase === 'expose') return
+  if (scheduledFor === s) return
+  scheduledFor = s
+  moods.forEach((m, i) => m === 'think' && (moods[i] = 'idle'))
+  if (s.turn === ME) return
+  const p = s.turn
+  moods[p] = 'think'
+  const at = s
+  later(() => {
+    if (state.value !== at || phase.value !== 'play') return
+    let a: GongzhuAction
+    ;[a, rng] = chooseGongzhuAction(state.value, styleOf(p), rng)
+    act(a)
+  }, cpuPause())
+}
+
+function act(a: GongzhuAction): boolean {
+  const before = state.value
+  const r = applyGongzhu(before, a)
+  if (!r.ok) {
+    message.value = T.errors[r.reason]
+    playSound('error')
+    return false
+  }
+  state.value = r.state
+  message.value = ''
+  if (a.player === ME) selected.value = null
+  const p = a.player
+  if (moods[p] === 'think') moods[p] = 'idle'
+  if (a.type === 'expose') {
+    sync()
+    later(nextTurn, 300)
+    return true
+  }
+  const done = r.state.lastTrick !== before.lastTrick ? r.state.lastTrick : null
+  if (!done) {
+    const card = r.state.trick[r.state.trick.length - 1].card
+    sync([card], { dur: 420, arc: L.value.cw * 0.8 })
+    later(nextTurn, 360)
+    return true
+  }
+  // 四張出齊：先擺在桌上給大家看，再收走（分數牌飛到吃的人旁邊）
+  showing.value = done.plays
+  sync([done.plays[3].card], { dur: 420, arc: L.value.cw * 0.8 })
+  later(() => collect(done), 1000)
+  return true
+}
+
+function collect(done: { plays: Play[]; winner: number }) {
+  const cards = done.plays.map((t) => t.card)
+  showing.value = null
+  sync(cards, { stagger: 60, dur: 460, arc: L.value.cw * 0.5 })
+  playSound('collect')
+  const w = done.winner
+  if (cards.includes(PIG)) {
+    say(T.pigTo(names[w]))
+    moods[w] = 'sad'
+    const from = done.plays.find((t) => t.card === PIG)!.player
+    if (from !== w) moods[from] = 'smug'
+  } else if (cards.includes(SHEEP)) {
+    say(T.sheepTo(names[w]))
+    moods[w] = 'happy'
+  } else if (cards.some((c) => suitOf(c) === HEART && powerOf(c) >= 11)) moods[w] = 'shock'
+  later(() => moods.forEach((m, i) => m !== 'think' && (moods[i] = 'idle')), 1300)
+  later(nextTurn, 520)
+}
+
+const scores = computed(() => state.value.scores ?? [0, 0, 0, 0])
+const won = computed(() => winners(state.value))
+/** 每個人目前吃到的分數（還沒打完也照目前吃到的算，給名字下面那一行） */
+const live = computed(() => {
+  const s = state.value
+  return s.scores ?? s.taken.map((t) => scoreTaken(t, s.rules, allExposed(s)))
+})
+
+function finishRound() {
+  phase.value = 'over'
+  message.value = ''
+  const s = state.value
+  const sc = scores.value
+  const best = Math.max(...sc)
+  if (s.taken.some((t) => t.filter((c) => suitOf(c) === HEART).length === 13)) {
+    const p = s.taken.findIndex((t) => t.filter((c) => suitOf(c) === HEART).length === 13)
+    say(T.allHearts(names[p]), 2000)
+  }
+  if (s.over) {
+    const w = won.value
+    for (let p = 0; p < 4; p++) moods[p] = w.includes(p) ? 'happy' : 'sad'
+    const tot = s.totals
+    const place = 1 + tot.filter((x) => x > tot[ME]).length
+    stats.gongzhu.rounds++
+    if (w.includes(ME)) stats.gongzhu.wins++
+    const others = tot.filter((_, p) => p !== ME)
+    const perf = w.includes(ME) ? Math.min(1, (tot[ME] - Math.max(...others)) / 400) : Math.max(0, 1 - (Math.max(...tot) - tot[ME]) / 800)
+    recordResult('gongzhu', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
+    playSound(w.includes(ME) ? 'win' : 'lose')
+  } else {
+    for (let p = 0; p < 4; p++) moods[p] = sc[p] === best && best > 0 ? 'happy' : sc[p] < -100 ? 'sad' : 'idle'
+    playSound('collect')
+  }
+  later(() => (resultOpen.value = true), 1000)
+}
+
+/** next：接著打下一局（分數接著算）；不然整場重來 */
+function newRound(next = false) {
+  timers.forEach((t) => window.clearTimeout(t))
+  timers.clear()
+  menuOpen.value = false
+  resultOpen.value = false
+  selected.value = null
+  picks.value = []
+  showing.value = null
+  banner.value = null
+  message.value = ''
+  moods.fill('idle')
+  phase.value = 'deal'
+  gathered.value = true
+  sync(ALL, { stagger: 7, dur: 360, arc: 0 })
+  later(() => {
+    let k: number
+    ;[k, rng] = nextInt(rng, 2147483646)
+    seed = k + 1
+    state.value = next && !state.value.over ? nextRound(state.value, seed) : dealGongzhu(seed, rules)
+    if (!next) acted.value = false
+    deal()
+  }, 52 * 7 + 480)
+}
+
+// ── 你的操作 ──
+const exposing = computed(() => phase.value === 'play' && state.value.phase === 'expose' && !state.value.exposeDone[ME])
+const myTurn = computed(() => phase.value === 'play' && !showing.value && state.value.phase === 'play' && state.value.turn === ME)
+const myLegal = computed(() => (myTurn.value ? legalPlays(state.value, ME) : []))
+const status = computed(() => {
+  if (message.value) return message.value
+  const s = state.value
+  if (phase.value === 'deal') return ''
+  if (s.phase === 'done') return ''
+  if (s.phase === 'expose') return exposing.value ? T.exposeAsk : T.exposeWait
+  if (showing.value) return ''
+  if (!myTurn.value) return T.waiting(names[s.turn])
+  if (s.first && s.trick.length === 0) return T.firstLead
+  return T.yourTurn
+})
+
+let drag: { c: Card; id: number; x0: number; y0: number; base: ReturnType<CardStage['target']>; moving: boolean } | null = null
+let suppressClick = false
+function local(e: PointerEvent) {
+  const r = stageEl.value!.getBoundingClientRect()
+  return { x: e.clientX - r.left, y: e.clientY - r.top }
+}
+function onDown(c: Card, e: PointerEvent) {
+  if (drag || phase.value !== 'play' || state.value.phase !== 'play' || !state.value.hands[ME].includes(c) || (e.pointerType === 'mouse' && e.button !== 0)) return
+  const p = local(e)
+  drag = { c, id: e.pointerId, x0: p.x, y0: p.y, base: stage.target(c), moving: false }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+  window.addEventListener('pointercancel', onCancel)
+}
+function onMove(e: PointerEvent) {
+  if (!drag || e.pointerId !== drag.id) return
+  const p = local(e)
+  const dx = p.x - drag.x0
+  const dy = p.y - drag.y0
+  if (!drag.moving && Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 6 : 14)) return
+  drag.moving = true
+  stage.move(drag.c, { ...drag.base, x: drag.base.x + dx, y: drag.base.y + dy, r: 0, s: 1.06, z: 1000 }, { instant: true })
+}
+function stopDrag() {
+  window.removeEventListener('pointermove', onMove)
+  window.removeEventListener('pointerup', onUp)
+  window.removeEventListener('pointercancel', onCancel)
+  const d = drag
+  drag = null
+  return d
+}
+function onUp(e: PointerEvent) {
+  if (!drag || e.pointerId !== drag.id) return
+  const d = stopDrag()!
+  if (!d.moving) return
+  suppressClick = true
+  window.setTimeout(() => (suppressClick = false), 0)
+  const p = local(e)
+  const b = L.value.box
+  const onTable = p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h
+  if (onTable && myTurn.value) {
+    acted.value = true
+    if (act({ type: 'play', player: ME, card: d.c })) return
+  }
+  backToHand(d.c)
+}
+function onCancel() {
+  const d = stopDrag()
+  if (d?.moving) backToHand(d.c)
+}
+function backToHand(c: Card) {
+  sync()
+  const pose = poses().get(c)
+  if (!pose) return
+  stage.move(c, pose, { dur: 380, arc: L.value.cw * 0.3, flightZ: pose.z, land: true })
+}
+onBeforeUnmount(() => stopDrag())
+
+function tapCard(c: Card) {
+  if (suppressClick || phase.value !== 'play' || !state.value.hands[ME].includes(c)) return
+  if (state.value.phase === 'expose') {
+    if (!exposing.value) return
+    if (!EXPOSABLE.includes(c)) {
+      message.value = T.exposeOnly
+      playSound('error')
+      return
+    }
+    message.value = ''
+    picks.value = picks.value.includes(c) ? picks.value.filter((x) => x !== c) : [...picks.value, c]
+    playSound('cardPick')
+    return sync()
+  }
+  selected.value = selected.value === c ? null : c
+  message.value = ''
+  playSound('cardPick')
+  sync()
+}
+function confirm() {
+  const c = selected.value
+  if (!myTurn.value || c === null) return
+  acted.value = true
+  act({ type: 'play', player: ME, card: c })
+}
+function confirmExpose() {
+  if (!exposing.value) return
+  acted.value = true
+  const cards = picks.value.slice()
+  picks.value = []
+  if (!act({ type: 'expose', player: ME, cards })) return
+  if (cards.length) {
+    say(T.exposedBy(names[ME], cards.map(cardName).join('、')))
+    playSound('flip')
+  }
+  sync()
+}
+function onTimeout() {
+  if (!myTurn.value) return
+  acted.value = true
+  act({ type: 'timeout', player: ME })
+}
+
+// ── 保存進度並退出 ──
+const acted = ref(!!saved)
+const canSave = computed(() => phase.value === 'play' && state.value.phase !== 'done' && !showing.value && (acted.value || state.value.round > 1))
+function snapshot(): Saved | null {
+  if (!canSave.value) return null
+  return { state: state.value, opponents: opponents.map((o) => o.id), seed, rng }
+}
+function saveAndExit() {
+  const data = snapshot()
+  if (data) emit('save', data)
+}
+defineExpose({ pause: () => phase.value !== 'over' && !resultOpen.value && (menuOpen.value = true), snapshot })
+
+const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
+const takenSorted = (p: number) => state.value.taken[p].slice().sort((a, b) => suitOf(a) - suitOf(b) || powerOf(b) - powerOf(a))
+const exposedText = (p: number) => state.value.exposed[p].map(cardName).join('・')
+const fmt = (n: number) => (n > 0 ? `+${n}` : String(n))
+const resultTitle = computed(() => {
+  const s = state.value
+  if (!s.over) return T.roundOver(s.round)
+  const w = won.value
+  if (w.includes(ME)) return w.length > 1 ? T.tie : T.win
+  return T.lose(1 + s.totals.filter((x) => x > s.totals[ME]).length)
+})
+</script>
+
+<template>
+  <section ref="stageEl" class="felt">
+    <TurnGlow v-for="(side, p) in SIDES" :key="side" :side="side" :me="p === ME" :on="phase === 'play' && state.phase === 'play' && !showing && state.turn === p" />
+    <TurnTimer v-if="timed" :side="SIDES[state.turn]" :active="phase === 'play' && state.phase === 'play' && !showing && !(grace && state.turn === ME)" :paused="menuOpen || resultOpen" :seconds="TURN_SECONDS.cards" :turn-key="state" @timeout="onTimeout" />
+
+    <div class="table-box" :style="{ left: `${L.box.x}px`, top: `${L.box.y}px`, width: `${L.box.w}px`, height: `${L.box.h}px` }">
+      <span class="t-label lab">TABLE</span>
+      <span class="t-label rd">{{ T.roundLabel(state.round) }}</span>
+    </div>
+
+    <template v-for="(seat, p) in L.seats" :key="p">
+      <div class="who" :class="{ active: phase === 'play' && state.phase === 'play' && state.turn === p }" :style="{ left: `${seat.kid.x - seat.kid.w / 2}px`, top: `${seat.kid.y - seat.kid.w}px`, width: `${seat.kid.w}px`, height: `${seat.kid.w}px` }">
+        <TossTarget v-slot="{ mood }" :seat="`c${p}`" :from="p === ME ? undefined : 'c0'" :info="tossInfo(p)"><Avatar :look="looks[p]" :mood="mood ?? moods[p]" :flip="p === 1" :talk="p !== ME" /></TossTarget>
+      </div>
+      <div class="tag" :class="[`al-${seat.label.align}`, { active: phase === 'play' && state.phase === 'play' && state.turn === p, me: p === ME }]" :style="{ left: `${seat.label.x}px`, top: `${seat.label.y}px` }">
+        <template v-if="p !== ME">
+          <span class="nm t-black"><span class="hl" />{{ names[p] }}</span>
+          <span class="t-label tg">{{ opponents[p - 1].tag }}</span>
+        </template>
+        <span class="pts t-slab" :class="{ neg: live[p] < 0, pos: live[p] > 0 }">{{ fmt(live[p]) }}<small v-if="rules.length === 'to1000'">／{{ T.total }} {{ state.totals[p] + (state.scores ? 0 : live[p]) }}</small></span>
+        <span v-if="state.exposed[p].length" class="exp-tag">{{ T.exposedShort }} {{ exposedText(p) }}</span>
+      </div>
+    </template>
+
+    <div class="cards">
+      <div
+        v-for="c in ALL"
+        :key="c"
+        :ref="(el) => stage.attach(c, el as HTMLElement | null)"
+        class="sprite"
+        :class="{ mine: state.hands[ME].includes(c), sel: selected === c || picks.includes(c), dim: myTurn && state.hands[ME].includes(c) && !myLegal.includes(c), exp: state.exposed.some((e) => e.includes(c)) }"
+        :style="{ width: `${L.cw}px`, height: `${ch}px`, marginLeft: `${-L.cw / 2}px`, marginTop: `${-ch / 2}px` }"
+        @pointerdown="onDown(c, $event)"
+        @click="tapCard(c)"
+      >
+        <svg class="face" viewBox="-2 -2 78 108" aria-hidden="true"><CardArt :rank="rankText(c)" :suit="suitOf(c)" /></svg>
+        <svg class="back" viewBox="-2 -2 78 108" aria-hidden="true"><CardArt back /></svg>
+      </div>
+    </div>
+
+    <Transition name="banner">
+      <p v-if="banner" :key="banner.key" class="banner t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + L.box.h * 0.2}px` }">{{ banner.text }}</p>
+    </Transition>
+
+    <p class="status" :class="{ mine: (myTurn || exposing) && !message, warn: !!message }" :style="{ top: `${L.box.y + L.box.h - 4}px` }">{{ status }}</p>
+
+    <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
+    <div class="actions" :class="{ over: phase === 'over' }">
+      <template v-if="exposing">
+        <Btn class="rise" tone="red" size="lg" arrow block @click="confirmExpose">{{ picks.length ? T.expose(picks.length) : T.noExpose }}</Btn>
+      </template>
+      <Btn v-else-if="phase !== 'over'" class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null" @click="confirm">{{ T.play }}</Btn>
+      <template v-else>
+        <Btn class="rise" size="sm" icon="exit" @click="emit('exit')">{{ S.common.quit }}</Btn>
+        <Btn class="rise" size="sm" icon="again" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <Btn class="rise" tone="ink" size="lg" arrow style="--i: 2" @click="resultOpen = true">{{ S.common.showResult }}</Btn>
+      </template>
+    </div>
+
+    <CursorGlow />
+    <GameMenu :open="menuOpen" :game="game" :options="props.options" :can-save="canSave" @close="menuOpen = false" @restart="newRound(false)" @exit="emit('exit')" @save-exit="saveAndExit" />
+
+    <Dialog flip :open="resultOpen" :title="resultTitle" :label="state.over ? T.finalLabel : T.resultLabel" tone="red" wide @close="resultOpen = false">
+      <table class="score">
+        <thead>
+          <tr>
+            <th>{{ T.colPlayer }}</th>
+            <th>{{ T.colTaken }}</th>
+            <th>{{ T.colRound }}</th>
+            <th v-if="rules.length === 'to1000'">{{ T.colTotal }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in [0, 1, 2, 3]" :key="p" class="rise" :class="{ winner: state.over ? won.includes(p) : scores[p] === Math.max(...scores) }" :style="{ '--i': p + 2 }">
+            <td>
+              <span class="who-in">
+                <span class="mini"><Avatar :look="looks[p]" :mood="moods[p] === 'think' ? 'idle' : moods[p]" /></span>
+                <span class="t-black">{{ names[p] }}</span>
+              </span>
+            </td>
+            <td>
+              <span class="cov">
+                <svg v-for="c in takenSorted(p)" :key="c" viewBox="-2 -2 78 108" class="cov-card"><CardArt :rank="rankText(c)" :suit="suitOf(c)" :shadow="false" /></svg>
+                <span v-if="!state.taken[p].length" class="none">{{ T.noTaken }}</span>
+              </span>
+            </td>
+            <td class="num t-slab" :class="{ red: scores[p] < 0 }">{{ fmt(scores[p]) }}</td>
+            <td v-if="rules.length === 'to1000'" class="num t-slab" :class="{ red: state.totals[p] <= END_SCORE }">{{ state.totals[p] }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="how">{{ T.how }}<template v-if="rules.length === 'to1000' && !state.over"> {{ T.untilNote }}</template></p>
+      <p v-if="state.over" class="lifetime t-black">{{ T.record(stats.gongzhu.rounds, stats.gongzhu.wins) }}</p>
+      <template #actions>
+        <Btn icon="exit" size="sm" @click="emit('exit')">{{ S.common.quit }}</Btn>
+        <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
+        <Btn tone="red" icon="again" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+      </template>
+    </Dialog>
+  </section>
+</template>
+
+<style scoped>
+.felt {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+}
+.table-box {
+  position: absolute;
+  border: 0.14rem solid var(--color-ink);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 10%, transparent) 30%, transparent 32%);
+  background-size: 0.5rem 0.5rem;
+  animation: rise 520ms var(--ease-out) both;
+}
+.lab {
+  position: absolute;
+  left: 0.5rem;
+  top: -0.55rem;
+  padding: 0 0.4rem;
+  background: var(--color-paper);
+}
+.rd {
+  position: absolute;
+  right: 0.5rem;
+  top: -0.55rem;
+  padding: 0 0.4rem;
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+}
+.cards {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.sprite svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sprite[data-face='1'] .back,
+.sprite[data-face='0'] .face {
+  display: none;
+}
+.sprite.mine {
+  cursor: grab;
+  touch-action: none;
+}
+.sprite.dim .face {
+  filter: brightness(0.82) saturate(0.5);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sprite.mine {
+    transition: translate 160ms var(--ease-out);
+  }
+  .sprite.mine:hover {
+    translate: 0 -7%;
+  }
+}
+/* 亮過的牌：一圈黃框 */
+.sprite.exp[data-face='1']::before {
+  content: '';
+  position: absolute;
+  inset: -2%;
+  border: 0.16rem solid var(--color-yellow);
+  border-radius: 10%;
+  pointer-events: none;
+}
+.sprite.sel::after {
+  content: '';
+  position: absolute;
+  inset: -3% -4%;
+  border: 0.18rem solid var(--color-red);
+  border-radius: 10%;
+  box-shadow: 0 0.35rem 0.9rem rgb(255 74 28 / 0.28);
+  pointer-events: none;
+  animation: sel-in 260ms var(--ease-back) both;
+}
+@keyframes sel-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+.who {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transition: transform 300ms var(--ease-back);
+}
+.who.active {
+  transform: translateY(-0.25rem);
+}
+.who :deep(svg) {
+  width: 100%;
+  height: 100%;
+}
+.tag {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tag.me {
+  translate: 0 -0.6rem;
+}
+.al-center {
+  transform: translateX(-50%);
+  align-items: center;
+}
+.al-right {
+  transform: translateX(-100%);
+  align-items: flex-end;
+}
+.nm {
+  position: relative;
+  padding: 0 0.25rem;
+  font-size: 0.95rem;
+}
+.hl {
+  position: absolute;
+  inset: 0.15rem -0.1rem 0.05rem;
+  z-index: -1;
+  background: var(--color-yellow);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 300ms var(--ease-out);
+}
+.tag.active .hl {
+  transform: none;
+}
+.tg {
+  font-size: 0.5rem;
+  color: var(--color-ink-2);
+}
+.pts {
+  font-size: 0.85rem;
+}
+.pts small {
+  margin-left: 0.15rem;
+  font-family: var(--font-sans, inherit);
+  font-size: 0.6rem;
+  color: var(--color-ink-2);
+}
+.pts.neg {
+  color: var(--color-red);
+}
+.pts.pos {
+  color: var(--color-blue);
+}
+.exp-tag {
+  margin-top: 0.1rem;
+  padding: 0 0.3rem;
+  background: var(--color-yellow);
+  color: var(--on-yellow, var(--color-ink));
+  font-size: 0.6rem;
+  font-weight: 900;
+}
+.banner {
+  position: absolute;
+  z-index: 760;
+  translate: -50% 0;
+  padding: 0.25rem 0.8rem;
+  border: 0.14rem solid var(--color-ink);
+  background: var(--color-yellow);
+  color: var(--on-yellow, var(--color-ink));
+  box-shadow: 0.25rem 0.25rem 0 var(--color-ink);
+  font-size: 1.05rem;
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+}
+.banner-enter-active {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 320ms var(--ease-back);
+}
+.banner-leave-active {
+  transition:
+    opacity 200ms ease-in,
+    transform 200ms ease-in;
+}
+.banner-enter-from {
+  opacity: 0;
+  transform: scale(0.7);
+}
+.banner-leave-to {
+  opacity: 0;
+  transform: translateY(0.5rem);
+}
+.status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  translate: 0 -100%;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1.6;
+  color: var(--color-ink-3);
+  pointer-events: none;
+}
+.status.mine {
+  color: var(--color-ink);
+}
+.status.warn {
+  color: var(--color-red);
+}
+.actions {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.7rem;
+  display: flex;
+  width: 8.4rem;
+  flex-direction: column;
+  gap: 0.45rem;
+  z-index: 700;
+}
+.actions.over {
+  width: auto;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+.score {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.score th {
+  padding: 0 0.5rem 0.2rem;
+  border-bottom: 0.14rem solid var(--color-ink);
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  color: var(--color-ink-2);
+  text-align: center;
+}
+.score td {
+  padding: 0.1rem 0.5rem;
+  border-bottom: 0.07rem solid var(--color-ink);
+  text-align: center;
+}
+.score th:first-child,
+.score td:first-child {
+  text-align: left;
+}
+.score .winner td {
+  background: rgb(255 194 26 / 0.3);
+}
+.who-in {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+.mini {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.mini :deep(svg) {
+  width: 100%;
+  height: 100%;
+}
+.cov {
+  display: flex;
+  min-height: 1.9rem;
+  align-items: center;
+  justify-content: center;
+}
+.cov-card {
+  width: 1.3rem;
+  flex: none;
+}
+.cov-card + .cov-card {
+  margin-left: -0.75rem;
+}
+.none {
+  font-size: 0.7rem;
+  color: var(--color-ink-3);
+}
+.num {
+  font-size: 1rem;
+}
+.red {
+  color: var(--color-red);
+}
+.how {
+  padding-top: 0.5rem;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+.lifetime {
+  padding-top: 0.2rem;
+  font-size: 0.8rem;
+}
+</style>
