@@ -42,8 +42,11 @@ interface GachaSave {
   gifts: string[]
 }
 
-/** 改版禮物：每個 id 每人送一次（v1.4.3：送一次隨機轉蛋＝GACHA_COST 點） */
-const GIFTS: { id: string; points: number }[] = [{ id: 'v1.4.3', points: GACHA_COST }]
+/** 改版禮物：每個 id 每人送一次（v1.4.3：送一次隨機轉蛋＝GACHA_COST 點；v1.5.2：送 5 點，公告上有寫） */
+const GIFTS: { id: string; points: number }[] = [
+  { id: 'v1.4.3', points: GACHA_COST },
+  { id: 'v1.5.2', points: 5 },
+]
 
 /** 存檔原文有沒有 gv（沒有存檔＝新玩家，不用換算） */
 const savedGv = (() => {
