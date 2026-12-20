@@ -39,6 +39,8 @@ const props = withDefaults(
     drag?: boolean
     /** 擺船：正在被拖的那一艘（原本的位置變淡） */
     lifted?: number
+    /** 每艘船原本的編號（跟 ships 對齊；沒給＝照順序）：結束後亮出整支船隊時，已經亮出來的船不換位置 */
+    ids?: number[]
   }>(),
   { ships: () => [], kinds: () => [], dead: () => [], marks: () => [], aim: null, last: null, hints: () => [], picked: -1, ghost: null, lifted: -1 },
 )
@@ -144,7 +146,7 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
     <!-- 教學提示 -->
     <rect v-for="h in hints" :key="`h${h}`" :x="xOf(h) + 0.6" :y="yOf(h) + 0.6" :width="C - 1.2" :height="C - 1.2" rx="1" class="hint" />
     <!-- 船 -->
-    <g v-for="b in shipList" :key="`s${b.i}`" class="ship" :class="[b.kind, { dead: b.dead, picked: picked === b.i, lifted: lifted === b.i }]" :style="{ transform: place(b.s), '--k': b.i }">
+    <g v-for="b in shipList" :key="`s${ids?.[b.i] ?? b.i}`" class="ship" :class="[b.kind, { dead: b.dead, picked: picked === b.i, lifted: lifted === b.i }]" :style="{ transform: place(b.s), '--k': b.i }">
       <g class="body">
         <path :d="hull(b.kind, b.L)" transform="translate(0.8 0.8)" class="hull-sh" />
         <path :d="hull(b.kind, b.L)" class="hull" />

@@ -503,9 +503,9 @@ const resultTitle = computed(() => (watching ? S.online.watchWin(won.value ? meN
 /** 對方海域上看得到的船：打沉的（結束後全部亮出來） */
 const foeShips = computed(() => {
   const all = state.value.ships[opSide.value]
-  if (phase.value === 'over') return { ships: all, kinds, dead: state.value.sunk[human.value] }
+  if (phase.value === 'over') return { ships: all, kinds, dead: state.value.sunk[human.value], ids: all.map((_, i) => i) }
   const sunk = state.value.sunk[human.value]
-  return { ships: sunk.map((i) => all[i]), kinds: sunk.map((i) => kinds[i]), dead: sunk.map((_, k) => k) }
+  return { ships: sunk.map((i) => all[i]), kinds: sunk.map((i) => kinds[i]), dead: sunk.map((_, k) => k), ids: sunk }
 })
 /** 兩邊各自上一發打在哪（框黃框，留到他下一發） */
 const lastOn = (side: Side) => {
@@ -574,6 +574,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
             :ships="foeShips.ships"
             :kinds="foeShips.kinds"
             :dead="foeShips.dead"
+            :ids="foeShips.ids"
             :marks="placing ? [] : state.shots[human]"
             :aim="myTurn ? aim : null"
             :last="placing ? null : lastOn(human)"
