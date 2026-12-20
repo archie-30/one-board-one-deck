@@ -69,6 +69,14 @@ export function makeLayout(W: number, H: number): Layout {
 }
 
 const BACK = 0.48
+
+/** 發牌順序：一人一張輪流發（第 k 輪：0 號、1 號…） */
+export function dealOrder(hands: readonly (readonly Card[])[]): Card[] {
+  const out: Card[] = []
+  const most = Math.max(0, ...hands.map((h) => h.length))
+  for (let k = 0; k < most; k++) hands.forEach((h) => h[k] !== undefined && out.push(h[k]))
+  return out
+}
 const PILE = 0.8
 
 /** 算出所有牌的目標姿勢 */
@@ -79,7 +87,13 @@ export function cardPoses(L: Layout, m: TableModel): Map<Card, Pose> {
   if (m.gathered) {
     const total = m.deck ?? 52
     const k = 52 / total
-    for (let c = 0; c < total; c++) out.set(c, { x: L.pile.x - c * 0.25 * k, y: L.pile.y - c * 0.35 * k, r: hash(c, 1) * 4, s: 0.62, f: 0, z: 10 + c })
+    // 照發牌順序疊：第一張要發的在最上面，發牌時一張張從頂上拿（不是從牌堆底下抽出來）
+    const dealt = dealOrder(m.hands)
+    const has = new Set(dealt)
+    const stack: Card[] = []
+    for (let c = 0; c < total; c++) if (!has.has(c)) stack.push(c)
+    stack.push(...dealt.reverse())
+    stack.forEach((c, i) => out.set(c, { x: L.pile.x - i * 0.25 * k, y: L.pile.y - i * 0.35 * k, r: hash(c, 1) * 4, s: 0.62, f: 0, z: 10 + i }))
     return out
   }
 

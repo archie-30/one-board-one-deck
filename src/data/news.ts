@@ -7,9 +7,9 @@ export const NEWS: {
   extra?: 'board3d'
   feature?: 'toss'
 } = {
-  // 新玩法：海戰棋（v1.3.0）
-  id: 'modes-2026-12-battleship',
-  /** 截止時間：手機自己的時間，2026/12/22 23:59 之前（含）才跳（使用者定的） */
-  until: new Date(2026, 11, 22, 23, 59, 59).getTime(),
-  games: ['battleship'],
+  // 新玩法：拱豬（v1.5.0）＋海戰棋（v1.3.0）
+  id: 'modes-2026-12-gongzhu',
+  /** 截止時間：手機自己的時間，2026/12/23 23:59 之前（含）才跳（使用者定的） */
+  until: new Date(2026, 11, 23, 23, 59, 59).getTime(),
+  games: ['gongzhu', 'battleship'],
 }

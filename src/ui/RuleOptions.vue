@@ -19,8 +19,10 @@ const onOff = [
   { value: 'off', label: S.common.off },
 ]
 const locked = (d: SettingDef) => !!props.lockUnsafe && !d.live
+/** 字的寬度：數字、空白、符號算半個字，其他（中文、英文字母）算一個（「打到 -1000」不算長） */
+const width = (s: string) => [...s].reduce((a, ch) => a + (/[0-9\s\-+×.,:/]/.test(ch) ? 0.55 : 1), 0)
 /** 選項文字很長或很多個：改成等寬的格子，字在格子裡換行（不會一格擠到下一排） */
-const even = (d: SettingDef) => d.type === 'choice' && (d.choices.length > 2 || d.choices.some((c) => c.label.length > 6))
+const even = (d: SettingDef) => d.type === 'choice' && (d.choices.length > 2 || d.choices.some((c) => width(c.label) > 6))
 </script>
 
 <template>

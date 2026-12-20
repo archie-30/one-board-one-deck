@@ -78,9 +78,11 @@ function sync(instant = false) {
 /** 發牌：全部蓋著疊在牌堆，一排排發到金字塔，再一排排翻開 */
 let dealTimer = 0
 let resyncAfterDeal = false
-function stackAtStock() {
+/** order：等一下要發的牌，第一張疊在最上面（從牌堆頂上一張張拿，不是從底下抽） */
+function stackAtStock(order: Card[] = []) {
   const { poses } = pyramidPoses(L.value, props.state, salt)
   for (const [c, pose] of poses) stage.move(c, { ...pose, x: L.value.stock.x, y: L.value.stock.y, r: 0, f: 0, z: 10 }, { instant: true })
+  order.forEach((c, k) => stage.move(c, { ...poses.get(c)!, x: L.value.stock.x, y: L.value.stock.y, r: 0, f: 0, z: 500 + order.length - k }, { instant: true }))
 }
 function dealAnimation() {
   playSound('shuffle')
@@ -88,7 +90,7 @@ function dealAnimation() {
   window.clearTimeout(dealTimer)
   const { poses, where } = pyramidPoses(L.value, props.state, salt)
   const order = props.state.pyramid.filter((c) => c !== null) as Card[]
-  stackAtStock()
+  stackAtStock(order)
   const step = 38
   const dealt = 120 + order.length * step + 360
   dealingUntil = performance.now() + dealt

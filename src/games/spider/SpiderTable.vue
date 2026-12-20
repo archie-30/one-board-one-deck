@@ -80,9 +80,11 @@ function sync(instant = false) {
 /** 發牌：先全部蓋著疊在牌堆，一張張發到桌面；發完再把每疊最上面那張翻開 */
 let dealTimer = 0
 let resyncAfterDeal = false
-function stackAtStock() {
+/** order：等一下要發的牌，第一張疊在最上面（從牌堆頂上一張張拿，不是從底下抽） */
+function stackAtStock(order: Card[] = []) {
   const { poses } = spiderPoses(L.value, props.state, salt)
   for (const [c, pose] of poses) stage.move(c, { ...pose, x: L.value.stock.x, y: L.value.stock.y, r: 0, f: 0, z: 10 }, { instant: true })
+  order.forEach((c, k) => stage.move(c, { ...poses.get(c)!, x: L.value.stock.x, y: L.value.stock.y, r: 0, f: 0, z: 500 + order.length - k }, { instant: true }))
 }
 function dealAnimation() {
   playSound('shuffle')
@@ -93,7 +95,7 @@ function dealAnimation() {
   const cols = props.state.tableau.map((col) => [...col.down, ...col.up])
   const most = Math.max(0, ...cols.map((c) => c.length))
   for (let round = 0; round < most; round++) cols.forEach((all) => all[round] !== undefined && order.push(all[round]))
-  stackAtStock()
+  stackAtStock(order)
   const step = 24
   const dealt = 120 + order.length * step + 360
   dealingUntil = performance.now() + dealt

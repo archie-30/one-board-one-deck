@@ -2,7 +2,7 @@
 // 純計算，不碰 DOM。
 import type { Card } from '@/engine/bigtwo/cards'
 import type { Pose } from '../bigtwo/cardStage'
-import { hash, type Layout } from '../bigtwo/tableLayout'
+import { dealOrder, hash, type Layout } from '../bigtwo/tableLayout'
 
 export interface RpModel {
   hands: Card[][]
@@ -67,7 +67,9 @@ export function rpPoses(L: Layout, m: RpModel): Map<Card, Pose> {
   const S = rpSpots(L)
 
   if (m.gathered) {
-    for (let c = 0; c < 52; c++) out.set(c, { x: W / 2 - c * 0.25, y: H * 0.43 - c * 0.35, r: hash(c, 1) * 4, s: 0.62, f: 0, z: 10 + c })
+    // 照發牌順序疊：先發手牌（第一張在最上面）、再發桌上，最底下是牌堆
+    const stack = [...m.pile.slice().reverse(), ...m.table.slice().reverse(), ...dealOrder(m.hands).reverse()]
+    stack.forEach((c, i) => out.set(c, { x: W / 2 - i * 0.25, y: H * 0.43 - i * 0.35, r: hash(c, 1) * 4, s: 0.62, f: 0, z: 10 + i }))
     return out
   }
 

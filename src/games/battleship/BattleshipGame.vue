@@ -557,6 +557,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
             :lifted="ghost ? dragging!.i : -1"
             :ghost="ghost"
             :shuffling="shuffling"
+            :halo="!touch"
             :interactive="canPlaceNow"
             drag
             @tap="placeTap"
@@ -743,8 +744,9 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   flex: 1;
 }
 .side.right {
-  min-width: 9.8rem;
-  flex: 0 0 auto;
+  /* 固定寬度：跳出警告文字（例如「船不能碰在一起」）時不會把海域擠小 */
+  width: 10.2rem;
+  flex: none;
   padding-top: 0.4rem;
 }
 .who {
@@ -853,6 +855,8 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   text-align: center;
 }
 .status {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin-top: 0.2rem;
   font-size: 1rem;
   font-weight: 900;
@@ -863,6 +867,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   color: var(--color-ink);
 }
 .status.warn {
+  font-size: 0.88rem;
   color: var(--color-red);
 }
 .note {

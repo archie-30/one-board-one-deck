@@ -1366,6 +1366,8 @@ export const zh = {
     players: '你 對 3 位對手',
     tags: ['4 人', '約 10 分鐘'],
     play: '出牌',
+    /** 教學：牌的大小（同花色比，A 最大） */
+    order: { title: '牌的大小', big: '大', small: '小' },
     noExpose: '不亮牌',
     expose: (n: number) => `亮 ${n} 張`,
     exposeAsk: '要亮牌嗎？點豬、羊、變壓器或紅心 A',
