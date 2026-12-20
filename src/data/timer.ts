@@ -9,7 +9,6 @@ export const TURN_SECONDS = {
   /** 西洋跳棋、星形跳棋：每一步（跟其他棋一樣 60 秒） */
   checkers: 60,
   /** 十三隻：擺三墩（大家同時擺） */
-  thirteen: 90,
   /** 猜拳：沒在時間內出拳就算輸 */
   rps: 5,
 } as const
