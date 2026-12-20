@@ -18,7 +18,10 @@ export const en: Strings = {
     newsFeatGo: 'Try the capsules',
     newsOk: 'Got it',
     newsGo: 'Take a look →',
-    newsExtra: { board3d: { tag: '3D', text: 'Every board game now has a 3D board! Tap "2D｜3D" at the top left during a game to rotate and zoom.' } },
+    newsExtra: {
+      board3d: { tag: '3D', text: 'Every board game now has a 3D board! Tap "2D｜3D" at the top left during a game to rotate and zoom.' },
+      gift: { tag: '+5', text: 'Update gift: 5 gacha points for you! Spend them at the gacha, bottom left of the home screen.' },
+    },
     updateTitle: 'Update available',
     updateLead: 'A new version is on Google Play with new games and fixes. The game closes while updating and reopens by itself when done.',
     updateNow: 'Update now',

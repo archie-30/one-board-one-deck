@@ -19,7 +19,10 @@ export const zh = {
     newsFeatGo: '去轉蛋看看',
     newsOk: '知道了',
     newsGo: '去看看 →',
-    newsExtra: { board3d: { tag: '3D', text: '所有棋類都支援 3D 棋盤！對局時按左上角的「2D｜3D」切換，可以轉視角、放大縮小。' } },
+    newsExtra: {
+      board3d: { tag: '3D', text: '所有棋類都支援 3D 棋盤！對局時按左上角的「2D｜3D」切換，可以轉視角、放大縮小。' },
+      gift: { tag: '+5', text: '改版禮物：送你 5 點轉蛋點數！到主畫面左下角的轉蛋就能抽。' },
+    },
     updateTitle: '有新版本了',
     updateLead: 'Google Play 上有新的版本，更新後可以玩到新的玩法和修正。更新時會暫時離開遊戲，裝好會自動重新開啟。',
     updateNow: '立即更新',
