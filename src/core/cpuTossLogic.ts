@@ -77,8 +77,16 @@ export interface CpuTossPlan {
 
 const pick = <T>(list: readonly T[], r: number) => list[Math.min(list.length - 1, Math.floor(r * list.length))]
 
-/** 這個情況丟不丟、丟什麼；rand 是 0～1 的亂數。不丟回 null */
-export function planToss(t: CpuTemper, ev: CpuTossEvent, rand: () => number): CpuTossPlan | null {
+/** 電腦丟哪一級（v1.4.4 使用者要的）：照玩家自己大概丟幾級（base 1～3），多半一樣、有時好一級，偶爾炫彩 */
+export function cpuTier(t: CpuTemper, base: number, r1: number, r2: number): number {
+  const b = Math.max(1, Math.min(3, Math.round(base)))
+  if (r1 < 0.03 + t.flashy * 0.05) return 3
+  if (r2 < 0.22 + t.flashy * 0.1) return Math.min(3, b + 1)
+  return b
+}
+
+/** 這個情況丟不丟、丟什麼；rand 是 0～1 的亂數；base＝玩家自己大概丟幾級。不丟回 null */
+export function planToss(t: CpuTemper, ev: CpuTossEvent, rand: () => number, base = 1): CpuTossPlan | null {
   let chance: number
   let pool: readonly string[]
   let most = t.burst
@@ -109,8 +117,7 @@ export function planToss(t: CpuTemper, ev: CpuTossEvent, rand: () => number): Cp
   const n = 1 + Math.floor(rand() * most)
   const items = [first]
   for (let i = 1; i < n; i++) items.push(rand() < 0.65 ? first : pick(pool, rand()))
-  const tr = rand()
-  const tier = tr < 0.06 + t.flashy * 0.14 ? 3 : tr < 0.35 + t.flashy * 0.15 ? 2 : 1
+  const tier = cpuTier(t, base, rand(), rand())
   const wait = t.wait[0] + rand() * (t.wait[1] - t.wait[0]) + (ev.kind === 'hit' ? 200 : 0)
   const beats = items.slice(1).map(() => t.beat[0] + rand() * (t.beat[1] - t.beat[0]))
   return { items, tier, wait, beats }

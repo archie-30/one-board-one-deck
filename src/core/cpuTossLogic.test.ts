@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planToss, temperOf, type CpuTossEvent } from './cpuTossLogic'
+import { cpuTier, planToss, temperOf, type CpuTossEvent } from './cpuTossLogic'
 import { CPU_TOSS_POOLS } from '@/data/cpuToss'
 import { tossItem } from '@/data/tossItems'
 import { seedRng, nextRandom } from '@/engine/common/rng'
@@ -81,6 +81,24 @@ describe('電腦丟道具（v1.1.12）', () => {
     for (let i = 0; i < 100; i++) {
       const p = planToss(t, { kind: 'hit', item: 'heart', friendly: true, count: 1 }, r)
       if (p) for (const id of p.items) expect(CPU_TOSS_POOLS.thanks).toContain(id as (typeof CPU_TOSS_POOLS.thanks)[number])
+    }
+  })
+
+  it('照玩家的等級丟：多半一樣、有時好一級，偶爾才炫彩（v1.4.4）', () => {
+    for (const id of [0, 7, 19]) {
+      const t = temperOf(id)
+      const count = (base: number) => {
+        const n = [0, 0, 0, 0]
+        for (let i = 0; i < 2000; i++) n[cpuTier(t, base, Math.random(), Math.random())]++
+        return n
+      }
+      const low = count(1)
+      expect(low[1]).toBeGreaterThan(1000)
+      expect(low[3]).toBeGreaterThan(0)
+      expect(low[3]).toBeLessThan(260)
+      const mid = count(2)
+      expect(mid[1]).toBe(0)
+      expect(mid[2]).toBeGreaterThan(1000)
     }
   })
 })
