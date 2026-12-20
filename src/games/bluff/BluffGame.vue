@@ -161,10 +161,12 @@ onBeforeUnmount(() => {
 function deal() {
   phase.value = 'deal'
   playSound('shuffle')
-  gathered.value = false
   // 開局就湊齊四張的：先照常發到他手上，發完再翻開給大家看
   held.value = (state.value.quads ?? []).slice()
   shown.value = withHeld(state.value)
+  // 先照這一局的發牌順序把牌堆重疊一次（瞬間）：第一張要發的在最上面，一張張從頂上拿
+  sync([], {}, true)
+  gathered.value = false
   const order = new Map<Card, number>()
   shown.value.hands.forEach((h, seat) => h.forEach((c, k) => order.set(c, k * 4 + seat)))
   sync(ALL, { stagger: 24, dur: 320, arc: 16, order: (c) => order.get(c) ?? 0 })

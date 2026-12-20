@@ -177,6 +177,8 @@ async function deal() {
   phase.value = 'deal'
   playSound('shuffle')
   busy.value = true
+  // 先照這一局的發牌順序把牌堆重疊一次（瞬間）：第一張要發的在最上面，一張張從頂上拿
+  sync([], {}, true)
   gathered.value = false
   const s = state.value
   const order = new Map<Card, number>()

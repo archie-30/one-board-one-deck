@@ -28,6 +28,8 @@ import { welcomeDone } from '@/core/welcome'
 function pageLeave(el: Element, done: () => void) {
   const box = el as HTMLElement
   if (!(box instanceof HTMLElement) || reducedMotion() || box.dataset.page === 'play') return done()
+  // 模式選單換到另一個分類：自己已經播完出場（卡片堆滑走、標題淡掉），黑線以上原地不動，整頁不再往下沉
+  if (box.dataset.swap === '1') return done()
   // 左上角的按鈕是 position: fixed；整頁加了 transform 之後，fixed 改成照這一頁的位置算，
   // 按鈕會往旁邊跳一下（模式選單左右有留邊，回主畫面時看得到閃一下）。先照現在的位置換算好再動。
   const at = box.getBoundingClientRect()

@@ -41,6 +41,8 @@ const props = withDefaults(
     lifted?: number
     /** 每艘船原本的編號（跟 ships 對齊；沒給＝照順序）：結束後亮出整支船隊時，已經亮出來的船不換位置 */
     ids?: number[]
+    /** 擺船、規則「船不能碰在一起」：每艘船旁邊一圈淡淡的顏色（別的船不能放進來） */
+    halo?: boolean
   }>(),
   { ships: () => [], kinds: () => [], dead: () => [], marks: () => [], aim: null, last: null, hints: () => [], picked: -1, ghost: null, lifted: -1 },
 )
@@ -72,6 +74,9 @@ function hull(kind: ShipKind, L: number): string {
   const t = kind === 'destroyer' ? 2.5 : 1.9
   return `M1.4 ${t}H${L - 4}Q${L - 0.6} 5 ${L - 4} ${10 - t}H1.4Q0.8 5 1.4 ${t}Z`
 }
+let clipSeq = 0
+/** 外圈只畫在海域裡（貼邊的船不會畫到海域外面） */
+const clipId = `bs-sea-${++clipSeq}-${Math.random().toString(36).slice(2, 7)}`
 const shipList = computed(() => props.ships.map((s, i) => ({ s, i, L: s.len * C, kind: kindOf(i, s.len), dead: props.dead.includes(i) })))
 
 // ── 按住拖動（擺船） ──
@@ -145,6 +150,18 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
     <path :d="Array.from({ length: size - 1 }, (_, k) => `M${M + (k + 1) * C} ${M}v${size * C}M${M} ${M + (k + 1) * C}h${size * C}`).join('')" class="lines" />
     <!-- 教學提示 -->
     <rect v-for="h in hints" :key="`h${h}`" :x="xOf(h) + 0.6" :y="yOf(h) + 0.6" :width="C - 1.2" :height="C - 1.2" rx="1" class="hint" />
+    <!-- 船不能碰在一起：每艘船旁邊一圈淡淡的顏色（跟著船滑過去） -->
+    <template v-if="halo">
+      <clipPath :id="clipId"><rect :x="M" :y="M" :width="size * C" :height="size * C" rx="1.6" /></clipPath>
+      <g :clip-path="`url(#${clipId})`" class="halos">
+        <g v-for="b in shipList" :key="`a${ids?.[b.i] ?? b.i}`" class="ship halo" :class="{ lifted: lifted === b.i }" :style="{ transform: place(b.s), '--k': b.i }">
+          <rect :x="-C" :y="-C" :width="b.L + 2 * C" :height="3 * C" rx="2.4" />
+        </g>
+        <g v-if="ghost" class="halo ghost-halo" :class="{ bad: !ghost.ok }" :style="{ transform: place(ghost.ship) }">
+          <rect :x="-C" :y="-C" :width="ghost.ship.len * C + 2 * C" :height="3 * C" rx="2.4" />
+        </g>
+      </g>
+    </template>
     <!-- 船 -->
     <g v-for="b in shipList" :key="`s${ids?.[b.i] ?? b.i}`" class="ship" :class="[b.kind, { dead: b.dead, picked: picked === b.i, lifted: lifted === b.i }]" :style="{ transform: place(b.s), '--k': b.i }">
       <g class="body">
@@ -369,6 +386,25 @@ const vec = (a: number, d: number) => ({ '--dx': `${(Math.cos((a * Math.PI) / 18
 .ship.dead .part,
 .ship.dead .deck {
   fill: color-mix(in srgb, var(--color-ink) 70%, var(--color-paper-2));
+}
+/* 整組一起淡（兩艘船的外圈疊在一起也不會變深） */
+.halos {
+  opacity: 0.32;
+  pointer-events: none;
+}
+.halo rect {
+  fill: var(--color-yellow);
+}
+.halo.lifted {
+  opacity: 0.4;
+}
+.ghost-halo {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+.ghost-halo.bad rect {
+  fill: var(--color-red);
+  opacity: 0.45;
 }
 .ghost {
   transform-box: view-box;

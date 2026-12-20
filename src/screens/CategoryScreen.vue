@@ -767,13 +767,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <section class="mode" :class="[`c-${category}`, { locked, swapping, calm: returning, lite: liteFx }]">
+  <section class="mode" :class="[`c-${category}`, { locked, swapping, swapped: swappedIn, calm: returning, lite: liteFx }]" :data-swap="swapping ? '1' : undefined">
     <div class="corner"><IconBtn icon="home" :label="S.common.home" @click="back()" /></div>
     <header class="head">
       <h1 class="t-black title"><span class="mask"><span>{{ S.category[category].title }}</span></span></h1>
       <button class="swap rise" :class="`to-${other}`" style="--i: 1" :aria-label="S.lobby.switchTo(S.category[other].title)" @click="swapCategory">
         <Icon name="swap" class="si" />
-        <span class="t-black">{{ S.category[other].title }}</span>
+        <span class="t-black sw-t">{{ S.category[other].title }}</span>
       </button>
       <!-- 每日任務：每天贏 3 場，完成多給經驗（主畫面也有同一個） -->
       <DailyChip class="rise pk" :class="{ inroom: !!online.room }" style="--i: 1" />
@@ -967,9 +967,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   padding-left: calc(0.9rem + 2.4rem + 0.9rem - 1.4rem + 0.9rem - 0.9rem);
 }
 .title {
+  /* 留好最長那個分類名稱的寬度：換分類時右邊的膠囊按鈕不會左右跳 */
+  min-width: 2.9em;
   font-size: 2rem;
   line-height: 1.15;
   letter-spacing: -0.04em;
+}
+html.en .title {
+  min-width: 3.15em;
 }
 /* 換到另一個分類：小膠囊按鈕，邊框用對方分類的顏色提示 */
 .swap {
@@ -1023,6 +1028,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .mode.swapping .deck,
 .mode.swapping .list-box {
   animation: swap-out 300ms var(--ease-in-out) forwards;
+}
+/* 黑線以上不跟著轉場（v1.5.1 使用者要的）：只有會變的字（標題、膠囊上的字）換掉，其他原地不動 */
+.mode.swapped .head .rise,
+.mode.swapped .wipe {
+  animation: none;
+}
+.mode.swapping .sw-t {
+  transition: opacity 200ms, transform 200ms var(--ease-in-out);
+  opacity: 0;
+  transform: translateY(-0.4rem);
+}
+.sw-t {
+  display: inline-block;
+}
+.mode.swapped .sw-t {
+  animation: sw-in 360ms var(--ease-out) 120ms both;
+}
+@keyframes sw-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.45rem);
+  }
 }
 .mode.swapping .panel,
 .mode.swapping .title {

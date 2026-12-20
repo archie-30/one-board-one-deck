@@ -154,6 +154,8 @@ onBeforeUnmount(() => {
 function deal() {
   phase.value = 'deal'
   playSound('shuffle')
+  // 先照這一局的發牌順序把牌堆重疊一次（瞬間）：第一張要發的在最上面，一張張從頂上拿
+  sync([], {}, true)
   gathered.value = false
   const order = new Map<Card, number>()
   state.value.hands.forEach((h, seat) => h.forEach((c, k) => order.set(c, k * 4 + seat)))

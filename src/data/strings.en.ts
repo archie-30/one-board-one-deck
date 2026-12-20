@@ -1329,6 +1329,7 @@ export const en: Strings = {
     players: 'You vs 3 opponents',
     tags: ['4 players', '~10 min'],
     play: 'Play',
+    order: { title: 'Card ranks', big: 'High', small: 'Low' },
     noExpose: "Don't expose",
     expose: (n: number) => `Expose ${n}`,
     exposeAsk: 'Expose cards? Tap the pig, sheep, doubler or A♥',

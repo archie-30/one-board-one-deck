@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 拱豬互動教學：四關（有那個花色要跟、紅心能躲就躲、豬丟給吃這一墩的人、用大牌吃下有羊的那一墩）。
-// 畫面簡化成「桌上這一墩＋你的手牌」，點牌選起、再按出牌（或再點一次同一張）。
+// 畫面簡化成「桌上這一墩＋你的手牌」，點牌選起、再按出牌（選起來的再點一次＝放回去）。上面一排是牌的大小（A 最大）。
 // 動畫：手牌一張張發上來、桌上的牌依序冒出；出的牌從手上飛到桌上；答錯那張牌左右晃一下。系統開「減少動態」時都不動。
 import { computed, nextTick, ref } from 'vue'
 import { playSound } from '@/core/audio'
@@ -63,7 +63,12 @@ function shake(c: Card) {
 
 function tap(c: Card) {
   if (solved.value || finished.value) return
-  if (selected.value === c) return confirm()
+  // 選起來的牌再點一下＝放回去（取消選取）
+  if (selected.value === c) {
+    selected.value = null
+    playSound('cardPick')
+    return
+  }
   selected.value = c
   playSound('cardPick')
 }
@@ -111,6 +116,8 @@ function next() {
   message.value = ''
 }
 const hint = computed(() => (!solved.value && misses.value >= 2 ? hand.value.filter((c) => lesson.value.want(c)) : []))
+/** 牌的大小：同花色比，A 最大、2 最小 */
+const ORDER = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2']
 const special = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.sheep : '')
 </script>
 
@@ -121,6 +128,12 @@ const special = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.sh
       <span class="kid"><Avatar :look="myLook()" :mood="finished || solved ? 'happy' : misses ? 'shock' : 'think'" /></span>
     </aside>
     <div class="mid">
+      <div class="order">
+        <b class="ot">{{ T.order.title }}</b>
+        <span class="oe">{{ T.order.big }}</span>
+        <span v-for="(r, i) in ORDER" :key="r" class="or t-slab" :style="{ '--d': `${i * 40}ms` }">{{ r }}</span>
+        <span class="oe">{{ T.order.small }}</span>
+      </div>
       <div :key="`t${step}`" ref="tableEl" class="table">
         <span class="t-label lab">TABLE</span>
         <span v-for="(t, i) in state.trick" :key="t.card" class="tc appear" :style="{ '--d': `${i * 120}ms` }">
@@ -194,6 +207,7 @@ const special = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.sh
   height: 100%;
 }
 .mid {
+  container-type: inline-size;
   display: flex;
   min-width: 0;
   flex: 1.6;
@@ -299,22 +313,54 @@ const special = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.sh
   position: relative;
   width: 3.4rem;
   padding: 0;
-  transition: transform 160ms var(--ease-out);
+  /* 選起／放回用 translate（發牌動畫佔著 transform，用 transform 會直接跳過去、沒有動畫） */
+  transition: translate 220ms var(--ease-out);
 }
 .hcard svg {
   display: block;
   width: 100%;
 }
 .hcard.sel {
-  transform: translateY(-0.6rem);
+  translate: 0 -0.6rem;
 }
 @media (hover: hover) and (pointer: fine) {
   .hcard:not(.sel):hover {
-    transform: translateY(-0.25rem);
+    translate: 0 -0.25rem;
+  }
+}
+.order {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.36rem;
+  white-space: nowrap;
+}
+.ot {
+  margin-right: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+.oe {
+  font-size: 0.66rem;
+  font-weight: 900;
+  color: var(--color-ink-3);
+}
+.or {
+  font-size: 0.86rem;
+  animation: t-pop 300ms var(--ease-back) var(--d) both;
+}
+/* 窄的時候標題收起來，只留「大 A K … 2 小」 */
+@container (max-width: 21rem) {
+  .ot {
+    display: none;
+  }
+  .order {
+    gap: 0.26rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .tc.appear,
+  .or,
   .hcard.deal {
     animation: none;
   }
