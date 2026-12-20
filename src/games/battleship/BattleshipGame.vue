@@ -585,7 +585,7 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
     </div>
 
     <aside class="side right">
-      <!-- 右邊上面：對手、你（v1.3.3 從最左邊搬過來，海域變大） -->
+      <!-- 右邊上面：對手（v1.3.3 從最左邊搬過來，海域變大） -->
       <div class="seats">
         <div class="seat">
           <div class="who rise" style="--i: 1" :class="{ active: phase === 'playing' && state.turn !== human }">
@@ -596,6 +596,15 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
             <p class="t-label tg">{{ opponent.tag }}</p>
           </div>
         </div>
+      </div>
+      <p class="t-label tg ftg">{{ T.foeFleet }}</p>
+      <div class="fleet" :aria-label="T.foeFleet">
+        <span v-for="(s, i) in foeFleet" :key="i" class="boat" :class="{ dead: s.dead }">
+          <i v-for="k in s.len" :key="k" />
+        </span>
+      </div>
+      <!-- 你：放在對方船隊下面（v1.4.1 使用者要的） -->
+      <div class="seats me">
         <div class="seat">
           <div class="who rise" style="--i: 2" :class="{ active: phase === 'playing' && state.turn === human }">
             <span class="av"><TossTarget v-slot="{ mood }" seat="p0" :net="bn ? toAbs(bn.net, 0) : undefined" :info="watching ? { name: meName, look: meLook() } : myTossInfo(meName)"><Avatar :look="meLook()" :mood="mood ?? moods[0]" /></TossTarget></span>
@@ -604,12 +613,6 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
             <p class="nm t-black"><span class="hl" :class="{ on: phase === 'playing' && state.turn === human }" />{{ meName }}</p>
           </div>
         </div>
-      </div>
-      <p class="t-label tg ftg">{{ T.foeFleet }}</p>
-      <div class="fleet" :aria-label="T.foeFleet">
-        <span v-for="(s, i) in foeFleet" :key="i" class="boat" :class="{ dead: s.dead }">
-          <i v-for="k in s.len" :key="k" />
-        </span>
       </div>
       <div class="status-box">
         <p class="status" :class="{ mine: (myTurn || phase === 'placing') && !message, warn: !!message }">{{ status }}</p>
@@ -724,6 +727,9 @@ if (saved && state.value.turn !== human.value) scheduleCpu()
   width: 100%;
   flex-direction: column;
   gap: 0.45rem;
+}
+.seats.me {
+  margin-top: 0.7rem;
 }
 .seat {
   display: flex;

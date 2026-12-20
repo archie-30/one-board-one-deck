@@ -9,7 +9,6 @@ import { bestAt, stats } from '@/core/settings'
 import { DEFAULT_LEVEL } from '@/engine/common/difficulty'
 import BigTwoCover from './covers/BigTwoCover.vue'
 import BluffCover from './covers/BluffCover.vue'
-import ThirteenCover from './covers/ThirteenCover.vue'
 import CrazyBigTwoCover from './covers/CrazyBigTwoCover.vue'
 import ChessCover from './covers/ChessCover.vue'
 import Connect4Cover from './covers/Connect4Cover.vue'
@@ -181,30 +180,6 @@ export const GAMES: GameDef[] = [
     tutorial: defineAsyncComponent(() => import('./bluff/BluffTutorial.vue')),
     component: defineAsyncComponent(() => import('./bluff/BluffGame.vue')),
     settings: [choice('difficulty', S.bluff.settings.difficulty, 'mid'), toggle('fourDiscard', S.bluff.settings.fourDiscard, true), timer()],
-  },
-  {
-    id: 'thirteen',
-    category: 'cards',
-    name: S.thirteen.name,
-    summary: S.thirteen.summary,
-    players: S.thirteen.players,
-    cover: ThirteenCover,
-    tags: S.thirteen.tags,
-    // 還沒做連線
-    offline: true,
-    best: (o) => bestAt('thirteen', String(o.difficulty ?? 'mid')),
-    rulesIntro: withTimer(S.thirteen.rules, [TR.thirteen, TR.cards[2]]),
-    tutorial: defineAsyncComponent(() => import('./thirteen/ThirteenTutorial.vue')),
-    component: defineAsyncComponent(() => import('./thirteen/ThirteenGame.vue')),
-    settings: [
-      choice('difficulty', S.thirteen.settings.difficulty, 'mid'),
-      toggle('special', S.thirteen.settings.special, true),
-      choice('wheel', S.thirteen.settings.wheel, 'low'),
-      toggle('bonus', S.thirteen.settings.bonus, true, { group: 'score' }),
-      toggle('shoot', S.thirteen.settings.shoot, true, { group: 'score' }),
-      toggle('homerun', S.thirteen.settings.homerun, true, { group: 'score' }),
-      timer(),
-    ],
   },
   {
     id: 'solitaire',
