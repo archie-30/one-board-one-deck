@@ -468,6 +468,7 @@ public/privacy.html  隱私權政策頁（Play 商店會連到這裡）
 2. 小步提交：每完成一個可運作的小單位就 commit，訊息簡短清楚。
 3. 改規則引擎時，同步補或改測試，並確認 `npm run test` 通過。
 4. 做完後說明：改了什麼、怎麼在 Pages 預覽或本機看到結果。
+5. 自動合併（v1.4.0 後使用者要的：「之後可以自動推到 main 不用我手動按」）：測試、`vue-tsc` 都過了就開 PR，用 `gh api -X PUT repos/archie-30/one-board-one-deck/pulls/編號/merge` 直接合併進 `main`，再看 Actions 的「Deploy to GitHub Pages」有沒有跑成功（失敗就修好再合併一次）。CI 機器比較慢，跑比較久的測試要給夠長的時限。
 
 ## 開發順序（Phase 1）
 1. 專案骨架：Vite + Vue 3 + TypeScript + Tailwind、Pages 部署流程、`CLAUDE.md` 所述目錄。

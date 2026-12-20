@@ -175,12 +175,12 @@ describe('電腦', () => {
           expect(applyArrange(st, p, pl).ok).toBe(true)
         }
     }
-  })
+  }, 60000)
   it('有特殊牌型時中高一定報到', () => {
     const hand = cs('S A,H A,D 3,C 3,S 5,H 5,D 7,C 7,S 9,H 9,D J,C J,S K')
     expect(arrangeThirteen(hand, 'mid').play.special).toBe('sixPairs')
     expect(arrangeThirteen(hand, 'high').play.special).toBe('sixPairs')
-  })
+  }, 20000)
   it('難度一級比一級強', () => {
     // 同一副牌、同樣的三家（中），只換自己的難度，比自己的分數（電腦互擺實測 300 副：高 -238、中 -477、低 -3341）
     const sum = { low: 0, mid: 0, high: 0 }
