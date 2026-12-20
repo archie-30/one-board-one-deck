@@ -280,3 +280,7 @@ export function starAt(st: ChessStyle, level: Level): { look: number; width: num
 
 /** 電腦每一步多想多久（毫秒）：挑戰多想一會兒，看起來也比較像在認真算 */
 export const extraThink = (level: Level): number => (level === 'master' ? 900 : level === 'high' ? 300 : 0)
+
+/** 拱豬：低／中／高（用大老二的打法當底）。高：最會算、不失誤；中：會一點、偶爾亂出；低：常常亂出 */
+export const gongzhuAt = (st: BigTwoStyle, d: CardLevel): { skill: number; blunder: number } =>
+  d === 'high' ? { skill: 1, blunder: 0 } : d === 'mid' ? { skill: clamp(0.45 + st.skill * 0.3), blunder: clamp(0.06 + st.blunder) } : { skill: clamp(st.skill * 0.15), blunder: clamp(0.4 + st.blunder) }

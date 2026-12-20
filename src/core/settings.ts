@@ -87,6 +87,8 @@ interface Stats {
   shogi: { wins: number; losses: number; draws: number }
   connect4: { wins: number; losses: number; draws: number }
   battleship: { wins: number; losses: number }
+  /** 拱豬：打了幾場、拿第一幾次 */
+  gongzhu: { rounds: number; wins: number }
   /** 十三隻：玩了幾局、拿第一幾次、最高分（各難度） */
   /** 近百場戰況：「遊戲:難度」→ 最近最多 100 場的結果，一個字一場（w 贏、l 輸、d 和） */
   recent: Record<string, string>
@@ -134,6 +136,7 @@ const STATS_DEFAULT: Stats = {
   shogi: { wins: 0, losses: 0, draws: 0 },
   connect4: { wins: 0, losses: 0, draws: 0 },
   battleship: { wins: 0, losses: 0 },
+  gongzhu: { rounds: 0, wins: 0 },
   recent: {},
   cardLevels: 0,
 }
