@@ -5,7 +5,15 @@ import { CPU_TOSS_GLOBAL_GAP_MS, CPU_TOSS_QUIET_MS, CPU_TOSS_WARMUP_MS } from '@
 import { tossItem } from '@/data/tossItems'
 import type { Mood } from '@/ui/art/look'
 import { planToss, temperOf, type CpuTossEvent } from './cpuTossLogic'
-import { tossAllowed } from './toss'
+import { tossAllowed, tossSave } from './toss'
+import { hasToss, tossUse } from './gacha'
+
+/** 玩家自己大概丟幾級：快捷 4 格裡有的道具，平常丟的那一級平均 */
+function playerTier(): number {
+  const ids = tossSave.slots.filter((id): id is string => !!id && hasToss(id))
+  if (!ids.length) return 1
+  return ids.reduce((a, id) => a + tossUse(id), 0) / ids.length
+}
 
 /** 所有電腦共用：上一次有人丟完的時間（同一時間只讓一位丟） */
 let busyUntil = 0
@@ -36,7 +44,7 @@ export function createCpuTosser(id: number, throwOne: (item: string, tier: numbe
     // 被丟的回應不受自己的間隔限制（像人一樣會馬上回），其他的要隔一段
     if (ev.kind !== 'hit' && now - last < t.gap) return
     if (now < busyUntil) return
-    const plan = planToss(t, ev, Math.random)
+    const plan = planToss(t, ev, Math.random, playerTier())
     if (!plan) return
     used++
     throwing = true
