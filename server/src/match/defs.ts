@@ -9,8 +9,10 @@ import { chooseBigTwoAction } from '../../../src/engine/bigtwo/ai'
 import type { Card } from '../../../src/engine/bigtwo/cards'
 import { applyBigTwo, dealBigTwo, PLAYER_COUNT, type BigTwoAction, type BigTwoState } from '../../../src/engine/bigtwo/game'
 import { DEFAULT_BIGTWO_OPTIONS, type BigTwoOptions } from '../../../src/engine/bigtwo/options'
-import { asCardLevel, bigtwoAt, bigtwoLevel, bluffAt, ninetyNineAt, sevensAt } from '../../../src/engine/common/difficulty'
+import { asCardLevel, bigtwoAt, bigtwoLevel, bluffAt, gongzhuAt, ninetyNineAt, sevensAt } from '../../../src/engine/common/difficulty'
 import { chooseBluffAction } from '../../../src/engine/bluff/ai'
+import { chooseExpose, chooseGongzhuAction } from '../../../src/engine/gongzhu/ai'
+import { applyGongzhu, dealGongzhu, DEFAULT_GONGZHU_RULES, nextRound, timeoutCard, type GongzhuAction, type GongzhuRules, type GongzhuState } from '../../../src/engine/gongzhu/rules'
 import { applyBluff, canCall, dealBluff, mustLead, PLAYERS as BLUFF_PLAYERS, type BluffAction, type BluffState } from '../../../src/engine/bluff/rules'
 import { PERSONAS } from '../../../src/engine/common/personas'
 import type { RngState } from '../../../src/engine/common/rng'
@@ -31,6 +33,8 @@ export interface Rendered {
   own?: unknown
   /** own 給哪一方看（引擎的座位；沒填就是做動作的那一位）。例如吹牛被抓時，吃下整疊牌的人才知道是哪些牌 */
   ownSide?: number
+  /** 每一方各自看到的版本（照引擎的座位排；觀戰看 pub）。拱豬發下一局：每個人只拿到自己的新手牌 */
+  each?: unknown[]
 }
 
 export interface MatchDef<S, A> {
@@ -67,6 +71,8 @@ export interface MatchDef<S, A> {
   free?(s: S, side: number): boolean
   /** 這一手幾秒（沒給就用 seconds；海戰棋擺船比較久） */
   secondsFor?(s: S): number
+  /** 這個動作之後停幾毫秒再接著打（拱豬一局打完，大家看結算、發牌） */
+  hold?(before: S, after: S): number
   /** 認輸（任何時候都可以）：side 這一方認輸後的局面 */
   resign?(s: S, side: number): S | null
 }
@@ -263,6 +269,75 @@ const redpointDef: MatchDef<RedPointState, RedPointAction> = {
   reveal: (s) => s,
 }
 
+// ── 拱豬 ──
+// 出的牌、亮的牌都公開（吃到什麼大家算得出來）。一局打完（還沒到 -1000）伺服器馬上發下一局：
+// 大家看到「這一局最後一張＋下一局誰先出、誰要決定亮牌」（pub），新的手牌每個人只拿到自己的（each）。
+// 發牌用的種子只在伺服器（state.seed），絕對不送出去。
+
+interface GongzhuServer {
+  g: GongzhuState
+  seed: number
+}
+/** 一局打完後停多久才開下一局（大家看結算、收牌、發牌；客戶端約 8～9 秒後才能出牌） */
+export const GONGZHU_ROUND_PAUSE = 9000
+
+function gongzhuRules(opts: Options): GongzhuRules {
+  return {
+    hearts: opts.hearts === 'flat' ? 'flat' : 'tw',
+    expose: opts.expose === true,
+    length: opts.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
+  }
+}
+/** 第幾局的發牌種子（從開局的種子推出來） */
+const roundSeed = (seed: number, round: number) => (Math.imul(seed ^ (round * 0x9e3779b1), 0x85ebca6b) >>> 1) || 1
+const gzTurn = (g: GongzhuState) => (g.over ? -1 : g.phase === 'expose' ? g.exposeDone.indexOf(false) : g.turn)
+
+const gongzhuDef: MatchDef<GongzhuServer, GongzhuAction> = {
+  seats: 4,
+  seconds: TURN_SECONDS.cards,
+  deal: (seed, opts) => ({ g: dealGongzhu(seed, gongzhuRules(opts)), seed }),
+  apply(s, a) {
+    const r = applyGongzhu(s.g, a)
+    if (!r.ok) return null
+    const g = r.state.phase === 'done' && !r.state.over ? nextRound(r.state, roundSeed(s.seed, r.state.round + 1)) : r.state
+    return { g, seed: s.seed }
+  },
+  turn: (s) => gzTurn(s.g),
+  // 亮牌：大家同時決定（不用等輪到）
+  free: (s, side) => s.g.phase === 'expose' && !s.g.exposeDone[side],
+  parse(raw, seat) {
+    if (!isObj(raw)) return null
+    if (raw.type === 'expose' && Array.isArray(raw.cards) && raw.cards.length <= 4 && raw.cards.every((c) => isCard(c, 52))) return { type: 'expose', player: seat, cards: raw.cards as number[] }
+    if (raw.type === 'play' && isCard(raw.card, 52)) return { type: 'play', player: seat, card: raw.card as number }
+    return null
+  },
+  bot(s, botId, opts, rng) {
+    const st = gongzhuAt(PERSONAS[botId].bigtwo, asCardLevel(opts.difficulty))
+    if (s.g.phase !== 'expose') return chooseGongzhuAction(s.g, st, rng)
+    const side = gzTurn(s.g)
+    const [cards, r] = chooseExpose(s.g, side, st, rng)
+    return [{ type: 'expose', player: side, cards }, r]
+  },
+  think: (_s, _id, _o, r) => 900 + r * 400,
+  timeout: (seat) => ({ type: 'timeout', player: seat }),
+  hold: (b, a) => (a.g.round > b.g.round ? GONGZHU_ROUND_PAUSE : 0),
+  render(before, after, a) {
+    const b = before.g
+    const p = a.player
+    if (b.phase === 'expose') return { pub: { type: 'expose', player: p, cards: after.g.exposed[p] ?? [] } }
+    // 時間到：換成實際出的那張
+    const card = a.type === 'play' ? a.card : timeoutCard(b, p)
+    const pub = { type: 'play', player: p, card }
+    const g = after.g
+    if (g.round === b.round) return { pub }
+    const next = { ...pub, next: { turn: g.turn, exposeDone: g.exposeDone } }
+    return { pub: next, each: g.hands.map((hand) => ({ ...next, hand })) }
+  },
+  start: (s, v) => ({ hand: v >= 0 ? s.g.hands[v] : [], turn: s.g.turn, exposeDone: s.g.exposeDone, rules: s.g.rules }),
+  // 攤牌：最後的總分（牌都出完了，沒有要翻開的）
+  reveal: (s) => ({ totals: s.g.totals, scores: s.g.scores }),
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const MATCH_DEFS: Record<string, MatchDef<any, any>> = {
   bigtwo: bigtwoDef(1),
@@ -270,6 +345,7 @@ export const MATCH_DEFS: Record<string, MatchDef<any, any>> = {
   sevens: sevensDef,
   ninetynine: ninetynineDef,
   bluff: bluffDef,
+  gongzhu: gongzhuDef,
   redpoint: redpointDef,
   ...BOARD_DEFS,
 }

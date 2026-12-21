@@ -24,6 +24,8 @@ export interface LogEntry {
   pub: unknown
   /** 做動作的座位看到的版本（例如排七蓋了哪張） */
   own?: unknown
+  /** 每個座位各自看到的版本（照座位排；拱豬下一局發牌：每個人只拿到自己的新手牌） */
+  each?: unknown[]
   seat: number
   /** 這一筆是結束（攤牌） */
   end?: boolean
@@ -231,7 +233,11 @@ function commit(room: RoomState, seat: number, a: unknown, now: number): LogEntr
     m.undoAsk = null
     m.undoUntil = 0
   }
-  m.log.push({ seq: m.log.length + 1, pub: r.pub, ...(r.own !== undefined ? { own: r.own } : {}), seat: r.ownSide !== undefined ? seatOf(m, r.ownSide) : seat })
+  const each = r.each ? { each: m.seats.map((_, i) => r.each![sideOf(m, i)]) } : {}
+  m.log.push({ seq: m.log.length + 1, pub: r.pub, ...(r.own !== undefined ? { own: r.own } : {}), ...each, seat: r.ownSide !== undefined ? seatOf(m, r.ownSide) : seat })
+  // 停一下再接著打（拱豬一局打完：大家看結算、發下一局的牌）
+  const hold = def.hold?.(before, after) ?? 0
+  if (hold) m.readyAt = now + hold
   if (def.turn(after) < 0) end(m)
   else schedule(room, now)
   return m.log.slice(start)
@@ -386,7 +392,7 @@ export function matchTick(room: RoomState, now: number): LogEntry[] {
 }
 
 /** 某位玩家給他看的一筆紀錄 */
-export const entryFor = (e: LogEntry, seat: number) => (e.own !== undefined && e.seat === seat ? e.own : e.pub)
+export const entryFor = (e: LogEntry, seat: number) => (e.each && seat >= 0 && e.each[seat] !== undefined ? e.each[seat] : e.own !== undefined && e.seat === seat ? e.own : e.pub)
 
 /** 開局資訊（每個人自己的視角） */
 export function matchIntro(m: MatchState, pid: string) {
