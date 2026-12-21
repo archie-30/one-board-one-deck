@@ -1394,6 +1394,7 @@ export const zh = {
     allHearts: (name: string) => `${name}紅心全收！`,
     total: '總',
     thisRound: '本局',
+    playTo: (n: number) => `打到 ±${n}`,
     cum: '累計',
     // 桌上這一墩裡的分數牌旁邊的小字
     tableTag: {

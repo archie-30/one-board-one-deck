@@ -29,6 +29,13 @@ export function gzLayout(W: number, H: number): GzLayout {
   // 框最下面留一條給狀態文字
   const usable = box.h - cw * 0.6
   const trickScale = Math.min(0.85, (usable * 0.94) / (ch * 2), (box.w * 0.6) / (cw * 3.4))
+  // 左右兩家吃到的分數牌放在名字、本局、累計那幾行下面（名牌約 76px 高），不能疊到字
+  // 螢幕太矮（放下面會碰到自己名字上方的分數）就改放在名牌右邊（右家放左邊）、排密一點
+  const below = Math.max(H * 0.62, H * 0.4 + 6 + 76 + ch * 0.23 + 4)
+  const roomy = below + ch * 0.23 + 4 <= H - cw - 37
+  const sideY = roomy ? below : H * 0.4 + cw * 1.05
+  const sideX = roomy ? cw * 0.6 : cw * 1.75
+  const sideStep = roomy ? 0.11 : 0.07
   return {
     ...L,
     box,
@@ -37,9 +44,9 @@ export function gzLayout(W: number, H: number): GzLayout {
     dead: { x: box.x + cw * 0.62, y: box.y + usable / 2 + cw * 0.1 },
     taken: [
       { x: cw * 1.75, y: H - cw * 0.62, dir: 1, step: 0.12 },
-      { x: W - cw * 0.6, y: H * 0.62, dir: -1, step: 0.11 },
+      { x: W - sideX, y: sideY, dir: -1, step: sideStep },
       { x: W / 2 + cw * 2.7, y: cw * 0.62, dir: 1, step: 0.16 },
-      { x: cw * 0.6, y: H * 0.62, dir: 1, step: 0.11 },
+      { x: sideX, y: sideY, dir: 1, step: sideStep },
     ],
   }
 }
