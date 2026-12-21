@@ -1381,6 +1381,13 @@ export const zh = {
     cards: { pig: '豬', sheep: '羊', transformer: '變壓器', heartAce: '紅心 A' },
     yourTurn: '換你了！',
     firstLead: '你有梅花 2，第一手要出它',
+    // 選起分數牌時狀態列說明這張牌的作用（x2＝有人亮過，效果加倍）
+    cardInfo: {
+      pig: (x2: boolean) => `豬：吃到的人 ${x2 ? '-200' : '-100'} 分`,
+      sheep: (x2: boolean) => `羊：吃到的人 ${x2 ? '+200' : '+100'} 分`,
+      transformer: (x2: boolean) => `變壓器：吃到的人分數 ×${x2 ? 4 : 2}，只吃到它一張 +${x2 ? 100 : 50}`,
+      heart: (rank: string, pts: number) => (pts ? `紅心 ${rank}：吃到的人 ${pts} 分` : `紅心 ${rank}：0 分，但算紅心`),
+    },
     waiting: (name: string) => `${name}出牌中…`,
     pigTo: (name: string) => `${name}吃到豬！`,
     sheepTo: (name: string) => `${name}拿到羊！`,

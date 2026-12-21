@@ -1343,6 +1343,12 @@ export const en: Strings = {
     cards: { pig: 'Pig', sheep: 'Sheep', transformer: 'Doubler', heartAce: 'A♥' },
     yourTurn: 'Your turn!',
     firstLead: 'You have the 2♣; play it first',
+    cardInfo: {
+      pig: (x2: boolean) => `Pig: whoever takes it gets ${x2 ? '-200' : '-100'}`,
+      sheep: (x2: boolean) => `Sheep: whoever takes it gets ${x2 ? '+200' : '+100'}`,
+      transformer: (x2: boolean) => `Transformer: taker's score ×${x2 ? 4 : 2}; alone it's +${x2 ? 100 : 50}`,
+      heart: (rank: string, pts: number) => (pts ? `${rank}♥: whoever takes it gets ${pts}` : `${rank}♥: 0 points, but still a heart`),
+    },
     waiting: (name: string) => `${name} is playing...`,
     pigTo: (name: string) => `${name} got the pig!`,
     sheepTo: (name: string) => `${name} got the sheep!`,
