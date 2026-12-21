@@ -1406,6 +1406,8 @@ export const zh = {
     roundLabel: (k: number) => `第 ${k} 局`,
     nextRound: '下一局',
     tempLeave: '暫時離開',
+    peekLast: '按住看上一墩',
+    peekWho: (name: string) => `上一墩：${name} 吃`,
     /** 連線：一局結算後自動發下一局 */
     nextSoon: '下一局馬上開始…',
     roundOver: (k: number) => `第 ${k} 局結束`,

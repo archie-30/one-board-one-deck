@@ -35,7 +35,7 @@ export function gzLayout(W: number, H: number): GzLayout {
   const roomy = below + ch * 0.23 + 4 <= H - cw - 37
   const sideY = roomy ? below : H * 0.4 + cw * 1.05
   const sideX = roomy ? cw * 0.6 : cw * 1.75
-  const sideStep = roomy ? 0.11 : 0.07
+  const sideStep = 0.12
   return {
     ...L,
     box,
@@ -61,7 +61,7 @@ export function trickSpot(L: GzLayout, p: number, salt = 0): Pose {
 }
 
 /** 每一張牌該在哪裡；showing＝剛出齊、還擺在桌上給大家看的那一墩 */
-export function gzPoses(L: GzLayout, s: GongzhuState, selected: Card[], gathered: boolean, showing: Play[] | null): Map<Card, Pose> {
+export function gzPoses(L: GzLayout, s: GongzhuState, selected: Card[], gathered: boolean, showing: Play[] | null, peek: Play[] | null = null): Map<Card, Pose> {
   const out = cardPoses(L, { hands: s.hands, selected, pile: [], discard: [], gathered })
   if (gathered) return out
   // 別人亮的牌：在他手上也是正面
@@ -83,15 +83,19 @@ export function gzPoses(L: GzLayout, s: GongzhuState, selected: Card[], gathered
   // 分數牌：攤在吃到的人旁邊
   s.taken.forEach((cards, p) => {
     const spot = L.taken[p]
-    cards
-      .filter((c) => !shown.has(c))
-      .forEach((c, i) => {
-        out.set(c, { x: spot.x + spot.dir * i * L.cw * spot.step, y: spot.y + hash(c, 7) * L.cw * 0.06, r: hash(c, 8) * 10, s: 0.46, f: 1, z: 150 + i })
-      })
+    const list = cards.filter((c) => !shown.has(c))
+    // 往左排的（右家）後來的牌壓在下面，每張左上角的點數才露得出來（跟上面那家一樣看得到）
+    list.forEach((c, i) => {
+      out.set(c, { x: spot.x + spot.dir * i * L.cw * spot.step, y: spot.y + hash(c, 7) * L.cw * 0.06, r: hash(c, 8) * 10, s: 0.46, f: 1, z: spot.dir > 0 ? 150 + i : 150 + list.length - i })
+    })
   })
   // 這一墩
   ;[...s.trick, ...(showing ?? [])].forEach((t, i) => {
     out.set(t.card, { ...trickSpot(L, t.player, t.card * 3 + s.round), z: 500 + i })
+  })
+  // 按住「上一墩」：剛剛那一墩翻開擺回桌上，疊在這一墩上面
+  ;(peek ?? []).forEach((t, i) => {
+    out.set(t.card, { ...trickSpot(L, t.player, t.card * 3 + s.round), z: 700 + i })
   })
   return out
 }

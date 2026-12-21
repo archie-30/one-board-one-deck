@@ -4,7 +4,7 @@
 // 一局一局打，有人累計到 +目標或 -目標（預設 500＝超速模式）整場結束，總分最高的人贏。每張牌都是獨立的精靈（沿用大老二的 CardStage）。
 // 連線：伺服器發牌、當裁判；別人的手牌是「沒看過的牌」當背面，打出來時才換成真的那張（CardStage.adopt）。
 // 一局打完伺服器馬上發下一局（新的手牌只給自己，pendingNext），這裡結算停一下就自動接著發牌。
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
 import { afterReveal } from '@/core/launch'
@@ -137,6 +137,23 @@ const resultOpen = ref(false)
 const moods = reactive<Mood[]>(['idle', 'idle', 'idle', 'idle'])
 /** 剛出齊、還擺在桌上給大家看的那一墩 */
 const showing = shallowRef<Play[] | null>(null)
+/** 按住「上一墩」：把剛剛那一墩四張牌拿回桌上給你看，放開就收回去 */
+const peeking = ref(false)
+const canPeek = computed(() => phase.value === 'play' && state.value.phase === 'play' && !!state.value.lastTrick && !showing.value)
+const peekPlays = computed(() => (peeking.value && canPeek.value ? state.value.lastTrick!.plays : null))
+function peekOn(e: PointerEvent) {
+  if (!canPeek.value || peeking.value) return
+  ;(e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId)
+  peeking.value = true
+}
+function peekOff() {
+  peeking.value = false
+}
+// 拿出來／收回去：四張牌各自飛（從吃完的那疊、吃的人旁邊翻開飛到桌上，放開照原路飛回去）
+watch(peekPlays, (now, was) => {
+  const cards = (now ?? was ?? []).map((t) => t.card)
+  if (cards.length) sync(cards, { stagger: 40, dur: 300, arc: L.value.cw * 0.4 })
+})
 /** 桌子中間跳出來的字 */
 const banner = ref<{ key: number; text: string } | null>(null)
 let bannerKey = 0
@@ -170,7 +187,7 @@ stage.onLand = () => {
 }
 function poses() {
   const sel = state.value.phase === 'expose' ? picks.value : selected.value === null ? [] : [selected.value]
-  return gzPoses(L.value, state.value, sel, gathered.value, showing.value)
+  return gzPoses(L.value, state.value, sel, gathered.value, showing.value, peekPlays.value)
 }
 function sync(fly: Card[] = [], opts: { stagger?: number; dur?: number; arc?: number; order?: (c: Card) => number } = {}, instant = false) {
   const ps = poses()
@@ -771,6 +788,9 @@ const resultTitle = computed(() => {
     </TransitionGroup>
 
     <Transition name="banner">
+      <p v-if="peekPlays" class="peek-tag t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + 6}px` }">{{ T.peekWho(names[state.lastTrick!.winner]) }}</p>
+    </Transition>
+    <Transition name="banner">
       <p v-if="banner" :key="banner.key" class="banner t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + L.box.h * 0.2}px` }">{{ banner.text }}</p>
     </Transition>
 
@@ -782,10 +802,31 @@ const resultTitle = computed(() => {
       <template v-else-if="exposing">
         <Btn class="rise" tone="red" size="lg" arrow block :disabled="sending" @click="confirmExpose">{{ picks.length ? T.expose(picks.length) : T.noExpose }}</Btn>
       </template>
-      <Btn v-else-if="phase !== 'over'" class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null || sending" @click="confirm">{{ T.play }}</Btn>
+      <template v-else-if="phase !== 'over'">
+        <!-- 按住看上一墩（四個人剛剛出的牌），放開收回去 -->
+        <Transition name="peek-b">
+          <Btn
+            v-if="state.lastTrick && state.phase === 'play'"
+            class="peek"
+            :tone="peeking ? 'yellow' : 'plain'"
+            size="sm"
+            icon="eye"
+            block
+            :disabled="!canPeek"
+            @pointerdown="peekOn"
+            @pointerup="peekOff"
+            @pointercancel="peekOff"
+            @lostpointercapture="peekOff"
+            @keydown.space.prevent="peeking = canPeek"
+            @keyup.space="peekOff"
+            >{{ T.peekLast }}</Btn
+          >
+        </Transition>
+        <Btn class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null || sending" @click="confirm">{{ T.play }}</Btn>
+      </template>
       <template v-else>
         <Btn class="rise" size="sm" icon="exit" @click="leaveBtn">{{ net ? S.online.backRoom : midMatch ? T.tempLeave : S.common.quit }}</Btn>
-        <Btn v-if="!net" class="rise" size="sm" icon="again" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <Btn v-if="!net" class="rise" size="sm" :icon="state.over ? 'again' : 'next'" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
         <RematchBtn v-else-if="state.over" class="rise" size="sm" style="--i: 1" />
         <Btn class="rise" tone="ink" size="lg" arrow style="--i: 2" @click="resultOpen = true">{{ S.common.showResult }}</Btn>
       </template>
@@ -830,7 +871,7 @@ const resultTitle = computed(() => {
       <template #actions>
         <Btn icon="exit" size="sm" @click="leaveBtn">{{ net ? S.online.backRoom : midMatch ? T.tempLeave : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
-        <Btn v-if="!net" tone="red" icon="again" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <Btn v-if="!net" tone="red" :icon="state.over ? 'again' : 'next'" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
         <RematchBtn v-else-if="state.over" tone="red" />
       </template>
     </Dialog>
@@ -875,7 +916,6 @@ const resultTitle = computed(() => {
   position: absolute;
   left: 0;
   top: 0;
-  will-change: transform;
 }
 .sprite svg {
   display: block;
@@ -1110,6 +1150,35 @@ const resultTitle = computed(() => {
   flex-direction: column;
   gap: 0.45rem;
   z-index: 700;
+}
+.peek-b-enter-active {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 260ms var(--ease-back);
+}
+.peek-b-leave-active {
+  transition:
+    opacity 140ms ease-in,
+    transform 140ms ease-in;
+}
+.peek-b-enter-from,
+.peek-b-leave-to {
+  opacity: 0;
+  transform: translateY(0.5rem) scale(0.92);
+}
+.peek-tag {
+  position: absolute;
+  z-index: 760;
+  translate: -50% 0;
+  margin: 0;
+  padding: 0.15rem 0.55rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-yellow);
+  color: var(--on-yellow);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .actions.over {
   width: auto;

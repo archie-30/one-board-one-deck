@@ -44,9 +44,15 @@ interface Sprite {
   active: boolean
   landedAt: number
   shownFace: boolean | null
+  /** 停好了（已經換成平面位移） */
+  rested?: boolean
+  /** 上一次瞬間移動（拖曳）的時間 */
+  touchedAt?: number
 }
 
 const LAND_MS = 160
+/** 瞬間移動（拖曳）後維持自己圖層多久，才換回平面位移 */
+const HOT_MS = 300
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -91,7 +97,9 @@ export class CardStage {
       s.cur = { ...to }
       s.to = { ...to }
       s.active = false
-      this.apply(s, performance.now())
+      s.touchedAt = performance.now()
+      this.apply(s, s.touchedAt)
+      this.kick()
       return
     }
     s.from = { ...s.cur }
@@ -192,6 +200,12 @@ export class CardStage {
       } else if (now - s.landedAt < LAND_MS) {
         busy = true
         this.apply(s, now)
+      } else if (now - (s.touchedAt ?? -1e9) < HOT_MS) {
+        // 剛被瞬間移過（拖曳中、換版面）：先維持自己的圖層，停一下才換回平面
+        busy = true
+      } else if (!s.rested) {
+        // 落地彈完了：最後套一次，換成平面的位移（不再佔一個圖層）
+        this.apply(s, now)
       }
     }
     if (busy) this.kick()
@@ -210,7 +224,11 @@ export class CardStage {
       const k = 1 - since / LAND_MS
       sq = 1 + 0.025 * k * Math.sin((since / LAND_MS) * Math.PI)
     }
-    el.style.transform = `translate3d(${c.x}px, ${c.y}px, 0) rotate(${c.r}deg) scale(${c.s * sx * sq}, ${(c.s * (2 - sq))})`
+    // 省電：在飛、在彈的牌用 translate3d（自己一個圖層，動起來順）；停下來的牌改平面位移，
+    // 跟其他牌畫在同一層，手機上不用每一格畫面合成幾十上百個圖層（會發燙）
+    const moving = s.active || (since >= 0 && since < LAND_MS) || now - (s.touchedAt ?? -1e9) < HOT_MS
+    s.rested = !moving
+    el.style.transform = `${moving ? `translate3d(${c.x}px, ${c.y}px, 0)` : `translate(${c.x}px, ${c.y}px)`} rotate(${c.r}deg) scale(${c.s * sx * sq}, ${(c.s * (2 - sq))})`
     el.style.zIndex = String(Math.round(c.z))
     if (s.shownFace !== face) {
       s.shownFace = face

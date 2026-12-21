@@ -527,7 +527,8 @@ html.en .big {
 }
 .ar {
   width: 1rem;
-  animation: nudge 1.2s ease-in-out infinite;
+  /* 省電：晃幾下就停（不常駐 infinite 動畫） */
+  animation: nudge 1.2s ease-in-out 4;
 }
 @keyframes nudge {
   50% {

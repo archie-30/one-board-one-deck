@@ -793,7 +793,6 @@ const order = (p: number) => [...state.value.covered[p]].sort((a, b) => rankOf(a
   position: absolute;
   left: 0;
   top: 0;
-  will-change: transform;
 }
 .sprite svg {
   display: block;

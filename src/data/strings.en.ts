@@ -1366,6 +1366,8 @@ export const en: Strings = {
     roundLabel: (k: number) => `ROUND ${k}`,
     nextRound: 'Next round',
     tempLeave: 'Leave for now',
+    peekLast: 'Hold: last trick',
+    peekWho: (name: string) => `Last trick: ${name} took it`,
     nextSoon: 'Next round starting soon...',
     roundOver: (k: number) => `Round ${k} over`,
     win: 'Top score, you win!',
