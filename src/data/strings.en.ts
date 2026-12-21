@@ -320,9 +320,9 @@ export const en: Strings = {
       battleshipB: { name: 'Wave Rider', how: 'Win Battleship 30 times' },
       battleshipTop: { name: 'Dead Eye', how: 'Win Battleship on High 3 times' },
       battleshipP: { name: 'All Hands on Deck', how: 'Play Battleship 100 times' },
-      gongzhuA: { name: 'Pig Out', how: 'Place first in Chase the Pig 5 times' },
-      gongzhuB: { name: 'Sheepish Grin', how: 'Place first in Chase the Pig 30 times' },
-      gongzhuTop: { name: 'Golden Pig', how: 'Place first in Chase the Pig on High 3 times' },
+      gongzhuA: { name: 'Pig Out', how: 'Win Chase the Pig 5 times (top two count)' },
+      gongzhuB: { name: 'Sheepish Grin', how: 'Win Chase the Pig 30 times (top two count)' },
+      gongzhuTop: { name: 'Golden Pig', how: 'Win Chase the Pig on High 3 times (top two count)' },
       gongzhuP: { name: 'Pig Pen Pal', how: 'Play Chase the Pig 100 times' },
       allNew: { name: 'Jack of All Trades', how: 'Win each of Ninety-Nine, Spider, FreeCell, Banqi, Checkers, Chinese Checkers, Wall Race and Dots & Boxes (clear for solitaire games, 1st for Chinese Checkers)' },
     } as Record<string, { name: string; how: string }>,
@@ -1372,6 +1372,7 @@ export const en: Strings = {
     roundOver: (k: number) => `Round ${k} over`,
     win: 'Top score, you win!',
     tie: 'Tied for first',
+    second: '2nd place, still a win!',
     lose: (k: number) => `You placed #${k}`,
     resultLabel: 'ROUND RESULT',
     finalLabel: 'FINAL RESULT',
@@ -1381,8 +1382,8 @@ export const en: Strings = {
     colTotal: 'Total',
     noTaken: 'None',
     how: 'A♥ -50, K -40, Q -30, J -20, 10 to 5 -10 each; pig -100, sheep +100; the doubler (10♣) doubles your score (+50 if it is all you took); all 13 hearts turn positive.',
-    untilNote: (n: number) => `Scores add up hand after hand; the game ends when anyone reaches +${n} or -${n}, and the highest total wins.`,
-    record: (rounds: number, wins: number) => `Total  ${rounds} games  ${wins} firsts`,
+    untilNote: (n: number) => `Scores add up hand after hand; the game ends when anyone reaches +${n} or -${n}, and the top two totals both win.`,
+    record: (rounds: number, wins: number) => `Total  ${rounds} games  ${wins} wins (top two)`,
     errors: {
       over: 'This round is over',
       notYourTurn: "It's not your turn",
@@ -1407,7 +1408,7 @@ export const en: Strings = {
       expose: { label: 'Exposing', help: 'At the start you may show the pig, sheep, doubler or A♥ to double their effect (pig -200, sheep +200, doubler x4, A♥ doubles all hearts). An exposed card cannot be played the first time its suit is led, unless it is your only card of that suit.' },
       target: {
         label: 'Play to',
-        help: 'Play hand after hand with running totals; the game ends when anyone reaches +N or -N, and the highest total wins. 500 is the speed mode (default); 1000 is a full game.',
+        help: 'Play hand after hand with running totals; the game ends when anyone reaches +N or -N, and the top two totals both win. 500 is the speed mode (default); 1000 is a full game.',
         choices: { '500': '500 (speed)', '800': '800', '1000': '1000' },
       },
     },
@@ -1439,7 +1440,7 @@ export const en: Strings = {
       },
       {
         title: 'Winning',
-        body: ['Play hand after hand with running totals; when anyone reaches +500 or -500 the game ends and the highest total wins (speed mode). The rules can change this to 800 or 1000 (a full game).'],
+        body: ['Play hand after hand with running totals; when anyone reaches +500 or -500 the game ends and the top two totals both win (speed mode). The rules can change this to 800 or 1000 (a full game).'],
       },
       {
         title: 'Controls',
@@ -1494,7 +1495,7 @@ export const en: Strings = {
         ok: 'The pig -100 and the sheep +100 cancel out, leaving Q♥ -30.',
       },
       {
-        text: 'After 13 tricks the round is scored, and rounds add up. When anyone reaches +500 or -500 the game ends (speed mode; the rules can set 800 or 1000) and the highest total wins. Tip: take all 13 hearts and they all turn into plus points!',
+        text: 'After 13 tricks the round is scored, and rounds add up. When anyone reaches +500 or -500 the game ends (speed mode; the rules can set 800 or 1000) and the top two totals both win. Tip: take all 13 hearts and they all turn into plus points!',
         ok: '',
       },
     ],

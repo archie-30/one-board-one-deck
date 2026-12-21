@@ -37,8 +37,9 @@ export function dailyPoints(level: string): number {
  *  撲克牌第 2 名拿少 1 點，其他 0 */
 export function resultPoints(result: 'w' | 'l' | 'd', level = 'mid', place?: number): number {
   const pts = dailyPoints(level)
-  if (result === 'w' || place === 1) return pts
+  // 第 2 名（拱豬第 2 名也算贏）一律少 1 點
   if (place === 2) return Math.max(0, pts - 1)
+  if (result === 'w' || place === 1) return pts
   return 0
 }
 

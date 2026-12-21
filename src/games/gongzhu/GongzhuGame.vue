@@ -42,6 +42,7 @@ import {
   suitOf,
   TRANSFORMER,
   winners,
+  placeOf,
   type Card,
   type GongzhuAction,
   type GongzhuRules,
@@ -359,14 +360,15 @@ function finishRound() {
     const w = won.value
     for (let p = 0; p < 4; p++) moods[p] = w.includes(p) ? 'happy' : 'sad'
     const tot = s.totals
-    const place = 1 + tot.filter((x) => x > tot[ME]).length
+    const place = placeOf(s, ME)
     // 觀戰不記戰績
     if (!watching) {
       stats.gongzhu.rounds++
       if (w.includes(ME)) stats.gongzhu.wins++
-      const others = tot.filter((_, p) => p !== ME)
-      const perf = w.includes(ME) ? Math.min(1, (tot[ME] - Math.max(...others)) / 400) : Math.max(0, 1 - (Math.max(...tot) - tot[ME]) / 800)
-      recordResult('gongzhu', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
+      // 前兩名都算贏（第 2 名的轉蛋點數照撲克牌少 1 點）；表現照跟第 3 名差多少（第 1 名再加一點）
+      const third = tot.slice().sort((a, b) => b - a)[2]
+      const perf = w.includes(ME) ? Math.min(1, (tot[ME] - third) / 400 + (place === 1 ? 0.3 : 0)) : Math.max(0, 1 - (Math.max(...tot) - tot[ME]) / 800)
+      recordResult('gongzhu', difficulty, w.includes(ME) ? 'w' : 'l', perf, place)
     }
     playSound(w.includes(ME) && !watching ? 'win' : 'lose')
   } else {
@@ -735,8 +737,10 @@ const resultTitle = computed(() => {
   if (!s.over) return T.roundOver(s.round)
   const w = won.value
   if (watching) return S.online.watchWin(w.map((p) => names[p]).join('、'))
-  if (w.includes(ME)) return w.length > 1 ? T.tie : T.win
-  return T.lose(1 + s.totals.filter((x) => x > s.totals[ME]).length)
+  const pl = placeOf(s, ME)
+  if (pl === 1) return s.totals.filter((x) => x === s.totals[ME]).length > 1 ? T.tie : T.win
+  if (pl === 2) return T.second
+  return T.lose(pl)
 })
 </script>
 
