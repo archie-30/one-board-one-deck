@@ -113,10 +113,21 @@ const looks = seated ? seated.map((o) => o.look) : [myLook(), ...opponents.map((
 const tossInfo = (p: number) => (seated ? tossInfoOf(seated[p]) : p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
 const styleOf = (p: number) => gongzhuAt(opponents[p - 1].persona.bigtwo, difficulty)
 
-const state = shallowRef<GongzhuState>(net ? netStart() : saved ? saved.state : dealGongzhu(seed, rules))
+/** 存檔停在「一局打完、整場還沒結束」（結算時暫時離開）：回來直接發下一局 */
+const resumeNext = !!saved && saved.state.phase === 'done' && !saved.state.over
+function firstState(): GongzhuState {
+  if (net) return netStart()
+  if (!saved) return dealGongzhu(seed, rules)
+  if (!resumeNext) return saved.state
+  let k: number
+  ;[k, rng] = nextInt(rng, 2147483646)
+  seed = k + 1
+  return nextRound(saved.state, seed)
+}
+const state = shallowRef<GongzhuState>(firstState())
 const grace = useGrace(props.options, state, () => state.value.turn === ME)
-const phase = ref<'deal' | 'play' | 'over'>(saved ? 'play' : 'deal')
-const gathered = ref(!saved)
+const phase = ref<'deal' | 'play' | 'over'>(saved && !resumeNext ? 'play' : 'deal')
+const gathered = ref(!saved || resumeNext)
 const selected = ref<Card | null>(null)
 /** 亮牌時選起來的牌 */
 const picks = ref<Card[]>([])
@@ -185,7 +196,7 @@ onMounted(() => {
   measure()
   observer = new ResizeObserver(measure)
   observer.observe(el)
-  if (saved) begin()
+  if (saved && !resumeNext) begin()
   else void afterReveal().then(() => later(deal, 120))
 })
 onBeforeUnmount(() => {
@@ -647,10 +658,16 @@ function onTimeout() {
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => !net && phase.value === 'play' && state.value.phase !== 'done' && !showing.value && (acted.value || state.value.round > 1))
+/** 一局打完、整場還沒結束：結算的離開＝暫時離開（存進度，下次回來接著打下一局） */
+const midMatch = computed(() => !net && state.value.phase === 'done' && !state.value.over)
+const canSave = computed(() => midMatch.value || (!net && phase.value === 'play' && state.value.phase !== 'done' && !showing.value && (acted.value || state.value.round > 1)))
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, opponents: opponents.map((o) => o.id), seed, rng }
+}
+function leaveBtn() {
+  if (midMatch.value) saveAndExit()
+  else emit('exit')
 }
 function saveAndExit() {
   const data = snapshot()
@@ -767,7 +784,7 @@ const resultTitle = computed(() => {
       </template>
       <Btn v-else-if="phase !== 'over'" class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null || sending" @click="confirm">{{ T.play }}</Btn>
       <template v-else>
-        <Btn class="rise" size="sm" icon="exit" @click="emit('exit')">{{ net ? S.online.backRoom : S.common.quit }}</Btn>
+        <Btn class="rise" size="sm" icon="exit" @click="leaveBtn">{{ net ? S.online.backRoom : midMatch ? T.tempLeave : S.common.quit }}</Btn>
         <Btn v-if="!net" class="rise" size="sm" icon="again" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
         <RematchBtn v-else-if="state.over" class="rise" size="sm" style="--i: 1" />
         <Btn class="rise" tone="ink" size="lg" arrow style="--i: 2" @click="resultOpen = true">{{ S.common.showResult }}</Btn>
@@ -811,7 +828,7 @@ const resultTitle = computed(() => {
       <p v-if="net && !state.over" class="lifetime t-black">{{ T.nextSoon }}</p>
       <p v-if="state.over && !watching" class="lifetime t-black">{{ T.record(stats.gongzhu.rounds, stats.gongzhu.wins) }}</p>
       <template #actions>
-        <Btn icon="exit" size="sm" @click="emit('exit')">{{ net ? S.online.backRoom : S.common.quit }}</Btn>
+        <Btn icon="exit" size="sm" @click="leaveBtn">{{ net ? S.online.backRoom : midMatch ? T.tempLeave : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
         <Btn v-if="!net" tone="red" icon="again" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
         <RematchBtn v-else-if="state.over" tone="red" />
