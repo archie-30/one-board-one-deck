@@ -54,8 +54,8 @@ const CHART: { cards: Card[]; label: string; name?: string }[][] = [
     { cards: [TRANSFORMER], label: '×2', name: T.cards.transformer },
   ],
 ]
-/** 最後一步的總分表（對家到 -1000，整場結束，右家總分最高） */
-const TOTALS = [-230, 60, -1020, -150]
+/** 最後一步的總分表（預設超速模式 ±500：對家到 -500，整場結束，右家總分最高） */
+const TOTALS = [-230, 60, -520, -150]
 
 const step = ref(0)
 const solved = ref(false)
@@ -268,10 +268,10 @@ const best = Math.max(...TOTALS)
       <!-- 整場怎麼結束：總分表 -->
       <div v-else :key="`e${step}`" class="totals">
         <span class="t-label">{{ U.totalTitle }}</span>
-        <div v-for="(v, p) in TOTALS" :key="p" class="trow appear" :class="{ top: v === best, out: v <= -1000 }" :style="{ '--d': `${p * 110}ms` }">
+        <div v-for="(v, p) in TOTALS" :key="p" class="trow appear" :class="{ top: v === best, out: v <= -500 }" :style="{ '--d': `${p * 110}ms` }">
           <span class="tn t-black">{{ seatName(p) }}</span>
           <span class="tv t-slab">{{ fmt(v) }}</span>
-          <em v-if="v <= -1000" class="tag red">{{ U.reached }}</em>
+          <em v-if="v <= -500" class="tag red">{{ U.reached }}</em>
           <em v-else-if="v === best" class="tag">{{ U.winner }}</em>
         </div>
       </div>

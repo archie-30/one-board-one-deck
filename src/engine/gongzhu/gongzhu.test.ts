@@ -17,6 +17,8 @@ import {
   PIG,
   scoreTaken,
   SHEEP,
+  targetOf,
+  asTarget,
   TRANSFORMER,
   trickWinner,
   winners,
@@ -108,14 +110,29 @@ describe('拱豬：出牌', () => {
     expect(n.totals).toEqual([0, -150, 0, 0])
     expect(n.round).toBe(2)
   })
-  it('總分到 -1000 才整場結束；只打一局的設定一局就結束', () => {
-    let s = createGongzhu([[CLUB_TWO], [C(0, 9)], [PIG], [H(1)]], TW, [0, -900, 0, 0])
-    for (const [p, c] of [[0, CLUB_TWO], [1, C(0, 9)], [2, PIG], [3, H(1)]]) s = must(s, { type: 'play', player: p, card: c })
+  it('累計到 -目標或 +目標才整場結束（預設 500，可選 800、1000）', () => {
+    const play = (r: typeof TW, totals: number[]) => {
+      let s = createGongzhu([[CLUB_TWO], [C(0, 9)], [PIG], [H(1)]], r, totals)
+      for (const [p, c] of [[0, CLUB_TWO], [1, C(0, 9)], [2, PIG], [3, H(1)]]) s = must(s, { type: 'play', player: p, card: c })
+      return s
+    }
+    expect(TW.target).toBe(500)
+    const s = play(TW, [0, -400, 0, 0])
     expect(s.over).toBe(true)
     expect(winners(s)).toEqual([0, 2, 3])
-    let t = createGongzhu([[CLUB_TWO], [C(0, 9)], [C(0, 3)], [C(0, 4)]], { ...TW, length: 'one' })
-    for (const [p, c] of [[0, CLUB_TWO], [1, C(0, 9)], [2, C(0, 3)], [3, C(0, 4)]]) t = must(t, { type: 'play', player: p, card: c })
-    expect(t.over).toBe(true)
+    expect(play(TW, [0, -300, 0, 0]).over).toBe(false)
+    expect(play({ ...TW, target: 1000 }, [0, -400, 0, 0]).over).toBe(false)
+    expect(play({ ...TW, target: 800 }, [0, -700, 0, 0]).over).toBe(true)
+    // 正的也算：羊 +100 讓人到 +500
+    let up = createGongzhu([[CLUB_TWO], [C(0, 9)], [SHEEP], [C(0, 4)]], TW, [0, 400, 0, 0])
+    for (const [p, c] of [[0, CLUB_TWO], [1, C(0, 9)], [2, SHEEP], [3, C(0, 4)]]) up = must(up, { type: 'play', player: p, card: c })
+    expect(up.totals[1]).toBe(500)
+    expect(up.over).toBe(true)
+    expect(winners(up)).toEqual([1])
+    // 舊存檔沒有 target：照以前的 1000
+    expect(targetOf({ hearts: 'tw', expose: false } as never)).toBe(1000)
+    expect(asTarget('800')).toBe(800)
+    expect(asTarget('one')).toBe(500)
   })
   it('時間到：出能出的最小、不是分數牌的牌', () => {
     let s = createGongzhu([[CLUB_TWO, C(1, 4)], [C(0, 9), C(1, 2)], [C(1, 9), C(3, 5)], [H(1), H(2), C(2, 6)]])

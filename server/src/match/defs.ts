@@ -12,7 +12,7 @@ import { DEFAULT_BIGTWO_OPTIONS, type BigTwoOptions } from '../../../src/engine/
 import { asCardLevel, bigtwoAt, bigtwoLevel, bluffAt, gongzhuAt, ninetyNineAt, sevensAt } from '../../../src/engine/common/difficulty'
 import { chooseBluffAction } from '../../../src/engine/bluff/ai'
 import { chooseExpose, chooseGongzhuAction } from '../../../src/engine/gongzhu/ai'
-import { applyGongzhu, dealGongzhu, DEFAULT_GONGZHU_RULES, nextRound, timeoutCard, type GongzhuAction, type GongzhuRules, type GongzhuState } from '../../../src/engine/gongzhu/rules'
+import { applyGongzhu, asTarget, dealGongzhu, nextRound, timeoutCard, type GongzhuAction, type GongzhuRules, type GongzhuState } from '../../../src/engine/gongzhu/rules'
 import { applyBluff, canCall, dealBluff, mustLead, PLAYERS as BLUFF_PLAYERS, type BluffAction, type BluffState } from '../../../src/engine/bluff/rules'
 import { PERSONAS } from '../../../src/engine/common/personas'
 import type { RngState } from '../../../src/engine/common/rng'
@@ -285,7 +285,7 @@ function gongzhuRules(opts: Options): GongzhuRules {
   return {
     hearts: opts.hearts === 'flat' ? 'flat' : 'tw',
     expose: opts.expose === true,
-    length: opts.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
+    target: asTarget(opts.target),
   }
 }
 /** 第幾局的發牌種子（從開局的種子推出來） */

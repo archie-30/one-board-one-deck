@@ -1354,6 +1354,14 @@ export const en: Strings = {
     sheepTo: (name: string) => `${name} got the sheep!`,
     allHearts: (name: string) => `${name} took every heart!`,
     total: 'Total',
+    thisRound: 'Round',
+    cum: 'Total',
+    tableTag: {
+      pig: (x2: boolean) => `Pig ${x2 ? '-200' : '-100'}`,
+      sheep: (x2: boolean) => `Sheep ${x2 ? '+200' : '+100'}`,
+      transformer: (x2: boolean) => `Doubler x${x2 ? 4 : 2}`,
+      heart: (pts: number) => (pts ? String(pts) : '0'),
+    },
     roundLabel: (k: number) => `ROUND ${k}`,
     nextRound: 'Next round',
     nextSoon: 'Next round starting soon...',
@@ -1369,7 +1377,7 @@ export const en: Strings = {
     colTotal: 'Total',
     noTaken: 'None',
     how: 'A♥ -50, K -40, Q -30, J -20, 10 to 5 -10 each; pig -100, sheep +100; the doubler (10♣) doubles your score (+50 if it is all you took); all 13 hearts turn positive.',
-    untilNote: 'The game ends when someone reaches -1000; the highest total wins.',
+    untilNote: (n: number) => `Scores add up hand after hand; the game ends when anyone reaches +${n} or -${n}, and the highest total wins.`,
     record: (rounds: number, wins: number) => `Total  ${rounds} games  ${wins} firsts`,
     errors: {
       over: 'This round is over',
@@ -1393,10 +1401,10 @@ export const en: Strings = {
         choices: { tw: 'Taiwan', flat: 'Flat -10' },
       },
       expose: { label: 'Exposing', help: 'At the start you may show the pig, sheep, doubler or A♥ to double their effect (pig -200, sheep +200, doubler x4, A♥ doubles all hearts). An exposed card cannot be played the first time its suit is led, unless it is your only card of that suit.' },
-      length: {
-        label: 'Length',
-        help: 'To -1000: play round after round, scores add up, and the game ends when someone reaches -1000; the highest total wins. One round: score after a single round.',
-        choices: { to1000: 'To -1000', one: 'One round' },
+      target: {
+        label: 'Play to',
+        help: 'Play hand after hand with running totals; the game ends when anyone reaches +N or -N, and the highest total wins. 500 is the speed mode (default); 1000 is a full game.',
+        choices: { '500': '500 (speed)', '800': '800', '1000': '1000' },
       },
     },
     rules: [
@@ -1427,7 +1435,7 @@ export const en: Strings = {
       },
       {
         title: 'Winning',
-        body: ['Play round after round with running totals; when anyone reaches -1000 the game ends and the highest total wins. The rules can be set to a single round.'],
+        body: ['Play hand after hand with running totals; when anyone reaches +500 or -500 the game ends and the highest total wins (speed mode). The rules can change this to 800 or 1000 (a full game).'],
       },
       {
         title: 'Controls',
@@ -1445,7 +1453,7 @@ export const en: Strings = {
       takenLabel: 'Cards you took',
       ask: 'How many points?',
       totalTitle: 'Totals',
-      reached: 'Hit -1000',
+      reached: 'Hit -500',
       winner: 'Wins',
     },
     tutorial: [
@@ -1482,7 +1490,7 @@ export const en: Strings = {
         ok: 'The pig -100 and the sheep +100 cancel out, leaving Q♥ -30.',
       },
       {
-        text: 'After 13 tricks the round is scored, and rounds add up. When anyone reaches -1000 the game ends and the highest total wins. Tip: take all 13 hearts and they all turn into plus points!',
+        text: 'After 13 tricks the round is scored, and rounds add up. When anyone reaches +500 or -500 the game ends (speed mode; the rules can set 800 or 1000) and the highest total wins. Tip: take all 13 hearts and they all turn into plus points!',
         ok: '',
       },
     ],
