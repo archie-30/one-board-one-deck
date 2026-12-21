@@ -1365,6 +1365,7 @@ export const en: Strings = {
     },
     roundLabel: (k: number) => `ROUND ${k}`,
     nextRound: 'Next round',
+    tempLeave: 'Leave for now',
     nextSoon: 'Next round starting soon...',
     roundOver: (k: number) => `Round ${k} over`,
     win: 'Top score, you win!',
