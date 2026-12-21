@@ -29,6 +29,7 @@ import {
   EXPOSABLE,
   HEART,
   HEART_ACE,
+  heartValue,
   legalPlays,
   nextRound,
   PIG,
@@ -520,9 +521,23 @@ const status = computed(() => {
   if (s.phase === 'expose') return exposing.value ? T.exposeAsk : T.exposeWait
   if (showing.value) return ''
   if (!myTurn.value) return (watching ? `${S.online.watchingNow}・` : '') + T.waiting(names[s.turn])
+  if (selected.value !== null) {
+    const info = cardInfo(selected.value)
+    if (info) return info
+  }
   if (s.first && s.trick.length === 0) return T.firstLead
   return T.yourTurn
 })
+/** 選起來的是分數牌：說明它的作用（亮過的照加倍算） */
+function cardInfo(c: Card): string {
+  const ex = allExposed(state.value)
+  const I = T.cardInfo
+  if (c === PIG) return I.pig(ex.includes(PIG))
+  if (c === SHEEP) return I.sheep(ex.includes(SHEEP))
+  if (c === TRANSFORMER) return I.transformer(ex.includes(TRANSFORMER))
+  if (suitOf(c) === HEART) return I.heart(RANK_LABELS[rankOf(c)], -heartValue(c, rules) * (ex.includes(HEART_ACE) ? 2 : 1))
+  return ''
+}
 
 let drag: { c: Card; id: number; x0: number; y0: number; base: ReturnType<CardStage['target']>; moving: boolean } | null = null
 let suppressClick = false
