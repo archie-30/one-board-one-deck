@@ -83,7 +83,7 @@ export const MATCH_RULES: Record<string, Record<string, readonly (string | boole
   abalone: { difficulty: LEVEL, layout: ['standard', 'belgian'], timer: B },
   shogi: { difficulty: LEVEL4, timer: B },
   connect4: { difficulty: LEVEL4, timer: B },
-  battleship: { difficulty: LEVEL4, apart: B, timer: B },
+  battleship: { difficulty: LEVEL, apart: B, timer: B },
 }
 
 /** 檢查房主送來的規則設定：不認得的鍵、不合法的值整份不收 */

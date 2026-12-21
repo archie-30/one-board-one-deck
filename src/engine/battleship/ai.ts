@@ -196,8 +196,9 @@ export function sampleMap(v: ShotView, rng: RngState, samples = 360): [number[] 
 /** 照難度挑下一發要打哪一格（只用公開資訊） */
 export function chooseShot(v: ShotView, level: Level, rng: RngState): [number, RngState] {
   let s = rng
-  // 「挑戰」以外不會想到「沉船旁邊一定是海水」
-  const view = level === 'master' ? v : { ...v, touch: true }
+  // 海戰棋只有低／中／高：「高」最強（舊的「挑戰」當「高」）。「高」以外不會想到「沉船旁邊一定是海水」
+  const top = level === 'high' || level === 'master'
+  const view = top ? v : { ...v, touch: true }
   const open = openCells(view)
   if (!open.length) return [v.shots.indexOf(0 as Mark), s]
   if (level === 'low') {
@@ -215,7 +216,7 @@ export function chooseShot(v: ShotView, level: Level, rng: RngState): [number, R
     return [open[k], s2]
   }
   if (level === 'mid') return huntTarget(view, open, s, false)
-  if (level === 'master') {
+  if (top) {
     let map: number[] | null
     ;[map, s] = sampleMap(view, s)
     if (map) {
@@ -224,12 +225,6 @@ export function chooseShot(v: ShotView, level: Level, rng: RngState): [number, R
     }
   }
   const heat = heatMap(view)
-  if (level === 'high' && !openHits(view).length) {
-    // 沒線索時一半的時候不看地圖，照棋盤格隨便打（跟「中」一樣）
-    let r: number
-    ;[r, s] = nextRandom(s)
-    if (r < 0.5) return huntTarget(view, open, s)
-  }
   return pickBest(open, (c) => heat[c], s)
 }
 

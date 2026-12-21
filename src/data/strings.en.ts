@@ -318,7 +318,7 @@ export const en: Strings = {
       connect4P: { name: 'Fourever', how: 'Play Four in a Row 100 times' },
       battleshipA: { name: 'Fair Winds', how: 'Win Battleship 5 times' },
       battleshipB: { name: 'Wave Rider', how: 'Win Battleship 30 times' },
-      battleshipTop: { name: 'Dead Eye', how: 'Win Battleship on Master 3 times' },
+      battleshipTop: { name: 'Dead Eye', how: 'Win Battleship on High 3 times' },
       battleshipP: { name: 'All Hands on Deck', how: 'Play Battleship 100 times' },
       gongzhuA: { name: 'Pig Out', how: 'Place first in Chase the Pig 5 times' },
       gongzhuB: { name: 'Sheepish Grin', how: 'Place first in Chase the Pig 30 times' },
@@ -2323,6 +2323,11 @@ export const en: Strings = {
       touch: "Doesn't fit: ships can't touch",
     } as Record<string, string>,
     settings: {
+      difficulty: {
+        label: 'Level',
+        help: 'Low: a small 8 × 8 sea; the computer only sometimes searches around a hit. Mid: after a hit it follows the line. High: it weighs every possible fleet layout and fires where a ship is most likely.',
+        choices: { low: 'Low', mid: 'Mid', high: 'High' },
+      },
       apart: { label: "Ships can't touch", help: 'When on, ships need at least one empty square between them (diagonals included).' },
     },
     rules: [

@@ -58,7 +58,7 @@ export const TOP_LEVEL: Record<string, string> = {
   abalone: 'high',
   shogi: 'master',
   connect4: 'master',
-  battleship: 'master',
+  battleship: 'high',
   gongzhu: 'high',
 }
 
