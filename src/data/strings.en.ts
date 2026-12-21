@@ -1355,6 +1355,7 @@ export const en: Strings = {
     allHearts: (name: string) => `${name} took every heart!`,
     total: 'Total',
     thisRound: 'Round',
+    playTo: (n: number) => `to ±${n}`,
     cum: 'Total',
     tableTag: {
       pig: (x2: boolean) => `Pig ${x2 ? '-200' : '-100'}`,

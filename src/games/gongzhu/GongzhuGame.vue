@@ -713,7 +713,7 @@ const resultTitle = computed(() => {
 
     <div class="table-box" :style="{ left: `${L.box.x}px`, top: `${L.box.y}px`, width: `${L.box.w}px`, height: `${L.box.h}px` }">
       <span class="t-label lab">TABLE</span>
-      <span class="t-label rd">{{ T.roundLabel(state.round) }}</span>
+      <span class="t-label rd">{{ T.roundLabel(state.round) }}・{{ T.playTo(target) }}</span>
     </div>
 
     <template v-for="(seat, p) in L.seats" :key="p">
@@ -727,7 +727,7 @@ const resultTitle = computed(() => {
         </template>
         <span class="ptsr" :class="{ row: p === 2 }">
           <span class="pts t-slab" :class="{ neg: live[p] < 0, pos: live[p] > 0 }"><small>{{ T.thisRound }}</small>{{ fmt(live[p]) }}</span>
-          <span class="pts cum t-slab" :class="{ neg: cumOf(p) < 0, pos: cumOf(p) > 0 }"><small>{{ T.cum }}</small>{{ fmt(cumOf(p)) }}<small>／±{{ target }}</small></span>
+          <span class="pts cum t-slab" :class="{ neg: cumOf(p) < 0, pos: cumOf(p) > 0 }"><small>{{ T.cum }}</small>{{ fmt(cumOf(p)) }}</span>
         </span>
         <span v-if="state.exposed[p].length" class="exp-tag">{{ T.exposedShort }} {{ exposedText(p) }}</span>
       </div>
@@ -933,7 +933,7 @@ const resultTitle = computed(() => {
   pointer-events: none;
 }
 .tag.me {
-  translate: 0 -0.6rem;
+  translate: 0 -1.55rem;
 }
 .al-center {
   transform: translateX(-50%);
