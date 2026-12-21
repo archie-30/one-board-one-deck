@@ -36,12 +36,18 @@ export interface GongzhuRules {
   hearts: 'tw' | 'flat'
   /** 亮牌 */
   expose: boolean
-  /** to1000＝打到有人總分到 -1000；one＝只打一局 */
-  length: 'to1000' | 'one'
+  /** 一局一局打、分數累計，有人累計到 -target 或 +target 整場結束（500＝超速模式，預設） */
+  target: GongzhuTarget
 }
-export const DEFAULT_GONGZHU_RULES: GongzhuRules = { hearts: 'tw', expose: false, length: 'to1000' }
-/** 打到這個分數（含以下）結束 */
-export const END_SCORE = -1000
+export type GongzhuTarget = 500 | 800 | 1000
+export const GONGZHU_TARGETS: readonly GongzhuTarget[] = [500, 800, 1000]
+export const DEFAULT_GONGZHU_RULES: GongzhuRules = { hearts: 'tw', expose: false, target: 500 }
+/** 打到幾分整場結束（舊存檔沒有 target：以前是打到 -1000） */
+export const targetOf = (r: Partial<GongzhuRules>): GongzhuTarget => (GONGZHU_TARGETS.includes(r.target as GongzhuTarget) ? (r.target as GongzhuTarget) : 1000)
+/** 設定、連線送來的值轉成 target（字串或數字都收，不認得的用預設） */
+export const asTarget = (v: unknown): GongzhuTarget => (GONGZHU_TARGETS.includes(Number(v) as GongzhuTarget) ? (Number(v) as GongzhuTarget) : DEFAULT_GONGZHU_RULES.target)
+/** 累計分數到了整場結束的線（正負都算） */
+export const reachedTarget = (total: number, r: Partial<GongzhuRules>) => Math.abs(total) >= targetOf(r)
 
 export interface Play {
   player: number
@@ -255,7 +261,7 @@ export function applyGongzhu(state: GongzhuState, action: GongzhuAction): Result
   if (hands.every((h) => !h.length)) {
     const scores = handScores(next)
     const totals = next.totals.map((t, i) => t + scores[i])
-    const over = next.rules.length === 'one' || totals.some((t) => t <= END_SCORE)
+    const over = totals.some((t) => reachedTarget(t, next.rules))
     next = { ...next, phase: 'done', scores, totals, over }
   }
   return { ok: true, state: next }

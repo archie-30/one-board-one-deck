@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 拱豬：你在下面，三位電腦在右、上、左（照這個順序輪流）。一墩一墩打，桌子中間是這一墩，吃到的分數牌攤在吃的人旁邊。
 // 點手牌選起來，再按「出牌」（再點一次同一張＝取消選取），也可以直接拖到桌上。開了「亮牌」：開局先決定要不要亮豬、羊、變壓器、紅心 A。
-// 打到有人總分到 -1000（或規則設定只打一局），總分最高的人贏。每張牌都是獨立的精靈（沿用大老二的 CardStage）。
+// 一局一局打，有人累計到 +目標或 -目標（預設 500＝超速模式）整場結束，總分最高的人贏。每張牌都是獨立的精靈（沿用大老二的 CardStage）。
 // 連線：伺服器發牌、當裁判；別人的手牌是「沒看過的牌」當背面，打出來時才換成真的那張（CardStage.adopt）。
 // 一局打完伺服器馬上發下一局（新的手牌只給自己，pendingNext），這裡結算停一下就自動接著發牌。
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
@@ -24,8 +24,9 @@ import {
   CLUB_TWO,
   createGongzhu,
   dealGongzhu,
-  DEFAULT_GONGZHU_RULES,
-  END_SCORE,
+  asTarget,
+  reachedTarget,
+  targetOf,
   EXPOSABLE,
   HEART,
   HEART_ACE,
@@ -61,7 +62,7 @@ import GameMenu from '@/ui/GameMenu.vue'
 import IconBtn from '@/ui/IconBtn.vue'
 import TurnGlow from '@/ui/TurnGlow.vue'
 import TurnTimer from '@/ui/TurnTimer.vue'
-import { gzLayout, gzPoses, type GzLayout } from './layout'
+import { gzLayout, gzPoses, trickSpot, type GzLayout } from './layout'
 import { cpuPause } from '@/core/cpuPause'
 
 const props = defineProps<{ game: GameDef; options: Record<string, string | boolean>; resume?: unknown }>()
@@ -92,7 +93,7 @@ const difficulty = asCardLevel(opts.difficulty)
 const rules: GongzhuRules = {
   hearts: opts.hearts === 'flat' ? 'flat' : 'tw',
   expose: opts.expose === true,
-  length: opts.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
+  target: asTarget(opts.target),
 }
 
 let seed = saved ? saved.seed : (Date.now() >>> 0) % 2147483647
@@ -661,6 +662,40 @@ const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
 const takenSorted = (p: number) => state.value.taken[p].slice().sort((a, b) => suitOf(a) - suitOf(b) || powerOf(b) - powerOf(a))
 const exposedText = (p: number) => state.value.exposed[p].map(cardName).join('・')
 const fmt = (n: number) => (n > 0 ? `+${n}` : String(n))
+/** 整場的目標分數（舊存檔沒有就是 1000） */
+const target = computed(() => targetOf(state.value.rules))
+/** 累計分數：這一局還沒結算時把目前的分數加上去 */
+const cumOf = (p: number) => state.value.totals[p] + (state.value.scores ? 0 : live.value[p])
+/** 桌上這一墩裡的分數牌：在牌旁邊用小字寫它值多少 */
+function tagOf(c: Card): [string, 'bad' | 'good' | 'mid'] | null {
+  const ex = allExposed(state.value)
+  const G = T.tableTag
+  if (c === PIG) return [G.pig(ex.includes(PIG)), 'bad']
+  if (c === SHEEP) return [G.sheep(ex.includes(SHEEP)), 'good']
+  if (c === TRANSFORMER) return [G.transformer(ex.includes(TRANSFORMER)), 'mid']
+  if (suitOf(c) === HEART) {
+    const v = heartValue(c, rules) * (ex.includes(HEART_ACE) ? 2 : 1)
+    return [G.heart(-v), v ? 'bad' : 'mid']
+  }
+  return null
+}
+const tableTags = computed(() => {
+  if (phase.value !== 'play') return []
+  const plays = [...state.value.trick, ...(showing.value ?? [])]
+  const s = L.value.trickScale
+  const hw = (L.value.cw * s) / 2
+  const hh = (ch.value * s) / 2
+  return plays
+    .map((t) => {
+      const tag = tagOf(t.card)
+      if (!tag) return null
+      const at = trickSpot(L.value, t.player)
+      const dx = [0, hw, 0, -hw][t.player]
+      const dy = [hh, 0, -hh, 0][t.player]
+      return { card: t.card, text: tag[0], tone: tag[1], x: at.x + dx, y: at.y + dy }
+    })
+    .filter((t): t is NonNullable<typeof t> => !!t)
+})
 const resultTitle = computed(() => {
   const s = state.value
   if (!s.over) return T.roundOver(s.round)
@@ -690,7 +725,10 @@ const resultTitle = computed(() => {
           <span class="nm t-black"><span class="hl" />{{ names[p] }}</span>
           <span class="t-label tg">{{ (seated ? seated[p] : opponents[p - 1]).tag }}</span>
         </template>
-        <span class="pts t-slab" :class="{ neg: live[p] < 0, pos: live[p] > 0 }">{{ fmt(live[p]) }}<small v-if="rules.length === 'to1000'">／{{ T.total }} {{ state.totals[p] + (state.scores ? 0 : live[p]) }}</small></span>
+        <span class="ptsr" :class="{ row: p === 2 }">
+          <span class="pts t-slab" :class="{ neg: live[p] < 0, pos: live[p] > 0 }"><small>{{ T.thisRound }}</small>{{ fmt(live[p]) }}</span>
+          <span class="pts cum t-slab" :class="{ neg: cumOf(p) < 0, pos: cumOf(p) > 0 }"><small>{{ T.cum }}</small>{{ fmt(cumOf(p)) }}<small>／±{{ target }}</small></span>
+        </span>
         <span v-if="state.exposed[p].length" class="exp-tag">{{ T.exposedShort }} {{ exposedText(p) }}</span>
       </div>
     </template>
@@ -710,6 +748,10 @@ const resultTitle = computed(() => {
         <svg class="back" viewBox="-2 -2 78 108" aria-hidden="true"><CardArt back /></svg>
       </div>
     </div>
+
+    <TransitionGroup name="ttag">
+      <span v-for="t in tableTags" :key="t.card" class="ttag t-black" :class="t.tone" :style="{ left: `${t.x}px`, top: `${t.y}px` }">{{ t.text }}</span>
+    </TransitionGroup>
 
     <Transition name="banner">
       <p v-if="banner" :key="banner.key" class="banner t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + L.box.h * 0.2}px` }">{{ banner.text }}</p>
@@ -742,7 +784,7 @@ const resultTitle = computed(() => {
             <th>{{ T.colPlayer }}</th>
             <th>{{ T.colTaken }}</th>
             <th>{{ T.colRound }}</th>
-            <th v-if="rules.length === 'to1000'">{{ T.colTotal }}</th>
+            <th>{{ T.colTotal }}</th>
           </tr>
         </thead>
         <tbody>
@@ -760,11 +802,12 @@ const resultTitle = computed(() => {
               </span>
             </td>
             <td class="num t-slab" :class="{ red: scores[p] < 0 }">{{ fmt(scores[p]) }}</td>
-            <td v-if="rules.length === 'to1000'" class="num t-slab" :class="{ red: state.totals[p] <= END_SCORE }">{{ state.totals[p] }}</td>
+            <td class="num t-slab" :class="{ red: reachedTarget(state.totals[p], state.rules) }">{{ fmt(state.totals[p]) }}</td>
           </tr>
         </tbody>
       </table>
-      <p class="how">{{ T.how }}<template v-if="rules.length === 'to1000' && !state.over"> {{ T.untilNote }}</template></p>
+      <p class="until t-black">{{ T.untilNote(target) }}</p>
+      <p class="how">{{ T.how }}</p>
       <p v-if="net && !state.over" class="lifetime t-black">{{ T.nextSoon }}</p>
       <p v-if="state.over && !watching" class="lifetime t-black">{{ T.record(stats.gongzhu.rounds, stats.gongzhu.wins) }}</p>
       <template #actions>
@@ -925,10 +968,56 @@ const resultTitle = computed(() => {
   font-size: 0.85rem;
 }
 .pts small {
-  margin-left: 0.15rem;
+  margin: 0 0.15rem;
   font-family: var(--font-sans, inherit);
   font-size: 0.6rem;
   color: var(--color-ink-2);
+}
+.ptsr {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+}
+.ptsr.row {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.pts.cum {
+  font-size: 0.72rem;
+}
+.ttag {
+  position: absolute;
+  z-index: 700;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.3rem;
+  background: var(--color-paper);
+  box-shadow: 0 0 0 1px var(--color-ink);
+  font-size: 0.62rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.ttag.bad {
+  color: var(--color-red);
+}
+.ttag.good {
+  color: var(--color-blue);
+}
+.ttag-enter-active {
+  transition: opacity 0.25s ease 0.35s;
+}
+.ttag-leave-active {
+  transition: opacity 0.15s ease;
+}
+.ttag-enter-from,
+.ttag-leave-to {
+  opacity: 0;
+}
+.until {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
 }
 .pts.neg {
   color: var(--color-red);

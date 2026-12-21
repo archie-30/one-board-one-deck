@@ -197,7 +197,7 @@ export const GAMES: GameDef[] = [
       choice('difficulty', S.gongzhu.settings.difficulty, 'mid'),
       choice('hearts', S.gongzhu.settings.hearts, 'tw', { group: 'score' }),
       toggle('expose', S.gongzhu.settings.expose, false),
-      choice('length', S.gongzhu.settings.length, 'to1000'),
+      choice('target', S.gongzhu.settings.target, '500', { group: 'score' }),
       timer(),
     ],
   },
