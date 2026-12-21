@@ -2,11 +2,15 @@
 // 拱豬：你在下面，三位電腦在右、上、左（照這個順序輪流）。一墩一墩打，桌子中間是這一墩，吃到的分數牌攤在吃的人旁邊。
 // 點手牌選起來，再按「出牌」（再點一次同一張＝取消選取），也可以直接拖到桌上。開了「亮牌」：開局先決定要不要亮豬、羊、變壓器、紅心 A。
 // 打到有人總分到 -1000（或規則設定只打一局），總分最高的人贏。每張牌都是獨立的精靈（沿用大老二的 CardStage）。
+// 連線：伺服器發牌、當裁判；別人的手牌是「沒看過的牌」當背面，打出來時才換成真的那張（CardStage.adopt）。
+// 一局打完伺服器馬上發下一局（新的手牌只給自己，pendingNext），這裡結算停一下就自動接著發牌。
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { playSound } from '@/core/audio'
 import { useGrace } from '@/core/grace'
 import { afterReveal } from '@/core/launch'
 import { opponentById, pickOpponents } from '@/core/opponents'
+import { bringInto, isWatching, joinLiveMatch, matchOpponents, matchPlayers, rotate, sendAct, toAbs, toLocal, watchSeats } from '@/core/onlineMatch'
+import RematchBtn from '@/ui/RematchBtn.vue'
 import { recordResult, stats } from '@/core/settings'
 import { myLook } from '@/core/profile'
 import { S } from '@/data/strings'
@@ -17,6 +21,8 @@ import { chooseExpose, chooseGongzhuAction } from '@/engine/gongzhu/ai'
 import {
   allExposed,
   applyGongzhu,
+  CLUB_TWO,
+  createGongzhu,
   dealGongzhu,
   DEFAULT_GONGZHU_RULES,
   END_SCORE,
@@ -67,28 +73,45 @@ interface Saved {
   rng: number
 }
 const saved = (props.resume ?? null) as Saved | null
+/** 連線對局：伺服器發牌、當裁判（沒有就是一般的單人對電腦） */
+const net = saved ? null : joinLiveMatch('gongzhu')
+/** 觀戰：從下方那位玩家的角度看，看不到他的手牌、不能操作、不記戰績 */
+const watching = !!net && isWatching(net)
+/** 看不到的手牌從第幾位開始（觀戰時下方那位的也看不到） */
+const H0 = watching ? 0 : 1
+/** 規則設定：連線時照房主的 */
+const opts = net ? { ...props.options, ...net.opts } : props.options
 
 const T = S.gongzhu
 const ME = 0
 const ALL: Card[] = Array.from({ length: 52 }, (_, i) => i)
 const SIDES = ['bottom', 'right', 'top', 'left'] as const
-const timed = props.options.timer !== false
-const difficulty = asCardLevel(props.options.difficulty)
+const timed = opts.timer !== false
+const difficulty = asCardLevel(opts.difficulty)
 const rules: GongzhuRules = {
-  hearts: props.options.hearts === 'flat' ? 'flat' : 'tw',
-  expose: props.options.expose === true,
-  length: props.options.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
+  hearts: opts.hearts === 'flat' ? 'flat' : 'tw',
+  expose: opts.expose === true,
+  length: opts.length === 'one' ? 'one' : DEFAULT_GONGZHU_RULES.length,
 }
 
 let seed = saved ? saved.seed : (Date.now() >>> 0) % 2147483647
 let rng: RngState = saved ? saved.rng : seedRng(seed + 7)
-const opponents = reactive(saved ? saved.opponents.map(opponentById) : pickOpponents(3, Date.now(), difficulty === 'high'))
-const names = reactive([S.common.you, ...opponents.map((o) => o.name)])
-const looks = [myLook(), ...opponents.map((o) => o.look)]
-const tossInfo = (p: number) => (p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
+const opponents = reactive(net ? matchOpponents(net) : saved ? saved.opponents.map(opponentById) : pickOpponents(3, Date.now(), difficulty === 'high'))
+const seated = watching ? matchPlayers(net!) : null
+const names = reactive(seated ? seated.map((o) => o.name) : [S.common.you, ...opponents.map((o) => o.name)])
+// 連線：有人離開房間、改由電腦代打時，名字換成「＿（電腦代打）」
+if (net)
+  watchSeats(net, (ps) =>
+    ps.forEach((o, i) => {
+      if (i > 0) ((opponents[i - 1] = o), (names[i] = o.name))
+      else if (watching) names[0] = o.name
+    }),
+  )
+const looks = seated ? seated.map((o) => o.look) : [myLook(), ...opponents.map((o) => o.look)]
+const tossInfo = (p: number) => (seated ? tossInfoOf(seated[p]) : p === ME ? myTossInfo() : tossInfoOf(opponents[p - 1]))
 const styleOf = (p: number) => gongzhuAt(opponents[p - 1].persona.bigtwo, difficulty)
 
-const state = shallowRef<GongzhuState>(saved ? saved.state : dealGongzhu(seed, rules))
+const state = shallowRef<GongzhuState>(net ? netStart() : saved ? saved.state : dealGongzhu(seed, rules))
 const grace = useGrace(props.options, state, () => state.value.turn === ME)
 const phase = ref<'deal' | 'play' | 'over'>(saved ? 'play' : 'deal')
 const gathered = ref(!saved)
@@ -109,8 +132,8 @@ const timers = new Set<number>()
 function later(fn: () => void, ms: number) {
   const id = window.setTimeout(() => {
     timers.delete(id)
-    // 暫停中電腦也停下來
-    if (menuOpen.value) later(fn, 250)
+    // 暫停中電腦也停下來（連線對局不能暫停，別人還在打）
+    if (menuOpen.value && !net) later(fn, 250)
     else fn()
   }, ms)
   timers.add(id)
@@ -189,6 +212,7 @@ const cardName = (c: Card) => (c === PIG ? T.cards.pig : c === SHEEP ? T.cards.s
 
 /** 開局：電腦先決定要不要亮牌，再看要不要等你 */
 function begin() {
+  if (net) return nextTurn()
   let s = state.value
   if (s.phase === 'expose') {
     const shown: string[] = []
@@ -212,6 +236,7 @@ function begin() {
 
 let scheduledFor: GongzhuState | null = null
 function nextTurn() {
+  if (net) return pump()
   const s = state.value
   if (phase.value !== 'play' || showing.value) return
   if (s.phase === 'done') return finishRound()
@@ -231,9 +256,9 @@ function nextTurn() {
   }, cpuPause())
 }
 
-function act(a: GongzhuAction): boolean {
+function act(a: GongzhuAction, loose = false): boolean {
   const before = state.value
-  const r = applyGongzhu(before, a)
+  const r = loose ? applyLoose(before, a) : applyGongzhu(before, a)
   if (!r.ok) {
     message.value = T.errors[r.reason]
     playSound('error')
@@ -305,21 +330,28 @@ function finishRound() {
     for (let p = 0; p < 4; p++) moods[p] = w.includes(p) ? 'happy' : 'sad'
     const tot = s.totals
     const place = 1 + tot.filter((x) => x > tot[ME]).length
-    stats.gongzhu.rounds++
-    if (w.includes(ME)) stats.gongzhu.wins++
-    const others = tot.filter((_, p) => p !== ME)
-    const perf = w.includes(ME) ? Math.min(1, (tot[ME] - Math.max(...others)) / 400) : Math.max(0, 1 - (Math.max(...tot) - tot[ME]) / 800)
-    recordResult('gongzhu', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
-    playSound(w.includes(ME) ? 'win' : 'lose')
+    // 觀戰不記戰績
+    if (!watching) {
+      stats.gongzhu.rounds++
+      if (w.includes(ME)) stats.gongzhu.wins++
+      const others = tot.filter((_, p) => p !== ME)
+      const perf = w.includes(ME) ? Math.min(1, (tot[ME] - Math.max(...others)) / 400) : Math.max(0, 1 - (Math.max(...tot) - tot[ME]) / 800)
+      recordResult('gongzhu', difficulty, !w.includes(ME) ? 'l' : w.length > 1 ? 'd' : 'w', perf, place)
+    }
+    playSound(w.includes(ME) && !watching ? 'win' : 'lose')
   } else {
     for (let p = 0; p < 4; p++) moods[p] = sc[p] === best && best > 0 ? 'happy' : sc[p] < -100 ? 'sad' : 'idle'
     playSound('collect')
+    // 連線：伺服器已經發好下一局，看一下結算就自動接著打
+    if (net) later(nextNetRound, NET_NEXT_MS)
   }
   later(() => (resultOpen.value = true), 1000)
 }
 
 /** next：接著打下一局（分數接著算）；不然整場重來 */
 function newRound(next = false) {
+  // 連線對局：下一局由伺服器發；再來一局要回房間大家重新準備
+  if (net) return
   timers.forEach((t) => window.clearTimeout(t))
   timers.clear()
   menuOpen.value = false
@@ -343,9 +375,142 @@ function newRound(next = false) {
   }, 52 * 7 + 480)
 }
 
+// ── 連線對局 ──
+// 伺服器送來的每個動作（包括自己的）照順序套用；動畫播完（nextTurn）再拿下一個。自己出牌先送給伺服器，等它送回來才真的出。
+const sending = ref(false)
+let waiting = false
+/** 伺服器已經發好的下一局：自己的新手牌、誰先出、誰還要決定亮牌（伺服器的座位） */
+let pendingNext: { hand: Card[]; turn: number; exposeDone: boolean[] } | null = null
+/** 一局結算後過多久自動發下一局（伺服器停 9 秒；這裡收牌＋發牌約 2.5 秒，要比它晚準備好） */
+const NET_NEXT_MS = 6200
+if (net)
+  net.onEvent = () => {
+    if (!waiting) return
+    waiting = false
+    pump()
+  }
+if (net)
+  net.onReject = () => {
+    sending.value = false
+    playSound('error')
+  }
+onBeforeUnmount(() => {
+  if (net) net.onEvent = net.onReject = null
+})
+/** 開一局：自己的手牌是真的，別人的先放「沒看過的牌」；誰先出、誰要決定亮牌照伺服器 */
+function netRound(mine: Card[], turnAbs: number, doneAbs: boolean[], totals: number[], round: number): GongzhuState {
+  const m = net!
+  const unknown = ALL.filter((c) => !mine.includes(c))
+  let k = 0
+  const hands = [0, 1, 2, 3].map((p) => (p === ME && !watching ? mine.slice() : unknown.slice(k, (k += 13))))
+  const turn = toLocal(m, turnAbs)
+  // 梅花 2 放到先出的人手上（第一手一定是它）
+  if (turn >= H0) bringInto(hands.slice(H0), turn - H0, CLUB_TWO)
+  const s = createGongzhu(hands, rules, totals, round)
+  const exposeDone = rotate(m, doneAbs)
+  return { ...s, turn, first: true, exposeDone, phase: exposeDone.every(Boolean) ? 'play' : 'expose' }
+}
+function netStart(): GongzhuState {
+  const st = net!.start as { hand: Card[]; turn: number; exposeDone: boolean[] }
+  return netRound(watching ? [] : st.hand, st.turn, st.exposeDone, [0, 0, 0, 0], 1)
+}
+/** 別人出牌：他手上的是背面（隨便放的），不檢查「要跟花色」這些（伺服器檢查過了） */
+function applyLoose(s: GongzhuState, a: GongzhuAction) {
+  if (a.type !== 'play') return applyGongzhu(s, a)
+  const p = a.player
+  const rest = s.hands[p].filter((c) => c !== a.card)
+  const r = applyGongzhu({ ...s, hands: s.hands.map((h, i) => (i === p ? [a.card] : h)) }, a)
+  if (!r.ok) return r
+  return { ok: true as const, state: { ...r.state, hands: r.state.hands.map((h, i) => (i === p ? rest : h)) } }
+}
+/** 把真的牌換到他手上（跟他手上某張背面換位，看起來就是從他手上出來） */
+function bring(p: number, cards: readonly Card[]) {
+  const z = state.value.hands.map((h) => h.slice())
+  const zones = z.slice(H0)
+  for (const c of cards) {
+    const pair = bringInto(zones, p - H0, c, cards)
+    if (pair) stage.adopt([[pair[1], pair[0]], [pair[0], pair[1]]])
+  }
+  state.value = { ...state.value, hands: z }
+}
+function mine(a: GongzhuAction): boolean {
+  if (!net) return act(a)
+  if (sending.value) return false
+  // 先在自己這邊檢查（自己的手牌、桌面都是真的），不能出的就直接提示，不送出去
+  const r = applyGongzhu(state.value, a)
+  if (!r.ok) {
+    message.value = T.errors[r.reason]
+    playSound('error')
+    return false
+  }
+  sending.value = true
+  acted.value = true
+  sendAct({ ...a, player: toAbs(net, a.player) })
+  return true
+}
+function pump() {
+  const m = net!
+  if (phase.value !== 'play' || showing.value) return
+  if (state.value.phase === 'done') return finishRound()
+  const e = m.queue.shift()
+  if (!e) {
+    waiting = true
+    const s = state.value
+    moods.forEach((v, i) => v === 'think' && (moods[i] = 'idle'))
+    if (s.phase === 'play' && (s.turn !== ME || watching)) moods[s.turn] = 'think'
+    return
+  }
+  // 攤牌：牌都出完了，沒有要翻開的
+  if (e.end) return pump()
+  const raw = e.ev as { type: 'expose' | 'play'; player: number; card?: Card; cards?: Card[]; hand?: Card[]; next?: { turn: number; exposeDone: boolean[] } }
+  const p = toLocal(m, raw.player)
+  if (p === ME && !watching) sending.value = false
+  if (raw.next) pendingNext = { hand: raw.hand ?? [], turn: raw.next.turn, exposeDone: raw.next.exposeDone }
+  const other = p !== ME || watching
+  let ok: boolean
+  if (raw.type === 'expose') {
+    const cards = raw.cards ?? []
+    if (other) bring(p, cards)
+    if (cards.length) {
+      say(T.exposedBy(names[p], cards.map(cardName).join('、')))
+      playSound('flip')
+    }
+    if (p === ME) picks.value = []
+    ok = act({ type: 'expose', player: p, cards })
+  } else {
+    const card = raw.card!
+    if (other) bring(p, [card])
+    ok = act({ type: 'play', player: p, card }, other)
+  }
+  if (!ok) {
+    console.warn('online: 套用不了伺服器送來的動作', raw)
+    later(nextTurn, 50)
+  }
+}
+/** 伺服器發好的下一局：收牌、發牌 */
+function nextNetRound() {
+  const nx = pendingNext
+  if (!nx) return
+  pendingNext = null
+  resultOpen.value = false
+  selected.value = null
+  picks.value = []
+  banner.value = null
+  message.value = ''
+  moods.fill('idle')
+  phase.value = 'deal'
+  gathered.value = true
+  sync(ALL, { stagger: 7, dur: 360, arc: 0 })
+  later(() => {
+    const s = state.value
+    state.value = netRound(watching ? [] : nx.hand, nx.turn, nx.exposeDone, s.totals, s.round + 1)
+    deal()
+  }, 52 * 7 + 480)
+}
+
 // ── 你的操作 ──
-const exposing = computed(() => phase.value === 'play' && state.value.phase === 'expose' && !state.value.exposeDone[ME])
-const myTurn = computed(() => phase.value === 'play' && !showing.value && state.value.phase === 'play' && state.value.turn === ME)
+const exposing = computed(() => !watching && phase.value === 'play' && state.value.phase === 'expose' && !state.value.exposeDone[ME])
+const myTurn = computed(() => !watching && phase.value === 'play' && !showing.value && state.value.phase === 'play' && state.value.turn === ME)
 const myLegal = computed(() => (myTurn.value ? legalPlays(state.value, ME) : []))
 const status = computed(() => {
   if (message.value) return message.value
@@ -354,7 +519,7 @@ const status = computed(() => {
   if (s.phase === 'done') return ''
   if (s.phase === 'expose') return exposing.value ? T.exposeAsk : T.exposeWait
   if (showing.value) return ''
-  if (!myTurn.value) return T.waiting(names[s.turn])
+  if (!myTurn.value) return (watching ? `${S.online.watchingNow}・` : '') + T.waiting(names[s.turn])
   if (s.first && s.trick.length === 0) return T.firstLead
   return T.yourTurn
 })
@@ -366,6 +531,7 @@ function local(e: PointerEvent) {
   return { x: e.clientX - r.left, y: e.clientY - r.top }
 }
 function onDown(c: Card, e: PointerEvent) {
+  if (watching) return
   if (drag || phase.value !== 'play' || state.value.phase !== 'play' || !state.value.hands[ME].includes(c) || (e.pointerType === 'mouse' && e.button !== 0)) return
   const p = local(e)
   drag = { c, id: e.pointerId, x0: p.x, y0: p.y, base: stage.target(c), moving: false }
@@ -401,7 +567,7 @@ function onUp(e: PointerEvent) {
   const onTable = p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h
   if (onTable && myTurn.value) {
     acted.value = true
-    if (act({ type: 'play', player: ME, card: d.c })) return
+    if (mine({ type: 'play', player: ME, card: d.c })) return
   }
   backToHand(d.c)
 }
@@ -418,7 +584,7 @@ function backToHand(c: Card) {
 onBeforeUnmount(() => stopDrag())
 
 function tapCard(c: Card) {
-  if (suppressClick || phase.value !== 'play' || !state.value.hands[ME].includes(c)) return
+  if (suppressClick || watching || phase.value !== 'play' || !state.value.hands[ME].includes(c)) return
   if (state.value.phase === 'expose') {
     if (!exposing.value) return
     if (!EXPOSABLE.includes(c)) {
@@ -440,12 +606,14 @@ function confirm() {
   const c = selected.value
   if (!myTurn.value || c === null) return
   acted.value = true
-  act({ type: 'play', player: ME, card: c })
+  mine({ type: 'play', player: ME, card: c })
 }
 function confirmExpose() {
   if (!exposing.value) return
   acted.value = true
   const cards = picks.value.slice()
+  // 連線：等伺服器送回來才算（那時才說「你亮了＿」）
+  if (net) return void mine({ type: 'expose', player: ME, cards })
   picks.value = []
   if (!act({ type: 'expose', player: ME, cards })) return
   if (cards.length) {
@@ -455,14 +623,15 @@ function confirmExpose() {
   sync()
 }
 function onTimeout() {
-  if (!myTurn.value) return
+  // 連線：時間到由伺服器判
+  if (net || !myTurn.value) return
   acted.value = true
   act({ type: 'timeout', player: ME })
 }
 
 // ── 保存進度並退出 ──
 const acted = ref(!!saved)
-const canSave = computed(() => phase.value === 'play' && state.value.phase !== 'done' && !showing.value && (acted.value || state.value.round > 1))
+const canSave = computed(() => !net && phase.value === 'play' && state.value.phase !== 'done' && !showing.value && (acted.value || state.value.round > 1))
 function snapshot(): Saved | null {
   if (!canSave.value) return null
   return { state: state.value, opponents: opponents.map((o) => o.id), seed, rng }
@@ -481,6 +650,7 @@ const resultTitle = computed(() => {
   const s = state.value
   if (!s.over) return T.roundOver(s.round)
   const w = won.value
+  if (watching) return S.online.watchWin(w.map((p) => names[p]).join('、'))
   if (w.includes(ME)) return w.length > 1 ? T.tie : T.win
   return T.lose(1 + s.totals.filter((x) => x > s.totals[ME]).length)
 })
@@ -489,7 +659,7 @@ const resultTitle = computed(() => {
 <template>
   <section ref="stageEl" class="felt">
     <TurnGlow v-for="(side, p) in SIDES" :key="side" :side="side" :me="p === ME" :on="phase === 'play' && state.phase === 'play' && !showing && state.turn === p" />
-    <TurnTimer v-if="timed" :side="SIDES[state.turn]" :active="phase === 'play' && state.phase === 'play' && !showing && !(grace && state.turn === ME)" :paused="menuOpen || resultOpen" :seconds="TURN_SECONDS.cards" :turn-key="state" @timeout="onTimeout" />
+    <TurnTimer v-if="timed" :side="SIDES[state.turn]" :active="phase === 'play' && state.phase === 'play' && !showing && !(grace && state.turn === ME)" :paused="!net && (menuOpen || resultOpen)" :seconds="TURN_SECONDS.cards" :turn-key="state" @timeout="onTimeout" />
 
     <div class="table-box" :style="{ left: `${L.box.x}px`, top: `${L.box.y}px`, width: `${L.box.w}px`, height: `${L.box.h}px` }">
       <span class="t-label lab">TABLE</span>
@@ -498,12 +668,12 @@ const resultTitle = computed(() => {
 
     <template v-for="(seat, p) in L.seats" :key="p">
       <div class="who" :class="{ active: phase === 'play' && state.phase === 'play' && state.turn === p }" :style="{ left: `${seat.kid.x - seat.kid.w / 2}px`, top: `${seat.kid.y - seat.kid.w}px`, width: `${seat.kid.w}px`, height: `${seat.kid.w}px` }">
-        <TossTarget v-slot="{ mood }" :seat="`c${p}`" :from="p === ME ? undefined : 'c0'" :info="tossInfo(p)"><Avatar :look="looks[p]" :mood="mood ?? moods[p]" :flip="p === 1" :talk="p !== ME" /></TossTarget>
+        <TossTarget v-slot="{ mood }" :seat="`c${p}`" :net="net ? toAbs(net, p) : undefined" :from="p === ME ? undefined : 'c0'" :off="watching" :info="tossInfo(p)"><Avatar :look="looks[p]" :mood="mood ?? moods[p]" :flip="p === 1" :talk="p !== ME" /></TossTarget>
       </div>
       <div class="tag" :class="[`al-${seat.label.align}`, { active: phase === 'play' && state.phase === 'play' && state.turn === p, me: p === ME }]" :style="{ left: `${seat.label.x}px`, top: `${seat.label.y}px` }">
-        <template v-if="p !== ME">
+        <template v-if="p !== ME || watching">
           <span class="nm t-black"><span class="hl" />{{ names[p] }}</span>
-          <span class="t-label tg">{{ opponents[p - 1].tag }}</span>
+          <span class="t-label tg">{{ (seated ? seated[p] : opponents[p - 1]).tag }}</span>
         </template>
         <span class="pts t-slab" :class="{ neg: live[p] < 0, pos: live[p] > 0 }">{{ fmt(live[p]) }}<small v-if="rules.length === 'to1000'">／{{ T.total }} {{ state.totals[p] + (state.scores ? 0 : live[p]) }}</small></span>
         <span v-if="state.exposed[p].length" class="exp-tag">{{ T.exposedShort }} {{ exposedText(p) }}</span>
@@ -534,13 +704,15 @@ const resultTitle = computed(() => {
 
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
     <div class="actions" :class="{ over: phase === 'over' }">
-      <template v-if="exposing">
-        <Btn class="rise" tone="red" size="lg" arrow block @click="confirmExpose">{{ picks.length ? T.expose(picks.length) : T.noExpose }}</Btn>
+      <template v-if="watching && phase !== 'over'" />
+      <template v-else-if="exposing">
+        <Btn class="rise" tone="red" size="lg" arrow block :disabled="sending" @click="confirmExpose">{{ picks.length ? T.expose(picks.length) : T.noExpose }}</Btn>
       </template>
-      <Btn v-else-if="phase !== 'over'" class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null" @click="confirm">{{ T.play }}</Btn>
+      <Btn v-else-if="phase !== 'over'" class="rise" tone="red" size="lg" arrow block :disabled="!myTurn || selected === null || sending" @click="confirm">{{ T.play }}</Btn>
       <template v-else>
-        <Btn class="rise" size="sm" icon="exit" @click="emit('exit')">{{ S.common.quit }}</Btn>
-        <Btn class="rise" size="sm" icon="again" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <Btn class="rise" size="sm" icon="exit" @click="emit('exit')">{{ net ? S.online.backRoom : S.common.quit }}</Btn>
+        <Btn v-if="!net" class="rise" size="sm" icon="again" style="--i: 1" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <RematchBtn v-else-if="state.over" class="rise" size="sm" style="--i: 1" />
         <Btn class="rise" tone="ink" size="lg" arrow style="--i: 2" @click="resultOpen = true">{{ S.common.showResult }}</Btn>
       </template>
     </div>
@@ -578,11 +750,13 @@ const resultTitle = computed(() => {
         </tbody>
       </table>
       <p class="how">{{ T.how }}<template v-if="rules.length === 'to1000' && !state.over"> {{ T.untilNote }}</template></p>
-      <p v-if="state.over" class="lifetime t-black">{{ T.record(stats.gongzhu.rounds, stats.gongzhu.wins) }}</p>
+      <p v-if="net && !state.over" class="lifetime t-black">{{ T.nextSoon }}</p>
+      <p v-if="state.over && !watching" class="lifetime t-black">{{ T.record(stats.gongzhu.rounds, stats.gongzhu.wins) }}</p>
       <template #actions>
-        <Btn icon="exit" size="sm" @click="emit('exit')">{{ S.common.quit }}</Btn>
+        <Btn icon="exit" size="sm" @click="emit('exit')">{{ net ? S.online.backRoom : S.common.quit }}</Btn>
         <Btn size="sm" icon="check" @click="resultOpen = false">{{ S.common.viewBoard }}</Btn>
-        <Btn tone="red" icon="again" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <Btn v-if="!net" tone="red" icon="again" @click="newRound(!state.over)">{{ state.over ? S.common.again : T.nextRound }}</Btn>
+        <RematchBtn v-else-if="state.over" tone="red" />
       </template>
     </Dialog>
   </section>

@@ -4,6 +4,7 @@ import { parseRules } from '../games'
 import { entryFor, matchIntro, playerAct, START_DELAY, UNDO_ANSWER_MS, type MatchState } from './run'
 import type { BigTwoState } from '../../../src/engine/bigtwo/game'
 import type { SevensState } from '../../../src/engine/sevens/rules'
+import type { GongzhuState } from '../../../src/engine/gongzhu/rules'
 import type { RedPointState } from '../../../src/engine/redpoint/rules'
 import type { NinetyNineState } from '../../../src/engine/ninetynine/rules'
 import type { DotsState } from '../../../src/engine/dots/rules'
@@ -56,7 +57,7 @@ function runToEnd(room: RoomState, from: number) {
 }
 
 describe('連線對局（伺服器當裁判）', () => {
-  for (const gameId of ['bigtwo', 'crazybigtwo', 'sevens', 'redpoint', 'ninetynine', 'bluff']) {
+  for (const gameId of ['bigtwo', 'crazybigtwo', 'sevens', 'redpoint', 'ninetynine', 'bluff', 'gongzhu']) {
     it(`${gameId}：兩個真人＋兩個電腦，一路跑到結束（真人沒動就逾時跳過），最後攤牌`, () => {
       const { room, m } = started(gameId)
       expect(m.seats.filter((s) => s.pid)).toHaveLength(2)
@@ -70,6 +71,46 @@ describe('連線對局（伺服器當裁判）', () => {
       expect(m.log.map((e) => e.seq)).toEqual(m.log.map((_, i) => i + 1))
     })
   }
+
+  it('拱豬：打到 -1000；一局打完停一下，新的手牌每個人只拿到自己的；亮牌大家同時決定', () => {
+    const { room, ids, m } = started('gongzhu', 2, { expose: true })
+    // 開局：只有自己的手牌，不給種子
+    const intro = matchIntro(m, ids[0]) as { start: { hand: number[]; exposeDone: boolean[] } }
+    expect(intro.start.hand).toHaveLength(13)
+    expect(JSON.stringify(intro.start)).not.toContain('seed')
+    runToEnd(room, T0 + COUNTDOWN_MS)
+    expect(m.over).toBe(true)
+    const g = (m.s as { g: GongzhuState }).g
+    expect(g.round).toBeGreaterThan(1)
+    expect(g.totals.some((t) => t <= -1000)).toBe(true)
+    // 換局的那一筆：大家看到誰先出，手牌只有自己的
+    const deals = m.log.filter((e) => e.each)
+    expect(deals).toHaveLength(g.round - 1)
+    const s0 = m.seats.findIndex((s) => s.pid === ids[0])
+    const s1 = m.seats.findIndex((s) => s.pid === ids[1])
+    for (const e of deals) {
+      const a = entryFor(e, s0) as { hand: number[]; next: { turn: number } }
+      const b = entryFor(e, s1) as { hand: number[] }
+      expect(a.hand).toHaveLength(13)
+      expect(a.hand.some((c) => b.hand.includes(c))).toBe(false)
+      expect((entryFor(e, -1) as { hand?: number[] }).hand).toBeUndefined()
+      expect(typeof a.next.turn).toBe('number')
+    }
+  })
+
+  it('拱豬：一局打完要等一下才收下一局的動作；只打一局就直接結束', () => {
+    const one = started('gongzhu', 1, { length: 'one' })
+    runToEnd(one.room, T0 + COUNTDOWN_MS)
+    expect((one.m.s as { g: GongzhuState }).g.round).toBe(1)
+    expect(one.m.log.some((e) => e.each)).toBe(false)
+    const { room, m } = started('gongzhu', 1)
+    let t = T0 + COUNTDOWN_MS
+    for (let k = 0; k < 2000 && !m.log.some((e) => e.each); k++) {
+      t = Math.max(t + 1, nextWake(room))
+      tick(room, t, 1)
+    }
+    expect(nextWake(room)).toBeGreaterThanOrEqual(t + 9000)
+  })
 
   it('伺服器的鬧鐘早幾毫秒響也照樣處理（不然對局會卡住）', () => {
     const { room } = started('sevens', 1)

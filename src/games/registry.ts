@@ -190,8 +190,6 @@ export const GAMES: GameDef[] = [
     players: S.gongzhu.players,
     cover: GongzhuCover,
     tags: S.gongzhu.tags,
-    // 還沒做連線
-    offline: true,
     rulesIntro: withTimer(S.gongzhu.rules, [...TR.cards, TR.gongzhu]),
     tutorial: defineAsyncComponent(() => import('./gongzhu/GongzhuTutorial.vue')),
     component: defineAsyncComponent(() => import('./gongzhu/GongzhuGame.vue')),
