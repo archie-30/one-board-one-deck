@@ -533,7 +533,6 @@ defineExpose({ layout: L })
   position: absolute;
   left: 0;
   top: 0;
-  will-change: transform;
   pointer-events: auto;
 }
 .sprite svg {

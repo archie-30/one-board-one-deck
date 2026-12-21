@@ -28,6 +28,8 @@ defineProps<{ name: IconName }>()
     <g v-else-if="name === 'robot'"><path d="M4.5 8.5h15v11h-15z" /><path d="M12 8.5V4.5" /><circle cx="12" cy="3.6" r="1" fill="currentColor" stroke="none" /><path d="M8.8 12.6v1.6M15.2 12.6v1.6M9 17h6" /><path d="M2.5 12v4M21.5 12v4" /></g>
     <path v-else-if="name === 'pause'" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor" stroke="none" />
     <g v-else-if="name === 'stepBack'"><path d="M19 5v14L8.5 12z" fill="currentColor" stroke="none" /><path d="M5.5 5v14" stroke-width="2.8" /></g>
+    <g v-else-if="name === 'next'"><path d="M5 5v14L15.5 12z" fill="currentColor" stroke="none" /><path d="M18.5 5v14" stroke-width="2.8" /></g>
+    <g v-else-if="name === 'eye'"><path d="M2.5 12c2.6-4.4 5.8-6.5 9.5-6.5s6.9 2.1 9.5 6.5c-2.6 4.4-5.8 6.5-9.5 6.5S5.1 16.4 2.5 12z" /><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none" /></g>
     <g v-else-if="name === 'copy'"><path d="M8 8h12v12H8z" /><path d="M16 8V4H4v12h4" /></g>
     <g v-else-if="name === 'lock'"><path d="M5.5 11h13v9h-13z" /><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></g>
     <path v-else-if="name === 'sound'" d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />

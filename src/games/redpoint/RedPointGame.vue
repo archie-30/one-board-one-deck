@@ -781,7 +781,6 @@ const rankText = (c: Card) => RANK_LABELS[rankOf(c)]
   position: absolute;
   left: 0;
   top: 0;
-  will-change: transform;
 }
 .sprite svg {
   display: block;

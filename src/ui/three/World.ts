@@ -105,8 +105,10 @@ export class World {
   /** lite：設定「減少動畫效果」開著——解析度再低一點、影子用比較便宜的算法 */
   constructor(canvas: HTMLCanvasElement, opts: { lowGpu: boolean; lite?: boolean }) {
     this.canvas = canvas
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lite ? 1.25 : opts.lowGpu ? 1.5 : 2))
+    // 省電：不要求高效能 GPU 模式；手機（觸控）解析度最多 1.5 倍，畫面差不多、GPU 少畫將近一半
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: touch ? 'low-power' : 'default' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lite ? 1.25 : opts.lowGpu || touch ? 1.5 : 2))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = opts.lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap
     this.renderer.setClearColor(0x000000, 0)
