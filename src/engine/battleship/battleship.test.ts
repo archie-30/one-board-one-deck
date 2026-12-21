@@ -122,7 +122,7 @@ describe('海戰棋：電腦', () => {
       s = apply(apply(s, a), { type: 'timeout' })
     }
     const view = viewFor(s, 0)
-    for (const level of ['low', 'mid', 'high', 'master'] as Level[]) {
+    for (const level of ['low', 'mid', 'high'] as Level[]) {
       const [a] = chooseShot(view, level, seedRng(11))
       // 換一個「跟目前紀錄一樣」的對方船隊：狀態裡的船不一樣，電腦看到的公開資訊一樣
       const other = { ...s, ships: [s.ships[0], s.ships[1].map((x) => ({ ...x }))] as [Ship[], Ship[]] }
@@ -137,24 +137,22 @@ describe('海戰棋：電腦', () => {
     const best = heat.indexOf(Math.max(...heat))
     expect([34, 43, 45, 54]).toContain(best)
   })
-  it('船不能碰時，「挑戰」不會打沉船旁邊的格子', () => {
+  it('船不能碰時，「高」不會打沉船旁邊的格子', () => {
     const shots = Array(100).fill(0)
     shots[0] = 2
     shots[1] = 2
     for (let k = 0; k < 20; k++) {
-      const [c] = chooseShot({ size: 10, touch: false, shots, sunkShips: [{ len: 2, at: 0, vert: false }], remaining: [5, 4, 3, 3] }, 'master', seedRng(k))
+      const [c] = chooseShot({ size: 10, touch: false, shots, sunkShips: [{ len: 2, at: 0, vert: false }], remaining: [5, 4, 3, 3] }, 'high', seedRng(k))
       expect([2, 10, 11, 12]).not.toContain(c)
     }
   })
-  // 挑戰每一發要推算好幾百種擺法，局數放少一點（CI 的機器比較慢，曾經跑超過 60 秒）
+  // 高每一發要推算好幾百種擺法，局數放少一點（CI 的機器比較慢，曾經跑超過 60 秒）
   it('難度越高，打沉整支船隊要的發數越少', { timeout: 120000 }, () => {
     const mid = averageShots('mid', 60, 1)
-    const high = averageShots('high', 60, 2)
-    const master = averageShots('master', 36, 3)
+    const high = averageShots('high', 36, 3)
     const low = averageShots('low', 60, 4)
     expect(low).toBeGreaterThan(mid + 5)
-    expect(mid).toBeGreaterThan(high + 3)
-    expect(high).toBeGreaterThan(master + 2)
+    expect(mid).toBeGreaterThan(high + 5)
   })
 
   it('recordShot（連線：只知道開火結果、不知道對方船在哪）跟知道整支船隊時算出一樣的局面', () => {

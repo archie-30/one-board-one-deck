@@ -18,7 +18,7 @@ import { S } from '@/data/strings'
 import { BATTLESHIP_PLACE_SECONDS, TURN_SECONDS } from '@/data/timer'
 import { chooseBattleshipAction } from '@/engine/battleship/ai'
 import { applyBattleship, canPlace, createBattleship, fleetProblem, other, randomFleet, recordShot, setupFor, shipAt, type BattleshipState, type Ship, type Side } from '@/engine/battleship/rules'
-import { asLevel, extraThink } from '@/engine/common/difficulty'
+import { asCardLevel, extraThink } from '@/engine/common/difficulty'
 import { seedRng, type RngState } from '@/engine/common/rng'
 import type { GameDef } from '@/games/types'
 import Avatar from '@/ui/art/Avatar.vue'
@@ -51,7 +51,8 @@ const bn = props.resume
 const watching = !!bn?.watching
 const rules = bn ? { ...props.options, ...bn.net.opts } : props.options
 const timed = rules.timer !== false
-const level = asLevel(rules.difficulty)
+// 只有低／中／高（舊存檔的「挑戰」當「高」）
+const level = asCardLevel(rules.difficulty)
 /** 規則設定「船不能碰在一起」打開＝不能緊貼 */
 const touch = rules.apart !== true
 const setup = setupFor(level)

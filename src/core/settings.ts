@@ -181,6 +181,17 @@ if (stats.cardLevels < 4) {
   }
   stats.cardLevels = 4
 }
+// 海戰棋拿掉「挑戰」，只剩低／中／高：存著的「挑戰」換成「高」，近百場併過去
+if (stats.cardLevels < 5) {
+  const o = settings.games.battleship?.options
+  if (o?.difficulty === 'master') o.difficulty = 'high'
+  const k = 'battleship:master'
+  if (stats.recent[k] !== undefined) {
+    stats.recent['battleship:high'] = ((stats.recent['battleship:high'] ?? '') + stats.recent[k]).slice(-RECENT_MAX_SAVE)
+    delete stats.recent[k]
+  }
+  stats.cardLevels = 5
+}
 if (stats.solitaire.best > 0 && !Object.keys(stats.solitaire.bestBy).length) stats.solitaire.bestBy.easy = stats.solitaire.best
 
 /** 某個難度的最高分 */

@@ -492,7 +492,7 @@ export const GAMES: GameDef[] = [
     rulesIntro: withTimer(S.battleship.rules, [...TR.board]),
     tutorial: defineAsyncComponent(() => import('./battleship/BattleshipTutorial.vue')),
     component: defineAsyncComponent(() => import('./battleship/BattleshipGame.vue')),
-    settings: [level(), toggle('apart', S.battleship.settings.apart, false), timer()],
+    settings: [choice('difficulty', S.battleship.settings.difficulty, 'mid'), toggle('apart', S.battleship.settings.apart, false), timer()],
   },
 ]
 

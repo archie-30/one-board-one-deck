@@ -330,7 +330,7 @@ export const zh = {
       connect4P: { name: '不三不四', how: '四子棋玩滿 100 場' },
       battleshipA: { name: '一帆風順', how: '海戰棋贏 5 場' },
       battleshipB: { name: '乘風破浪', how: '海戰棋贏 30 場' },
-      battleshipTop: { name: '彈無虛發', how: '海戰棋「挑戰」贏 3 場' },
+      battleshipTop: { name: '彈無虛發', how: '海戰棋「高」贏 3 場' },
       battleshipP: { name: '同舟共濟', how: '海戰棋玩滿 100 場' },
       gongzhuA: { name: '豬事順利', how: '拱豬拿第一 5 次' },
       gongzhuB: { name: '羊眉吐氣', how: '拱豬拿第一 30 次' },
@@ -2367,6 +2367,11 @@ export const zh = {
       touch: '放不下：船不能碰在一起',
     } as Record<string, string>,
     settings: {
+      difficulty: {
+        label: '難度',
+        help: '低：8 × 8 的小海域，電腦打中了才偶爾往旁邊找。中：電腦打中了會沿著那一排找。高：電腦把所有可能的擺法都算一遍，挑最可能有船的地方打。',
+        choices: { low: '低', mid: '中', high: '高' },
+      },
       apart: { label: '船不能碰在一起', help: '打開後，擺船時船跟船之間至少要隔一格（斜角也不能碰到）。' },
     },
     rules: [
