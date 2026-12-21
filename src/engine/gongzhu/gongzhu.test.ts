@@ -22,6 +22,7 @@ import {
   TRANSFORMER,
   trickWinner,
   winners,
+  placeOf,
   type GongzhuAction,
   type GongzhuState,
 } from './rules'
@@ -128,7 +129,11 @@ describe('拱豬：出牌', () => {
     for (const [p, c] of [[0, CLUB_TWO], [1, C(0, 9)], [2, SHEEP], [3, C(0, 4)]]) up = must(up, { type: 'play', player: p, card: c })
     expect(up.totals[1]).toBe(500)
     expect(up.over).toBe(true)
-    expect(winners(up)).toEqual([1])
+    // 前兩名都算贏：並列第二的三個人也算
+    expect(winners(up)).toEqual([0, 1, 2, 3])
+    expect(winners({ totals: [120, -300, 40, -20] })).toEqual([0, 2])
+    expect(placeOf({ totals: [120, -300, 40, -20] }, 3)).toBe(3)
+    expect(winners({ totals: [50, 50, 10, -90] })).toEqual([0, 1])
     // 舊存檔沒有 target：照以前的 1000
     expect(targetOf({ hearts: 'tw', expose: false } as never)).toBe(1000)
     expect(asTarget('800')).toBe(800)

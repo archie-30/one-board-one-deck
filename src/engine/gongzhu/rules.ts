@@ -201,9 +201,14 @@ export function scoreTaken(taken: readonly Card[], rules: Pick<GongzhuRules, 'he
 export const handScores = (s: GongzhuState): number[] => s.taken.map((t) => scoreTaken(t, s.rules, allExposed(s)))
 
 /** 總分最高的人（可能不只一個） */
+/** 名次：比自己總分高的人數 + 1（並列同名次） */
+export function placeOf(s: Pick<GongzhuState, 'totals'>, p: number): number {
+  return 1 + s.totals.filter((x) => x > s.totals[p]).length
+}
+
+/** 整場的贏家：前兩名都算贏（v1.6.0 使用者要的；並列第二的也算） */
 export function winners(s: Pick<GongzhuState, 'totals'>): number[] {
-  const max = Math.max(...s.totals)
-  return s.totals.map((v, i) => (v === max ? i : -1)).filter((i) => i >= 0)
+  return s.totals.map((_, i) => i).filter((i) => placeOf(s, i) <= 2)
 }
 
 /** 時間到要出的牌：能出的牌裡最小、又不是分數牌的（都是分數牌就挑最小的） */
