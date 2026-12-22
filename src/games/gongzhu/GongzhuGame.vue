@@ -545,6 +545,7 @@ const exposing = computed(() => !watching && phase.value === 'play' && state.val
 const myTurn = computed(() => !watching && phase.value === 'play' && !showing.value && state.value.phase === 'play' && state.value.turn === ME)
 const myLegal = computed(() => (myTurn.value ? legalPlays(state.value, ME) : []))
 const status = computed(() => {
+  if (peekPlays.value) return T.peekWho(names[state.value.lastTrick!.winner])
   if (message.value) return message.value
   const s = state.value
   if (phase.value === 'deal') return ''
@@ -643,9 +644,20 @@ function tapCard(c: Card) {
     playSound('cardPick')
     return sync()
   }
+  // 選起來的牌再點一下＝出牌（輪到你、能出時）
+  if (selected.value === c && myTurn.value && myLegal.value.includes(c)) return confirm()
   selected.value = selected.value === c ? null : c
   message.value = ''
   playSound('cardPick')
+  sync()
+}
+/** 點空白處＝取消選取 */
+function onFeltClick(e: MouseEvent) {
+  if (selected.value === null || suppressClick) return
+  const t = e.target as HTMLElement
+  if (t.closest('.sprite, button, .actions')) return
+  selected.value = null
+  message.value = ''
   sync()
 }
 function confirm() {
@@ -745,7 +757,7 @@ const resultTitle = computed(() => {
 </script>
 
 <template>
-  <section ref="stageEl" class="felt">
+  <section ref="stageEl" class="felt" @click="onFeltClick">
     <TurnGlow v-for="(side, p) in SIDES" :key="side" :side="side" :me="p === ME" :on="phase === 'play' && state.phase === 'play' && !showing && state.turn === p" />
     <TurnTimer v-if="timed" :side="SIDES[state.turn]" :active="phase === 'play' && state.phase === 'play' && !showing && !(grace && state.turn === ME)" :paused="!net && (menuOpen || resultOpen)" :seconds="TURN_SECONDS.cards" :turn-key="state" @timeout="onTimeout" />
 
@@ -792,13 +804,10 @@ const resultTitle = computed(() => {
     </TransitionGroup>
 
     <Transition name="banner">
-      <p v-if="peekPlays" class="peek-tag t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + 6}px` }">{{ T.peekWho(names[state.lastTrick!.winner]) }}</p>
-    </Transition>
-    <Transition name="banner">
       <p v-if="banner" :key="banner.key" class="banner t-black" :style="{ left: `${L.center.x}px`, top: `${L.box.y + L.box.h * 0.2}px` }">{{ banner.text }}</p>
     </Transition>
 
-    <p class="status" :class="{ mine: (myTurn || exposing) && !message, warn: !!message }" :style="{ top: `${L.box.y + L.box.h - 4}px` }">{{ status }}</p>
+    <p class="status" :class="{ mine: (myTurn || exposing) && !message && !peekPlays, warn: !!message && !peekPlays, peek: !!peekPlays }" :style="{ top: `${L.box.y + L.box.h - 4}px` }">{{ status }}</p>
 
     <div class="corner"><IconBtn icon="menu" :label="S.common.menu" @click="menuOpen = true" /></div>
     <div class="actions" :class="{ over: phase === 'over' }">
@@ -1170,19 +1179,8 @@ const resultTitle = computed(() => {
   opacity: 0;
   transform: translateY(0.5rem) scale(0.92);
 }
-.peek-tag {
-  position: absolute;
-  z-index: 760;
-  translate: -50% 0;
-  margin: 0;
-  padding: 0.15rem 0.55rem;
-  border: 2px solid var(--color-ink);
-  border-radius: 999px;
-  background: var(--color-yellow);
-  color: var(--on-yellow);
-  font-size: 0.78rem;
-  white-space: nowrap;
-  pointer-events: none;
+.status.peek {
+  color: var(--color-ink);
 }
 .actions.over {
   width: auto;
